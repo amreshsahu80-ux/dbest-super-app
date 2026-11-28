@@ -7,6 +7,7 @@ on:
       - 'qa/build10-samsung-point-staging-correction-REVIEW-ONLY.sql'
       - 'qa/build10-samsung-point-electronics-dry-run.sql'
       - 'qa/build10-electronics-discovery-contract-inspection.sql'
+      - 'qa/build10-electronics-staging-acceptance-gates.sql'
       - '.github/workflows/build10-electronics-sql-safety.yml'
   workflow_dispatch:
 
