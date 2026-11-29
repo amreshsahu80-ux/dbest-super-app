@@ -52,7 +52,7 @@ module.exports=async function handler(req,res){
  if(!process.env.KV_REST_API_URL||!process.env.KV_REST_API_TOKEN||!process.env.AI_SAATHI_RATE_LIMIT_SALT)return res.status(503).json({error:"rate_limit_not_configured"});
  if(!await rateLimit(req))return res.status(429).json({error:"rate_limit_reached_or_unavailable"});
  const selected=process.env.AI_GATEWAY_MODEL;
- if(!["openai/gpt-5.4-mini","openai/gpt-5.4-nano"].includes(selected))return res.status(503).json({error:"model_not_allowlisted"});
+ if(!["openai/gpt-5.4-mini","openai/gpt-5.4-nano","google/gemini-2.5-flash"].includes(selected))return res.status(503).json({error:"model_not_allowlisted"});
  if(!process.env.AI_GATEWAY_API_KEY)return res.status(503).json({error:"gateway_auth_missing"});
  try{
   const {generateText,createGateway}=await import("ai");
