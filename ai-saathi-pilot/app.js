@@ -25,8 +25,9 @@
   mic.type="button";mic.className="quick";mic.textContent="🎙 Speak";voiceStatus.setAttribute("role","status");
   var readAloud=document.createElement("input"),readLabel=document.createElement("label");readAloud.type="checkbox";readLabel.append(readAloud,document.createTextNode(" Speak replies"));voiceBar.append(voiceLang,mic,readLabel,voiceStatus);
   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){readAloud.disabled=true;readLabel.title="Spoken replies unavailable on this device";}
-  function speakReply(text){
-    if(!readAloud.checked||!window.speechSynthesis||recognition)return;
+  var lastSpoken="", replay=document.createElement("button"),stopVoice=document.createElement("button"); replay.type=stopVoice.type="button";replay.className=stopVoice.className="quick";replay.textContent="Replay reply";stopVoice.textContent="Stop speaking";voiceBar.insertBefore(replay,voiceStatus);voiceBar.insertBefore(stopVoice,voiceStatus);replay.onclick=function(){if(lastSpoken)speakReply(lastSpoken,true);};stopVoice.onclick=function(){if(window.speechSynthesis)window.speechSynthesis.cancel();voiceStatus.textContent="Speech stopped.";};readAloud.onchange=function(){if(!readAloud.checked)stopVoice.click();};
+  function speakReply(text,manual){lastSpoken=text;
+    if((!readAloud.checked&&!manual)||!window.speechSynthesis||!window.SpeechSynthesisUtterance||recognition)return;
     var lang=voiceLang.value,voices=window.speechSynthesis.getVoices(),v=voices.find(function(x){return x.lang.toLowerCase()===lang.toLowerCase();})||voices.find(function(x){return x.lang.toLowerCase().split("-")[0]===lang.split("-")[0];});
     
     var u=new SpeechSynthesisUtterance(String(text).slice(0,1500));u.lang=lang;if(v)u.voice=v;u.onerror=function(){voiceStatus.textContent="Spoken reply unavailable.";};window.speechSynthesis.cancel();window.speechSynthesis.speak(u);voiceStatus.textContent="Speaking reply…";u.onend=function(){voiceStatus.textContent="Spoken reply finished.";};
@@ -54,12 +55,12 @@
   fetch("/api/health",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
     .then(function(d){modelEligible=Boolean(d&&d.modelCallsAllowed);consentLabel.hidden=!modelEligible;document.querySelector(".outline-badge").textContent=modelEligible?"AI TEST AVAILABLE":"SIMULATION ONLY";})
     .catch(function(){modelEligible=false;});
-  function appendMessage(text,from){
+  function appendMessage(text,from,spoken){
     var row=document.createElement("div");row.className="message "+(from==="user"?"user":"bot");
     if(from!=="user"){var avatar=document.createElement("span");avatar.className="mini-avatar";avatar.textContent="✦";row.appendChild(avatar);}
     var bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=text;bubble.style.whiteSpace="pre-wrap";row.appendChild(bubble);
     conversation.appendChild(row);conversation.scrollTop=conversation.scrollHeight;
-    if(from!=="user")speakReply(text);
+    if(from!=="user")speakReply(spoken||text);
   }
   function showShoppingResults(results){
     var panel=document.createElement("div");panel.className="bubble";
@@ -75,7 +76,7 @@
   function rebuild(){
     if(window.speechSynthesis)window.speechSynthesis.cancel();
     if(recognition){recognition.abort();recognition=null;mic.textContent="🎙 Speak";}
-    shoppingItems.clear(); liveItems.clear();
+    shoppingItems.clear(); liveItems.clear();lastSpoken="";
     history=[];
     conversation.replaceChildren();
     document.getElementById("roleLabel").textContent=roleLabels[role];
@@ -104,7 +105,15 @@
         var pos=await new Promise(function(resolve,reject){navigator.geolocation.getCurrentPosition(resolve,function(e){reject(Error("location_"+e.code));},{timeout:25000,maximumAge:60000,enableHighAccuracy:false});});
         var r=await fetch("/api/live-catalogue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:query,marketType:marketType,lat:pos.coords.latitude,lng:pos.coords.longitude}),cache:"no-store",credentials:"same-origin"});
         var d=await r.json();if(!r.ok||d.mode!=="live-read-only-preview"||d.orderable!==false)throw Error(d.error||"catalogue");
-        appendMessage(d.results.length?"Actual catalogue — read-only preview":"No matching eligible products at your location.","bot");
+        var phrases={
+"en-IN":["I found {n} matching offers near you. ","No matching offers near you."," at "," rupees, from ",". Choose an option to add to your preview cart. Ordering is disabled."],
+"hi-IN":["आपके पास {n} ऑफर मिले। ","आपके पास कोई ऑफर नहीं मिला।"," की कीमत "," रुपये, विक्रेता ","। कार्ट में जोड़ने के लिए विकल्प चुनें। अभी ऑर्डर नहीं कर सकते।"],
+"or-IN":["ଆପଣଙ୍କ ନିକଟରେ {n}ଟି ଅଫର ମିଳିଲା। ","କୌଣସି ଅଫର ମିଳିଲା ନାହିଁ।"," ମୂଲ୍ୟ "," ଟଙ୍କା, ବିକ୍ରେତା ","। କାର୍ଟ ପାଇଁ ବାଛନ୍ତୁ। ଅର୍ଡର ବନ୍ଦ ଅଛି।"],
+"bn-IN":["আপনার কাছে {n}টি অফার পাওয়া গেছে। ","কোনো অফার পাওয়া যায়নি।"," দাম "," টাকা, বিক্রেতা ","। কার্টে যোগ করতে বেছে নিন। এখন অর্ডার করা যাবে না।"],
+"ta-IN":["அருகில் {n} சலுகைகள் கிடைத்தன. ","அருகில் சலுகைகள் இல்லை."," விலை "," ரூபாய், விற்பனையாளர் ",". கார்ட்டில் சேர்க்க தேர்வு செய்யுங்கள். ஆர்டர் செய்ய முடியாது."],
+"te-IN":["మీ దగ్గర {n} ఆఫర్లు ఉన్నాయి. ","మీ దగ్గర ఆఫర్లు లేవు."," ధర "," రూపాయలు, విక్రేత ",". కార్ట్ కోసం ఎంచుకోండి. ఆర్డర్ ప్రస్తుతం అందుబాటులో లేదు."]};
+        var words=phrases[voiceLang.value]||phrases["en-IN"],spoken=d.results.length?words[0].replace("{n}",String(d.results.length))+d.results.slice(0,4).map(function(p){return p.name+words[2]+Number(p.price).toLocaleString(voiceLang.value,{maximumFractionDigits:2})+words[3]+p.vendor_name;}).join(". ")+words[4]:words[1];
+        appendMessage(d.results.length?"Actual catalogue — read-only preview":"No matching eligible products at your location.","bot",spoken);
         d.results.forEach(function(p){
           var card=document.createElement("div");card.className="bubble";card.style.cssText="display:grid;grid-template-columns:80px 1fr;gap:10px;margin:8px 0;width:100%;box-sizing:border-box";
           var photo=document.createElement("div");photo.style.cssText="width:80px;height:90px;display:grid;place-items:center;font-size:12px;text-align:center";photo.textContent="Image unavailable";
