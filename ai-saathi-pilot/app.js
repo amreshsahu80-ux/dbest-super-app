@@ -61,7 +61,8 @@
       var data=await response.json();
       if(requestedRole!==role)return;
       var valid=response.ok&&["simulation","model-preview"].includes(data.mode)&&typeof data.reply==="string";
-      var reply=valid?data.reply:"The isolated test assistant is unavailable. No DBest services were affected.";
+      var errors={response_incomplete:"The AI response was incomplete. Please try a shorter question.",rate_limit_reached_or_unavailable:"Test request limit reached or temporarily unavailable. Please wait and try again.",sensitive_data_not_accepted:"Please do not share private or payment details.",actions_disabled:"Real actions are disabled in this preview.",private_data_access_disabled:"Private account records are not available in this preview."};
+      var reply=valid?data.reply:(errors[data.error]||"The isolated test assistant is unavailable. No DBest services were affected.");
       appendMessage(valid?(data.mode==="model-preview"?"AI-generated test response:\n":"Simulation response:\n")+reply:reply,"bot");
       if(valid){history.push({role:"user",content:message},{role:"assistant",content:reply.slice(0,500)});history=history.slice(-6);}
     }catch(error){if(requestedRole===role)appendMessage("The isolated demo could not respond. No DBest systems were affected.","bot");}
