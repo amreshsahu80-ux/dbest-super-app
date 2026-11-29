@@ -30,7 +30,7 @@
     if((!readAloud.checked&&!manual)||!window.speechSynthesis||!window.SpeechSynthesisUtterance||recognition)return;
     var lang=voiceLang.value,voices=window.speechSynthesis.getVoices(),v=voices.find(function(x){return x.lang.toLowerCase()===lang.toLowerCase();})||voices.find(function(x){return x.lang.toLowerCase().split("-")[0]===lang.split("-")[0];});
     
-    var u=new SpeechSynthesisUtterance(String(text).slice(0,1500));u.lang=lang;if(v)u.voice=v;u.onerror=function(){voiceStatus.textContent="Spoken reply unavailable.";};window.speechSynthesis.cancel();window.speechSynthesis.speak(u);voiceStatus.textContent="Speaking reply…";u.onend=function(){voiceStatus.textContent="Spoken reply finished.";};
+    var u=new SpeechSynthesisUtterance(String(text).slice(0,1500));u.lang=lang;if(v)u.voice=v;u.onerror=function(e){if(e.error==="canceled"||e.error==="interrupted")return;voiceStatus.textContent="Speech playback failed. Tap Replay reply to retry.";};window.speechSynthesis.cancel();window.speechSynthesis.speak(u);voiceStatus.textContent="Speaking reply…";u.onend=function(){voiceStatus.textContent="Spoken reply finished.";};
   }form.insertAdjacentElement("beforebegin",voiceBar);
   var SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SpeechRecognition){mic.disabled=true;voiceStatus.textContent="Speech recognition unavailable in this browser. You can still type.";}
@@ -39,7 +39,7 @@
     if(window.speechSynthesis)window.speechSynthesis.cancel();
     if(recognition){recognition.abort();return;}
     if(!window.confirm("Allow speech recognition? Your browser may send audio to its speech service. Review the transcript before sending. Do not speak private or payment details."))return;
-    try{var rec=new SpeechRecognition();recognition=rec;rec.lang=voiceLang.value;rec.continuous=false;rec.interimResults=false;
+    try{var rec=new SpeechRecognition();recognition=rec;rec.lang=voiceLang.value;rec.continuous=false;rec.interimResults=false;rec.maxAlternatives=3;
     rec.onresult=function(e){if(recognition!==rec)return;input.value=String(e.results[0][0].transcript||"").slice(0,500);voiceStatus.textContent="Review your text, then tap Send.";};
     rec.onerror=function(){voiceStatus.textContent="Speech unavailable or permission denied. Try typing.";};
     rec.onend=function(){if(recognition===rec){recognition=null;mic.textContent="🎙 Speak";}};
@@ -96,7 +96,7 @@
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
     if(role==="customer"){
-      var cmd=message.trim().replace(/[.!?]+$/,""), match=cmd.match(/^(add|remove)\s+(?:(\d+)\s+)?(.+?)(?:\s+(?:to|from)\s+(?:my |the )?cart)?$/i);
+      var cmd=message.trim().replace(/[.!?]+$/,"").replace(/\b(?:i\s+phone|eye\s+phone|apple\s+phone)\b/gi,"iPhone").replace(/\bone twenty[- ]eight\b/gi,"128").replace(/\btwo fifty[- ]six\b/gi,"256").replace(/\bfive twelve\b/gi,"512").replace(/^(add|remove)\s+(one|two|three|four|five)\b/i,function(_,a,b){return a+" "+({one:1,two:2,three:3,four:4,five:5})[b.toLowerCase()];}).replace(/^(.+?)\s+(?:कार्ट में जोड़ो|कार्ट में डालो)$/u,"add $1").replace(/^(.+?)\s+(?:हटाओ|निकालो)$/u,"remove $1").replace(/^(?:मेरा कार्ट दिखाओ|कार्ट दिखाओ|कार्ट का कुल बताओ)$/u,"show my cart").replace(/आई\s*फोन/gu,"iPhone").replace(/क्रोसिन/gu,"Crocin"), match=cmd.match(/^(add|remove)\s+(?:(\d+)\s+)?(.+?)(?:\s+(?:to|from)\s+(?:my |the )?cart)?$/i);
       if(/^(?:show |view )?(?:my |the )?cart$|^(?:what is |tell me )?(?:my )?cart total$/i.test(cmd)){
         input.value="";appendMessage(message,"user");if(cartView&&cartView.isConnected)cartView.click();else appendMessage("Your preview cart is empty.","bot");return;
       }
@@ -105,6 +105,7 @@
         input.value="";appendMessage(message,"user");var adding=match[1].toLowerCase()==="add",n=Number(match[2]||1),term=match[3].toLowerCase().replace(/^the\s+/,"").replace(/\b(\d+)\s+gb\b/g,"$1gb").trim();
         var pool=adding?lastOffers:Array.from(liveItems.values()).map(function(x){return x.product;});
         var found=pool.filter(function(p){var name=p.name.toLowerCase().replace(/\b(\d+)\s+gb\b/g,"$1gb");return term.split(/\s+/).every(function(t){return name.includes(t);});});
+        var ordinal=term.match(/^(?:the )?(first|second|third|fourth|last)(?: one| item)?$/);if(ordinal){var idx=ordinal[1]==="last"?pool.length-1:({first:0,second:1,third:2,fourth:3})[ordinal[1]];found=pool[idx]?[pool[idx]]:[];}
         if(adding&&/^(?:the )?cheapest(?: iphone)?$/.test(term)&&pool.length){var eligible=pool.filter(function(p){return !term.includes("iphone")||/iphone/i.test(p.name);});found=eligible.sort(function(a,b){return a.price-b.price;}).slice(0,1);}
         if(found.length!==1){appendMessage(found.length?"Please specify one product: "+found.map(function(p){return p.name+" from "+p.vendor_name;}).join("; "):"No matching product in "+(adding?"the latest results. Search first.":"your cart."),"bot");return;}
         var p=found[0],key=JSON.stringify([p.vendor_id,p.id]);
@@ -112,7 +113,7 @@
         else{liveItems.delete(key);appendMessage("Removed "+p.name+" from your preview cart.","bot");}return;
       }
     }
-    var intent=null;if(role==="customer"){try{intent=(await import("./lib/shopping-intent.mjs")).shoppingIntent(message);}catch(e){}}
+    var intent=null;if(role==="customer"){try{intent=(await import("./lib/shopping-intent.mjs")).shoppingIntent(cmd);}catch(e){}}
     if(role==="customer" && ( /^Live (electronics|medicine):/i.test(message)||intent?.action==="search")){
       var marketType=intent?.action==="search"?intent.marketType:message.match(/^Live (electronics|medicine):/i)[1].toLowerCase(),query=intent?.action==="search"?intent.query:message.slice(message.indexOf(":")+1).trim();
       if(!query){appendMessage("Enter a product name.","bot");return;}
