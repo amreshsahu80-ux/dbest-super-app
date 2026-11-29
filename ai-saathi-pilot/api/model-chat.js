@@ -6,7 +6,7 @@ const roles=new Set(["customer","partner","owner"]);
 function enabled(){return process.env.VERCEL_ENV==="preview"&&process.env.AI_SAATHI_PILOT_SPEND_AUTHORIZATION_USD==="5"&&process.env.AI_SAATHI_LLM_ENABLED==="true"&&process.env.AI_SAATHI_COST_GATE_APPROVED==="true"&&process.env.AI_SAATHI_PRIVACY_GATE_APPROVED==="true";}
 function sensitive(s){return pilotPolicy.sensitive(s);}
 function action(s){return pilotPolicy.action(s);}
-function historyOK(h){if(h===undefined)return [];if(!Array.isArray(h)||h.length>6)return null;for(const m of h){if(!m||!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>500||sensitive(m.content))return null;}return h.map(m=>({role:m.role,content:m.content}));}
+function historyOK(h){if(h===undefined)return [];if(!Array.isArray(h)||h.length>6)return null;for(const m of h){if(!m||!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>500||sensitive(m.content)||(m.role==="user"&&(action(m.content)||pilotPolicy.privateRequest(m.content))))return null;}return h.map(m=>({role:m.role,content:m.content}));}
 const workflowFacts={"customer":"DBest services include cab, travel, marketplace, insurance and membership. Cab planning uses pickup, destination, date, vehicle and one-way/return preference. Marketplace orders use eligible vendor listings, cart and checkout; prescription items require verification. Live prices and availability must be checked in the actual service.","partner":"Approved vendors may select DBest Master Catalogue products within approved categories, set selling price, MRP, offers and stock, or add their own approved-category products. Eligible listings appear for customer ordering. Vendor order flow: accept/reject, preparing, ready, handover, delivery started, delivery complete. Vaahak handles one assigned task at a time. These are intended workflows, not verified live account status.","owner":"Owner Console is intended for catalogue oversight, partner onboarding and operational review. Review aggregate bookings, order completion, exceptions, revenue and outreach health using authorized reports. No actual figures or deployment status are available here."};
 function system(role){return [
 "Reference workflow guidance (not verified live state): "+workflowFacts[role],
@@ -44,7 +44,8 @@ module.exports=async function handler(req,res){
  if(Number(req.headers["content-length"]||0)>4096)return res.status(413).json({error:"request_too_large"});
  if(req.headers.origin){try{if(new URL(req.headers.origin).host!==req.headers.host)return res.status(403).json({error:"origin_denied"});}catch{return res.status(403).json({error:"origin_denied"});}}
  let body=req.body;if(typeof body==="string"){try{body=JSON.parse(body);}catch{return res.status(400).json({error:"invalid_json"});}}
- if(!body||typeof body!=="object"||!roles.has(body.role)||typeof body.message!=="string"||!body.message.trim()||body.message.length>500)return res.status(400).json({error:"invalid_input"});
+ if(!body||typeof body!=="object"||Array.isArray(body)||!roles.has(body.role)||typeof body.message!=="string"||!body.message.trim()||body.message.length>500)return res.status(400).json({error:"invalid_input"});
+ if(Object.keys(body).some(k=>!["role","message","history","aiConsent"].includes(k)))return res.status(400).json({error:"unexpected_input"});
  const h=historyOK(body.history);if(h===null)return res.status(400).json({error:"invalid_history"});
  if(sensitive(body.message))return res.status(400).json({error:"sensitive_data_not_accepted"});
  if(action(body.message))return res.status(403).json({error:"actions_disabled"});
