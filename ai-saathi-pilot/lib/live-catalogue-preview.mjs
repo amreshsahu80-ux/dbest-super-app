@@ -1,0 +1,15 @@
+// Read-only preview adapter. Uses the existing public catalogue service, never order APIs.
+const endpoint="https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/marketplace-local-catalog-live";
+export async function discoverLivePreview({query,lat,lng,marketType},key,request=fetch){
+ if(typeof query!=="string"||!query.trim()||query.length>120||!["electronics","medicine"].includes(marketType)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw Error("invalid_search");
+ if(!key)throw Error("catalogue_not_configured");
+ const r=await request(endpoint,{method:"POST",headers:{"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key},body:JSON.stringify({action:"public_catalog",marketType,customerLat:lat,customerLng:lng}),signal:AbortSignal.timeout(10000)});
+ if(!r.ok)throw Error("catalogue_unavailable");
+ const d=await r.json();if(d.ok!==true||!Array.isArray(d.products)||!Array.isArray(d.vendors))throw Error("catalogue_unavailable");
+ const allowed=marketType==="electronics"?"smart telecom":"parwati medical";
+ const vendors=new Map(d.vendors.filter(v=>String(v.name).trim().toLowerCase()===allowed&&v.type===marketType&&Number.isFinite(v.distance_km)).map(v=>[v.id,v]));
+ const words=query.trim().toLowerCase().split(/\s+/);
+ const results=d.products.filter(p=>vendors.has(p.vendor_id)&&p.active===true&&Number(p.stock)>0&&Number.isFinite(Number(p.price))&&Number(p.price)>=0&&words.every(w=>String(p.name).toLowerCase().includes(w))).map(p=>({id:p.id,name:p.name,vendor_id:p.vendor_id,vendor_name:vendors.get(p.vendor_id).name,price:Number(p.price),stock:Number(p.stock),distance_km:vendors.get(p.vendor_id).distance_km,image_url:typeof p.image_url==="string"&&p.image_url.startsWith("https://")?p.image_url:null,market_type:marketType}));
+ results.sort((a,b)=>a.distance_km-b.distance_km||a.price-b.price);
+ return {mode:"live-read-only-preview",orderable:false,results:results.slice(0,30)};
+}
