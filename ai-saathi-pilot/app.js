@@ -19,6 +19,24 @@
   var input=document.getElementById("message");
   var send=document.getElementById("send");
   var reset=document.getElementById("reset");
+  var voiceBar=document.createElement("div"),voiceLang=document.createElement("select"),mic=document.createElement("button"),voiceStatus=document.createElement("p"),recognition=null;
+  voiceLang.setAttribute("aria-label","Speech language");
+  [["en-IN","English"],["hi-IN","हिन्दी"],["or-IN","ଓଡ଼ିଆ"],["bn-IN","বাংলা"],["ta-IN","தமிழ்"],["te-IN","తెలుగు"]].forEach(function(x){var o=document.createElement("option");o.value=x[0];o.textContent=x[1];voiceLang.appendChild(o);});
+  mic.type="button";mic.className="quick";mic.textContent="🎙 Speak";voiceStatus.setAttribute("role","status");
+  voiceBar.append(voiceLang,mic,voiceStatus);form.insertAdjacentElement("beforebegin",voiceBar);
+  var SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SpeechRecognition){mic.disabled=true;voiceStatus.textContent="Speech recognition unavailable in this browser. You can still type.";}
+  mic.onclick=function(){
+    if(waiting)return;
+    if(recognition){recognition.abort();return;}
+    if(!window.confirm("Allow speech recognition? Your browser may send audio to its speech service. Review the transcript before sending. Do not speak private or payment details."))return;
+    try{var rec=new SpeechRecognition();recognition=rec;rec.lang=voiceLang.value;rec.continuous=false;rec.interimResults=false;
+    rec.onresult=function(e){if(recognition!==rec)return;input.value=String(e.results[0][0].transcript||"").slice(0,500);voiceStatus.textContent="Review your text, then tap Send.";};
+    rec.onerror=function(){voiceStatus.textContent="Speech unavailable or permission denied. Try typing.";};
+    rec.onend=function(){if(recognition===rec){recognition=null;mic.textContent="🎙 Speak";}};
+    rec.start();mic.textContent="Stop listening";voiceStatus.textContent="Listening…";
+    }catch(e){recognition=null;mic.textContent="🎙 Speak";voiceStatus.textContent="Speech recognition could not start.";}
+  };
   var consentLabel=document.createElement("label");
   consentLabel.className="qa-consent"; consentLabel.hidden=true;
   var consent=document.createElement("input");
@@ -46,6 +64,7 @@
     var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View sample cart";view.onclick=function(){if(!waiting&&panel.isConnected){input.value="View sample cart";sendMessage();}};panel.appendChild(view);conversation.appendChild(panel);conversation.scrollTop=conversation.scrollHeight;
   }
   function rebuild(){
+    if(recognition){recognition.abort();recognition=null;mic.textContent="🎙 Speak";}
     shoppingItems.clear(); liveItems.clear();
     history=[];
     conversation.replaceChildren();
