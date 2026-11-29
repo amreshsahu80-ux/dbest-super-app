@@ -103,6 +103,7 @@
       }
       if(/^(?:proceed to |go to )?checkout$/i.test(cmd)){input.value="";appendMessage(message,"user");appendMessage("Checkout and payment are disabled in this preview.","bot");return;}
       var cheapest=cmd.match(/^(add|at|show(?: me)?|find|what is)\s+(?:the\s+)?cheapest\s+(iphone|crocin|dolo)(?:\s+from\s+([\p{L}\p{N} .&-]+))?$/iu);
+      if(!cheapest&&/\b(?:cheapest|lowest[- ]priced?|lowest price|least expensive)\b/i.test(cmd)&&! /\b(?:remove|delete|prescription|dosage|dose|take|side effects)\b/i.test(cmd)){var product=cmd.match(/\b(iphone|crocin|dolo)s?\b/i);if(product){var vendor=cmd.match(/\b(smart\s+telecom|parwati\s+medical)\b/i);if(/\bfrom\b/i.test(cmd)&&!vendor){input.value="";appendMessage(message,"user");appendMessage("Please specify the exact vendor name before I search.","bot");return;}cheapest=[cmd,"show",product[1],vendor?.[1]];}}
       if(cheapest){targeted={query:cheapest[2],marketType:/iphone/i.test(cheapest[2])?"electronics":"medicine",vendor:cheapest[3]?.trim().toLowerCase(),confirm: /^(add|at)$/i.test(cheapest[1])};match=null;}
       if(match){
         input.value="";appendMessage(message,"user");var adding=match[1].toLowerCase()==="add",n=Number(match[2]||1),term=match[3].toLowerCase().replace(/^the\s+/,"").replace(/\b(\d+)\s+gb\b/g,"$1gb").trim();
