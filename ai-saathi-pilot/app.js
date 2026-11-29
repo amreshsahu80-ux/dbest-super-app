@@ -95,12 +95,15 @@
     var message=input.value.trim();
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
+    var targeted=null;
     if(role==="customer"){
       var cmd=message.trim().replace(/[.!?]+$/,"").replace(/\b(?:i\s+phone|eye\s+phone|apple\s+phone)\b/gi,"iPhone").replace(/\bone twenty[- ]eight\b/gi,"128").replace(/\btwo fifty[- ]six\b/gi,"256").replace(/\bfive twelve\b/gi,"512").replace(/^(add|remove)\s+(one|two|three|four|five)\b/i,function(_,a,b){return a+" "+({one:1,two:2,three:3,four:4,five:5})[b.toLowerCase()];}).replace(/^(.+?)\s+(?:कार्ट में जोड़ो|कार्ट में डालो)$/u,"add $1").replace(/^(.+?)\s+(?:हटाओ|निकालो)$/u,"remove $1").replace(/^(?:मेरा कार्ट दिखाओ|कार्ट दिखाओ|कार्ट का कुल बताओ)$/u,"show my cart").replace(/आई\s*फोन/gu,"iPhone").replace(/क्रोसिन/gu,"Crocin"), match=cmd.match(/^(add|remove)\s+(?:(\d+)\s+)?(.+?)(?:\s+(?:to|from)\s+(?:my |the )?cart)?$/i);
       if(/^(?:show |view )?(?:my |the )?cart$|^(?:what is |tell me )?(?:my )?cart total$/i.test(cmd)){
         input.value="";appendMessage(message,"user");if(cartView&&cartView.isConnected)cartView.click();else appendMessage("Your preview cart is empty.","bot");return;
       }
       if(/^(?:proceed to |go to )?checkout$/i.test(cmd)){input.value="";appendMessage(message,"user");appendMessage("Checkout and payment are disabled in this preview.","bot");return;}
+      var cheapest=cmd.match(/^(add|at|show(?: me)?|find|what is)\s+(?:the\s+)?cheapest\s+(iphone|crocin|dolo)(?:\s+from\s+([\p{L}\p{N} .&-]+))?$/iu);
+      if(cheapest){targeted={query:cheapest[2],marketType:/iphone/i.test(cheapest[2])?"electronics":"medicine",vendor:cheapest[3]?.trim().toLowerCase(),confirm: /^(add|at)$/i.test(cheapest[1])};match=null;}
       if(match){
         input.value="";appendMessage(message,"user");var adding=match[1].toLowerCase()==="add",n=Number(match[2]||1),term=match[3].toLowerCase().replace(/^the\s+/,"").replace(/\b(\d+)\s+gb\b/g,"$1gb").trim();
         var pool=adding?lastOffers:Array.from(liveItems.values()).map(function(x){return x.product;});
@@ -114,16 +117,19 @@
       }
     }
     var intent=null;if(role==="customer"){try{intent=(await import("./lib/shopping-intent.mjs")).shoppingIntent(cmd);}catch(e){}}
+    if(targeted)intent={action:"search",query:targeted.query,marketType:targeted.marketType};
     if(role==="customer" && ( /^Live (electronics|medicine):/i.test(message)||intent?.action==="search")){
       var marketType=intent?.action==="search"?intent.marketType:message.match(/^Live (electronics|medicine):/i)[1].toLowerCase(),query=intent?.action==="search"?intent.query:message.slice(message.indexOf(":")+1).trim();
       if(!query){appendMessage("Enter a product name.","bot");return;}
       if(!navigator.geolocation){appendMessage("Location is required for actual vendor discovery.","bot");return;}
-      input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
+      input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;lastOffers=[];
       try{
         var pos=await new Promise(function(resolve,reject){navigator.geolocation.getCurrentPosition(resolve,function(e){reject(Error("location_"+e.code));},{timeout:25000,maximumAge:60000,enableHighAccuracy:false});});
         var r=await fetch("/api/live-catalogue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:query,marketType:marketType,lat:pos.coords.latitude,lng:pos.coords.longitude}),cache:"no-store",credentials:"same-origin"});
         var d=await r.json();if(!r.ok||d.mode!=="live-read-only-preview"||d.orderable!==false)throw Error(d.error||"catalogue");
+        if(targeted){d.results=d.results.filter(function(p){return p.stock>0&&(!targeted.vendor||String(p.vendor_name).trim().toLowerCase()===targeted.vendor);}).sort(function(a,b){return a.price-b.price;}).slice(0,1);}
         lastOffers=d.results.slice();
+        if(targeted?.confirm&&d.results.length)appendMessage("Cheapest matching eligible offer found. Confirm by tapping Add to preview cart or saying Add the first one.","bot");
         var phrases={
 "en-IN":["I found {n} matching offers near you. ","No matching offers near you."," at "," rupees, from ",". Choose an option to add to your preview cart. Ordering is disabled."],
 "hi-IN":["आपके पास {n} ऑफर मिले। ","आपके पास कोई ऑफर नहीं मिला।"," की कीमत "," रुपये, विक्रेता ","। कार्ट में जोड़ने के लिए विकल्प चुनें। अभी ऑर्डर नहीं कर सकते।"],
