@@ -4,7 +4,7 @@
   var waiting = false, history = [], modelEligible = false;
   var roleLabels = {customer:"for Customers",partner:"for Partners",owner:"for Owners"};
   var samples = {
-    customer:["Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
+    customer:["Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
     partner:["Show assigned jobs","How do vendor orders work?","Explain my payout status"],
     owner:["Give an operations overview","Check outreach health","What is needed before launch?"]
   };
@@ -53,6 +53,12 @@
     var message=input.value.trim();
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
+    if(role==="customer" && message==="Try sample shopping cart"){
+      input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
+      try{var r=await fetch("/api/shopping-demo",{cache:"no-store",credentials:"same-origin"});var d=await r.json();if(!r.ok||d.mode!=="synthetic-fixture"||d.orderable!==false)throw Error("demo");
+      appendMessage("SIMULATION ONLY — not real offers\n"+d.items.map(function(p){return p.name+" × "+p.quantity+" — "+p.vendor_id+" — ₹"+(p.subtotal_paise/100).toFixed(2);}).join("\n")+"\nSubtotal ₹"+(d.subtotal_paise/100).toFixed(2)+"\nDelivery and checkout unavailable in this demo.","bot");}
+      catch(e){appendMessage("Shopping simulation unavailable.","bot");}finally{waiting=false;send.disabled=false;}return;
+    }
     if(modelEligible && !consent.checked){appendMessage("Please check the AI test consent box before sending text to the model.","bot");return;}
     input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
     var requestedRole=role;
