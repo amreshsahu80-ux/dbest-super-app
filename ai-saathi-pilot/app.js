@@ -4,7 +4,7 @@
   var waiting = false, history = [], modelEligible = false;
   var roleLabels = {customer:"for Customers",partner:"for Partners",owner:"for Owners"};
   var samples = {
-    customer:["Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
+    customer:["Search products: rice","Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
     partner:["Show assigned jobs","How do vendor orders work?","Explain my payout status"],
     owner:["Give an operations overview","Check outreach health","What is needed before launch?"]
   };
@@ -53,6 +53,16 @@
     var message=input.value.trim();
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
+    if(role==="customer" && /^Search products:/i.test(message)){
+      var query=message.slice(message.indexOf(":")+1).trim();
+      if(!query){appendMessage("Enter a product name after Search products:","bot");return;}
+      input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
+      try{
+        var r=await fetch("/api/shopping-search",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({queries:[query]}),cache:"no-store",credentials:"same-origin"});
+        var d=await r.json();if(!r.ok||d.discovery?.mode!=="synthetic-fixture"||d.discovery.orderable!==false)throw Error("demo");
+        appendMessage("SIMULATION ONLY — "+(d.discovery.results.length?d.discovery.results.map(function(p){return p.name+" — "+p.vendor_name+" — ₹"+p.price+" — "+p.distance_km+" km — stock "+p.stock;}).join("\n"):"No matching sample products."),"bot");
+      }catch(e){appendMessage("Sample product search unavailable.","bot");}finally{waiting=false;send.disabled=false;}return;
+    }
     if(role==="customer" && message==="Try sample shopping cart"){
       input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
       try{var r=await fetch("/api/shopping-demo",{cache:"no-store",credentials:"same-origin"});var d=await r.json();if(!r.ok||d.mode!=="synthetic-fixture"||d.orderable!==false)throw Error("demo");
