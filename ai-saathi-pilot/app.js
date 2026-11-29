@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var role = "customer";
-  var waiting = false, history = [], modelEligible = false, shoppingItems = new Map(), liveItems = new Map();
+  var waiting = false, history = [], modelEligible = false, shoppingItems = new Map(), liveItems = new Map(), lastOffers = [], cartView = null;
   var roleLabels = {customer:"for Customers",partner:"for Partners",owner:"for Owners"};
   var samples = {
     customer:["Live electronics: iPhone","Live medicine: Crocin","Search products: rice","Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
@@ -76,7 +76,7 @@
   function rebuild(){
     if(window.speechSynthesis)window.speechSynthesis.cancel();
     if(recognition){recognition.abort();recognition=null;mic.textContent="🎙 Speak";}
-    shoppingItems.clear(); liveItems.clear();lastSpoken="";
+    shoppingItems.clear(); liveItems.clear();lastOffers=[];cartView=null;lastSpoken="";
     history=[];
     conversation.replaceChildren();
     document.getElementById("roleLabel").textContent=roleLabels[role];
@@ -95,6 +95,23 @@
     var message=input.value.trim();
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
+    if(role==="customer"){
+      var cmd=message.trim().replace(/[.!?]+$/,""), match=cmd.match(/^(add|remove)\s+(?:(\d+)\s+)?(.+?)(?:\s+(?:to|from)\s+(?:my |the )?cart)?$/i);
+      if(/^(?:show |view )?(?:my |the )?cart$|^(?:what is |tell me )?(?:my )?cart total$/i.test(cmd)){
+        input.value="";appendMessage(message,"user");if(cartView&&cartView.isConnected)cartView.click();else appendMessage("Your preview cart is empty.","bot");return;
+      }
+      if(/^(?:proceed to |go to )?checkout$/i.test(cmd)){input.value="";appendMessage(message,"user");appendMessage("Checkout and payment are disabled in this preview.","bot");return;}
+      if(match){
+        input.value="";appendMessage(message,"user");var adding=match[1].toLowerCase()==="add",n=Number(match[2]||1),term=match[3].toLowerCase().replace(/^the\s+/,"").replace(/\b(\d+)\s+gb\b/g,"$1gb").trim();
+        var pool=adding?lastOffers:Array.from(liveItems.values()).map(function(x){return x.product;});
+        var found=pool.filter(function(p){var name=p.name.toLowerCase().replace(/\b(\d+)\s+gb\b/g,"$1gb");return term.split(/\s+/).every(function(t){return name.includes(t);});});
+        if(adding&&/^(?:the )?cheapest(?: iphone)?$/.test(term)&&pool.length){var eligible=pool.filter(function(p){return !term.includes("iphone")||/iphone/i.test(p.name);});found=eligible.sort(function(a,b){return a.price-b.price;}).slice(0,1);}
+        if(found.length!==1){appendMessage(found.length?"Please specify one product: "+found.map(function(p){return p.name+" from "+p.vendor_name;}).join("; "):"No matching product in "+(adding?"the latest results. Search first.":"your cart."),"bot");return;}
+        var p=found[0],key=JSON.stringify([p.vendor_id,p.id]);
+        if(adding){if(!Number.isSafeInteger(n)||n<1||n>p.stock){appendMessage("Requested quantity exceeds available stock or is invalid.","bot");return;}if(!liveItems.has(key)&&liveItems.size>=10){appendMessage("Preview cart supports up to ten different offers.","bot");return;}liveItems.set(key,{product:p,quantity:n});appendMessage("Preview cart updated: "+n+" × "+p.name+" from "+p.vendor_name+". Quantity set to "+n+".","bot");}
+        else{liveItems.delete(key);appendMessage("Removed "+p.name+" from your preview cart.","bot");}return;
+      }
+    }
     var intent=null;if(role==="customer"){try{intent=(await import("./lib/shopping-intent.mjs")).shoppingIntent(message);}catch(e){}}
     if(role==="customer" && ( /^Live (electronics|medicine):/i.test(message)||intent?.action==="search")){
       var marketType=intent?.action==="search"?intent.marketType:message.match(/^Live (electronics|medicine):/i)[1].toLowerCase(),query=intent?.action==="search"?intent.query:message.slice(message.indexOf(":")+1).trim();
@@ -105,6 +122,7 @@
         var pos=await new Promise(function(resolve,reject){navigator.geolocation.getCurrentPosition(resolve,function(e){reject(Error("location_"+e.code));},{timeout:25000,maximumAge:60000,enableHighAccuracy:false});});
         var r=await fetch("/api/live-catalogue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:query,marketType:marketType,lat:pos.coords.latitude,lng:pos.coords.longitude}),cache:"no-store",credentials:"same-origin"});
         var d=await r.json();if(!r.ok||d.mode!=="live-read-only-preview"||d.orderable!==false)throw Error(d.error||"catalogue");
+        lastOffers=d.results.slice();
         var phrases={
 "en-IN":["I found {n} matching offers near you. ","No matching offers near you."," at "," rupees, from ",". Choose an option to add to your preview cart. Ordering is disabled."],
 "hi-IN":["आपके पास {n} ऑफर मिले। ","आपके पास कोई ऑफर नहीं मिला।"," की कीमत "," रुपये, विक्रेता ","। कार्ट में जोड़ने के लिए विकल्प चुनें। अभी ऑर्डर नहीं कर सकते।"],
@@ -126,7 +144,7 @@
           add.onclick=function(){if(waiting||role!=="customer"||!card.isConnected)return;var n=Number(qty.value);if(!Number.isSafeInteger(n)||n<1||n>p.stock)return appendMessage("Invalid quantity.","bot");liveItems.set(JSON.stringify([p.vendor_id,p.id]),{product:p,quantity:n});appendMessage("Preview cart updated: "+p.name+" × "+n,"bot");};
           details.append(qty,add);card.append(photo,details);conversation.appendChild(card);
         });
-        var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View actual-product preview cart";view.onclick=async function(){if(waiting||role!=="customer"||!view.isConnected)return;var items=Array.from(liveItems.values());if(!items.length)return appendMessage("Preview cart is empty.","bot");waiting=true;send.disabled=true;view.disabled=true;try{var loc=await new Promise(function(resolve,reject){navigator.geolocation.getCurrentPosition(resolve,reject,{timeout:25000,maximumAge:60000});});var r=await fetch("/api/live-cart",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({lat:loc.coords.latitude,lng:loc.coords.longitude,items:items.map(function(x){return {id:x.product.id,vendor_id:x.product.vendor_id,name:x.product.name,market_type:x.product.market_type,quantity:x.quantity};})})});var d=await r.json();if(!r.ok||d.orderable!==false||d.paymentEnabled!==false||!Array.isArray(d.items))throw Error(d.error||"invalid_cart");appendMessage("SERVER-REVALIDATED PREVIEW CART\n"+d.items.map(function(x){return x.name+" × "+x.quantity+" — "+x.vendor_name+" — ₹"+(x.line_paise/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});}).join("\n")+"\nSubtotal ₹"+(d.subtotal_paise/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+"\nDelivery and checkout pending."+(d.prescriptionReviewPending?" Medicine eligibility review pending.":""),"bot");}catch(e){appendMessage("Cart could not be revalidated. Refresh product availability before proceeding.","bot");}finally{waiting=false;send.disabled=false;view.disabled=false;}};conversation.appendChild(view);conversation.scrollTop=conversation.scrollHeight;
+        var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View actual-product preview cart";view.onclick=async function(){if(waiting||role!=="customer"||!view.isConnected)return;var items=Array.from(liveItems.values());if(!items.length)return appendMessage("Preview cart is empty.","bot");waiting=true;send.disabled=true;view.disabled=true;try{var loc=await new Promise(function(resolve,reject){navigator.geolocation.getCurrentPosition(resolve,reject,{timeout:25000,maximumAge:60000});});var r=await fetch("/api/live-cart",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({lat:loc.coords.latitude,lng:loc.coords.longitude,items:items.map(function(x){return {id:x.product.id,vendor_id:x.product.vendor_id,name:x.product.name,market_type:x.product.market_type,quantity:x.quantity};})})});var d=await r.json();if(!r.ok||d.orderable!==false||d.paymentEnabled!==false||!Array.isArray(d.items))throw Error(d.error||"invalid_cart");appendMessage("SERVER-REVALIDATED PREVIEW CART\n"+d.items.map(function(x){return x.name+" × "+x.quantity+" — "+x.vendor_name+" — ₹"+(x.line_paise/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});}).join("\n")+"\nSubtotal ₹"+(d.subtotal_paise/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+"\nDelivery and checkout pending."+(d.prescriptionReviewPending?" Medicine eligibility review pending.":""),"bot");}catch(e){appendMessage("Cart could not be revalidated. Refresh product availability before proceeding.","bot");}finally{waiting=false;send.disabled=false;view.disabled=false;}};cartView=view;conversation.appendChild(view);conversation.scrollTop=conversation.scrollHeight;
       }catch(e){appendMessage(({"location_1":"Browser denied location access.","location_2":"Device location unavailable. Check GPS.","location_3":"Device location timed out.","catalogue_not_configured":"Actual catalogue access is not configured.","catalogue_search_failed":"Catalogue server request failed.","catalogue":"Catalogue response invalid."})[e.message]||"Catalogue connection failed.","bot");}finally{waiting=false;send.disabled=false;}return;
     }
     if(role==="customer" && message==="View sample cart"){
