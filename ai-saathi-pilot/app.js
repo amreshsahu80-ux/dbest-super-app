@@ -65,8 +65,9 @@
     var message=input.value.trim();
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
-    if(role==="customer" && /^Live (electronics|medicine):/i.test(message)){
-      var marketType=message.match(/^Live (electronics|medicine):/i)[1].toLowerCase(),query=message.slice(message.indexOf(":")+1).trim();
+    var intent=null;if(role==="customer"){try{intent=(await import("./lib/shopping-intent.mjs")).shoppingIntent(message);}catch(e){}}
+    if(role==="customer" && ( /^Live (electronics|medicine):/i.test(message)||intent?.action==="search")){
+      var marketType=intent?.action==="search"?intent.marketType:message.match(/^Live (electronics|medicine):/i)[1].toLowerCase(),query=intent?.action==="search"?intent.query:message.slice(message.indexOf(":")+1).trim();
       if(!query){appendMessage("Enter a product name.","bot");return;}
       if(!navigator.geolocation){appendMessage("Location is required for actual vendor discovery.","bot");return;}
       input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
