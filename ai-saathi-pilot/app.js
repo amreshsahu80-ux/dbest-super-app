@@ -4,7 +4,7 @@
   var waiting = false, history = [], modelEligible = false, shoppingItems = new Map();
   var roleLabels = {customer:"for Customers",partner:"for Partners",owner:"for Owners"};
   var samples = {
-    customer:["Search products: rice","Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
+    customer:["Live electronics: iPhone","Live medicine: Crocin","Search products: rice","Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
     partner:["Show assigned jobs","How do vendor orders work?","Explain my payout status"],
     owner:["Give an operations overview","Check outreach health","What is needed before launch?"]
   };
@@ -65,6 +65,19 @@
     var message=input.value.trim();
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
+    if(role==="customer" && /^Live (electronics|medicine):/i.test(message)){
+      var marketType=message.match(/^Live (electronics|medicine):/i)[1].toLowerCase(),query=message.slice(message.indexOf(":")+1).trim();
+      if(!query){appendMessage("Enter a product name.","bot");return;}
+      if(!navigator.geolocation){appendMessage("Location is required for actual vendor discovery.","bot");return;}
+      input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
+      try{
+        var pos=await new Promise(function(resolve,reject){navigator.geolocation.getCurrentPosition(resolve,reject,{timeout:10000,maximumAge:0});});
+        var r=await fetch("/api/live-catalogue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:query,marketType:marketType,lat:pos.coords.latitude,lng:pos.coords.longitude}),cache:"no-store",credentials:"same-origin"});
+        var d=await r.json();if(!r.ok||d.mode!=="live-read-only-preview"||d.orderable!==false)throw Error(d.error||"catalogue");
+        appendMessage(d.results.length?"Actual catalogue — read-only preview":"No matching eligible products at your location.","bot");
+        d.results.forEach(function(p){var card=document.createElement("div");card.className="bubble";if(p.image_url){var img=document.createElement("img");img.src=p.image_url;img.alt=p.name;img.loading="lazy";img.referrerPolicy="no-referrer";img.style.cssText="width:96px;height:96px;object-fit:contain;display:block";img.onerror=function(){img.remove();};card.appendChild(img);}var t=document.createElement("div");t.textContent=p.name+" — "+p.vendor_name+" — ₹"+p.price+" — "+p.distance_km+" km — stock "+p.stock;card.appendChild(t);conversation.appendChild(card);});conversation.scrollTop=conversation.scrollHeight;
+      }catch(e){appendMessage(e.message==="catalogue_not_configured"?"Actual catalogue access is not configured yet.":"Actual catalogue unavailable or location permission denied.","bot");}finally{waiting=false;send.disabled=false;}return;
+    }
     if(role==="customer" && message==="View sample cart"){
       if(!shoppingItems.size){appendMessage("Your sample cart is empty.","bot");return;}
       var items=Array.from(shoppingItems.values());input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
