@@ -31,7 +31,7 @@
   function appendMessage(text,from){
     var row=document.createElement("div");row.className="message "+(from==="user"?"user":"bot");
     if(from!=="user"){var avatar=document.createElement("span");avatar.className="mini-avatar";avatar.textContent="✦";row.appendChild(avatar);}
-    var bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=text;row.appendChild(bubble);
+    var bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=text;bubble.style.whiteSpace="pre-wrap";row.appendChild(bubble);
     conversation.appendChild(row);conversation.scrollTop=conversation.scrollHeight;
   }
   function showShoppingResults(results){
@@ -87,7 +87,7 @@
           add.onclick=function(){if(waiting||role!=="customer"||!card.isConnected)return;var n=Number(qty.value);if(!Number.isSafeInteger(n)||n<1||n>p.stock)return appendMessage("Invalid quantity.","bot");liveItems.set(JSON.stringify([p.vendor_id,p.id]),{product:p,quantity:n});appendMessage("Preview cart updated: "+p.name+" × "+n,"bot");};
           details.append(qty,add);card.append(photo,details);conversation.appendChild(card);
         });
-        var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View actual-product preview cart";view.onclick=function(){if(waiting||role!=="customer"||!view.isConnected)return;var items=Array.from(liveItems.values());if(!items.length)return appendMessage("Preview cart is empty.","bot");var total=items.reduce(function(sum,x){return sum+Math.round(x.product.price*100)*x.quantity;},0);appendMessage("READ-ONLY CART — indicative prices, not revalidated\\n"+items.map(function(x){return x.product.name+" × "+x.quantity+" — "+x.product.vendor_name;}).join("\\n")+"\\nSubtotal ₹"+(total/100).toFixed(2)+"\\nDelivery, prescription validation and checkout pending.","bot");};conversation.appendChild(view);conversation.scrollTop=conversation.scrollHeight;
+        var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View actual-product preview cart";view.onclick=function(){if(waiting||role!=="customer"||!view.isConnected)return;var items=Array.from(liveItems.values());if(!items.length)return appendMessage("Preview cart is empty.","bot");var total=items.reduce(function(sum,x){return sum+Math.round(x.product.price*100)*x.quantity;},0);appendMessage("READ-ONLY CART — indicative prices, not revalidated\n"+items.map(function(x){return x.product.name+" × "+x.quantity+" — "+x.product.vendor_name;}).join("\n")+"\nSubtotal ₹"+(total/100).toFixed(2)+"\nDelivery, prescription validation and checkout pending.","bot");};conversation.appendChild(view);conversation.scrollTop=conversation.scrollHeight;
       }catch(e){appendMessage(({"location_1":"Browser denied location access.","location_2":"Device location unavailable. Check GPS.","location_3":"Device location timed out.","catalogue_not_configured":"Actual catalogue access is not configured.","catalogue_search_failed":"Catalogue server request failed.","catalogue":"Catalogue response invalid."})[e.message]||"Catalogue connection failed.","bot");}finally{waiting=false;send.disabled=false;}return;
     }
     if(role==="customer" && message==="View sample cart"){
