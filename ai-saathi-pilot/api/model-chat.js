@@ -3,7 +3,7 @@
 const crypto=require("node:crypto");
 const pilotPolicy=require("../lib/pilot-knowledge.cjs");
 const roles=new Set(["customer","partner","owner"]);
-function enabled(){return process.env.AI_SAATHI_LLM_ENABLED==="true"&&process.env.AI_SAATHI_COST_GATE_APPROVED==="true"&&process.env.AI_SAATHI_PRIVACY_GATE_APPROVED==="true";}
+function enabled(){return process.env.VERCEL_ENV==="preview"&&process.env.AI_SAATHI_PILOT_SPEND_AUTHORIZATION_USD==="5"&&process.env.AI_SAATHI_LLM_ENABLED==="true"&&process.env.AI_SAATHI_COST_GATE_APPROVED==="true"&&process.env.AI_SAATHI_PRIVACY_GATE_APPROVED==="true";}
 function sensitive(s){return pilotPolicy.sensitive(s);}
 function action(s){return pilotPolicy.action(s);}
 function historyOK(h){if(h===undefined)return [];if(!Array.isArray(h)||h.length>6)return null;for(const m of h){if(!m||!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>500||sensitive(m.content))return null;}return h.map(m=>({role:m.role,content:m.content}));}
@@ -29,9 +29,9 @@ async function rateLimit(req){
  const script="local a=redis.call('INCR',KEYS[1]);if a==1 then redis.call('EXPIRE',KEYS[1],120) end;local b=redis.call('INCR',KEYS[2]);if b==1 then redis.call('EXPIRE',KEYS[2],172800) end;return {a,b}";
  try{
   const r=await fetch(endpoint.href.replace(/\/$/,""),{method:"POST",headers:{"authorization":"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(["EVAL",script,2,key1,key2]),signal:AbortSignal.timeout(2500),cache:"no-store"});
-  if(!r.ok)return false;const d=await r.json(),v=d&&d.result;
+  if(!r.ok){console.warn("saathi_redis_http",r.status);return false;}const d=await r.json(),v=d&&d.result;
   return Array.isArray(v)&&v.length===2&&Number(v[0])>0&&Number(v[0])<=3&&Number(v[1])>0&&Number(v[1])<=60;
- }catch{return false;}
+ }catch{console.warn("saathi_redis_transport");return false;}
 }
 module.exports=async function handler(req,res){
  res.setHeader("Content-Type","application/json; charset=utf-8");
@@ -60,6 +60,6 @@ module.exports=async function handler(req,res){
   const out=await generateText({model:gateway(selected),system:system(body.role),messages:[...h,{role:"user",content:body.message.trim()}],maxOutputTokens:360,maxRetries:0,abortSignal:AbortSignal.timeout(12000)});
   if(typeof out.text!=="string"||!out.text.trim())throw Error("empty");
   return res.status(200).json({mode:"model-preview",reply:out.text.slice(0,2400)});
- }catch{return res.status(503).json({error:"model_unavailable"});}
+ }catch(e){const status=Number(e?.statusCode||e?.status||0);console.warn("saathi_model_failure",{status:Number.isInteger(status)?status:0,kind:e?.name==="AbortError"?"timeout":e?.name==="TypeError"?"type_error":"provider_or_sdk"});return res.status(503).json({error:"model_unavailable"});}
 };
 module.exports._internal={enabled,sensitive,action,historyOK,system,rateLimit};
