@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var role = "customer";
-  var waiting = false, history = [], modelEligible = false;
+  var waiting = false, history = [], modelEligible = false, shoppingItems = new Map();
   var roleLabels = {customer:"for Customers",partner:"for Partners",owner:"for Owners"};
   var samples = {
     customer:["Search products: rice","Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
@@ -34,7 +34,19 @@
     var bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=text;row.appendChild(bubble);
     conversation.appendChild(row);conversation.scrollTop=conversation.scrollHeight;
   }
+  function showShoppingResults(results){
+    var panel=document.createElement("div");panel.className="bubble";
+    results.forEach(function(p){
+      var line=document.createElement("div"),qty=document.createElement("input"),btn=document.createElement("button");
+      qty.type="number";qty.min="1";qty.max=String(p.stock);qty.value="1";qty.setAttribute("aria-label","Quantity for "+p.name);qty.style.width="64px";
+      btn.type="button";btn.className="quick";btn.textContent="Add "+p.name;
+      btn.onclick=function(){if(waiting||role!=="customer"||!panel.isConnected)return;var n=Number(qty.value);if(!Number.isInteger(n)||n<1||n>p.stock){appendMessage("Choose a valid stock quantity.","bot");return;}shoppingItems.set(JSON.stringify([p.vendor_id,p.id]),{query:p.name,id:p.id,vendor_id:p.vendor_id,quantity:n});appendMessage("Sample cart updated: "+p.name+" × "+n,"bot");};
+      line.append(qty,btn);panel.appendChild(line);
+    });
+    var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View sample cart";view.onclick=function(){if(!waiting&&panel.isConnected){input.value="View sample cart";sendMessage();}};panel.appendChild(view);conversation.appendChild(panel);conversation.scrollTop=conversation.scrollHeight;
+  }
   function rebuild(){
+    shoppingItems.clear();
     history=[];
     conversation.replaceChildren();
     document.getElementById("roleLabel").textContent=roleLabels[role];
@@ -53,6 +65,11 @@
     var message=input.value.trim();
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
+    if(role==="customer" && message==="View sample cart"){
+      if(!shoppingItems.size){appendMessage("Your sample cart is empty.","bot");return;}
+      var items=Array.from(shoppingItems.values());input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
+      try{var r=await fetch("/api/shopping-search",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({queries:Array.from(new Set(items.map(function(p){return p.query;}))),selections:items.map(function(p){return {id:p.id,vendor_id:p.vendor_id,quantity:p.quantity};})}),cache:"no-store",credentials:"same-origin"});var d=await r.json();if(!r.ok||d.cart?.orderable!==false||d.cart.paymentEnabled!==false)throw Error("cart");appendMessage("SIMULATION ONLY\n"+d.cart.items.map(function(p){return p.name+" × "+p.quantity+" — "+p.vendor_id+" — ₹"+(p.subtotal_paise/100).toFixed(2);}).join("\n")+"\nSubtotal ₹"+(d.cart.subtotal_paise/100).toFixed(2)+"\nCheckout disabled.","bot");}catch(e){appendMessage("Sample cart unavailable.","bot");}finally{waiting=false;send.disabled=false;}return;
+    }
     if(role==="customer" && /^Search products:/i.test(message)){
       var query=message.slice(message.indexOf(":")+1).trim();
       if(!query){appendMessage("Enter a product name after Search products:","bot");return;}
@@ -60,7 +77,7 @@
       try{
         var r=await fetch("/api/shopping-search",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({queries:[query]}),cache:"no-store",credentials:"same-origin"});
         var d=await r.json();if(!r.ok||d.discovery?.mode!=="synthetic-fixture"||d.discovery.orderable!==false)throw Error("demo");
-        appendMessage("SIMULATION ONLY — "+(d.discovery.results.length?d.discovery.results.map(function(p){return p.name+" — "+p.vendor_name+" — ₹"+p.price+" — "+p.distance_km+" km — stock "+p.stock;}).join("\n"):"No matching sample products."),"bot");
+        appendMessage("SIMULATION ONLY — "+(d.discovery.results.length?d.discovery.results.map(function(p){return p.name+" — "+p.vendor_name+" — ₹"+p.price+" — "+p.distance_km+" km — stock "+p.stock;}).join("\n"):"No matching sample products."),"bot");if(d.discovery.results.length)showShoppingResults(d.discovery.results);
       }catch(e){appendMessage("Sample product search unavailable.","bot");}finally{waiting=false;send.disabled=false;}return;
     }
     if(role==="customer" && message==="Try sample shopping cart"){
