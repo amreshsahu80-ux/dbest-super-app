@@ -1,7 +1,7 @@
 (function () {
   "use strict";
   var role = "customer";
-  var waiting = false, history = [], modelEligible = false, shoppingItems = new Map();
+  var waiting = false, history = [], modelEligible = false, shoppingItems = new Map(), liveItems = new Map();
   var roleLabels = {customer:"for Customers",partner:"for Partners",owner:"for Owners"};
   var samples = {
     customer:["Live electronics: iPhone","Live medicine: Crocin","Search products: rice","Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
@@ -9,7 +9,7 @@
     owner:["Give an operations overview","Check outreach health","What is needed before launch?"]
   };
   var welcomes = {
-    customer:"Namaste! I'm AI Saathi, your DBest customer assistant demo. I can explain how hotel search, cabs, membership and support would work. This preview cannot access live prices or make bookings.",
+    customer:"Namaste! I'm AI Saathi, your DBest customer assistant demo. I can explain how hotel search, cabs, membership and support would work. Actual pilot catalogue searches are available; bookings and checkout remain disabled.",
     partner:"Welcome to the partner workspace demo. I can illustrate job updates, marketplace order flow and partner guidance. No real partner account, earnings or assignments are accessible here.",
     owner:"Welcome to the owner workspace demo. I can explain operational dashboards, launch controls and outreach monitoring. This preview has no access to actual DBest reports, credentials, customers or production controls."
   };
@@ -46,7 +46,7 @@
     var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View sample cart";view.onclick=function(){if(!waiting&&panel.isConnected){input.value="View sample cart";sendMessage();}};panel.appendChild(view);conversation.appendChild(panel);conversation.scrollTop=conversation.scrollHeight;
   }
   function rebuild(){
-    shoppingItems.clear();
+    shoppingItems.clear(); liveItems.clear();
     history=[];
     conversation.replaceChildren();
     document.getElementById("roleLabel").textContent=roleLabels[role];
@@ -75,7 +75,19 @@
         var r=await fetch("/api/live-catalogue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:query,marketType:marketType,lat:pos.coords.latitude,lng:pos.coords.longitude}),cache:"no-store",credentials:"same-origin"});
         var d=await r.json();if(!r.ok||d.mode!=="live-read-only-preview"||d.orderable!==false)throw Error(d.error||"catalogue");
         appendMessage(d.results.length?"Actual catalogue — read-only preview":"No matching eligible products at your location.","bot");
-        d.results.forEach(function(p){var card=document.createElement("div");card.className="bubble";if(p.image_url){var img=document.createElement("img");img.src=p.image_url;img.alt=p.name;img.loading="lazy";img.referrerPolicy="no-referrer";img.style.cssText="width:96px;height:96px;object-fit:contain;display:block";img.onerror=function(){img.remove();};card.appendChild(img);}var t=document.createElement("div");t.textContent=p.name+" — "+p.vendor_name+" — ₹"+p.price+" — "+p.distance_km+" km — stock "+p.stock;card.appendChild(t);conversation.appendChild(card);});conversation.scrollTop=conversation.scrollHeight;
+        d.results.forEach(function(p){
+          var card=document.createElement("div");card.className="bubble";card.style.cssText="display:grid;grid-template-columns:80px 1fr;gap:10px;margin:8px 0;width:100%;box-sizing:border-box";
+          var photo=document.createElement("div");photo.style.cssText="width:80px;height:90px;display:grid;place-items:center;font-size:12px;text-align:center";photo.textContent="Image unavailable";
+          if(p.image_url){var img=document.createElement("img");img.alt=p.name;img.style.cssText="width:80px;height:90px;object-fit:contain";img.onload=function(){photo.replaceChildren(img);};img.onerror=function(){photo.textContent="Image unavailable";};img.src=p.image_url;}
+          var details=document.createElement("div"),name=document.createElement("strong"),meta=document.createElement("div"),price=document.createElement("div");
+          name.textContent=p.name;meta.textContent=p.vendor_name+" · "+p.distance_km+" km · Stock "+p.stock;
+          price.textContent="₹"+p.price.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})+(p.mrp?" | MRP ₹"+p.mrp.toLocaleString("en-IN"):"");
+          details.append(name,meta,price);
+          var qty=document.createElement("input"),add=document.createElement("button");qty.type="number";qty.min="1";qty.max=String(p.stock);qty.value="1";qty.style.width="60px";qty.setAttribute("aria-label","Quantity");add.type="button";add.className="quick";add.textContent="Add to preview cart";
+          add.onclick=function(){if(waiting||role!=="customer"||!card.isConnected)return;var n=Number(qty.value);if(!Number.isSafeInteger(n)||n<1||n>p.stock)return appendMessage("Invalid quantity.","bot");liveItems.set(JSON.stringify([p.vendor_id,p.id]),{product:p,quantity:n});appendMessage("Preview cart updated: "+p.name+" × "+n,"bot");};
+          details.append(qty,add);card.append(photo,details);conversation.appendChild(card);
+        });
+        var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View actual-product preview cart";view.onclick=function(){if(waiting||role!=="customer"||!view.isConnected)return;var items=Array.from(liveItems.values());if(!items.length)return appendMessage("Preview cart is empty.","bot");var total=items.reduce(function(sum,x){return sum+Math.round(x.product.price*100)*x.quantity;},0);appendMessage("READ-ONLY CART — indicative prices, not revalidated\\n"+items.map(function(x){return x.product.name+" × "+x.quantity+" — "+x.product.vendor_name;}).join("\\n")+"\\nSubtotal ₹"+(total/100).toFixed(2)+"\\nDelivery, prescription validation and checkout pending.","bot");};conversation.appendChild(view);conversation.scrollTop=conversation.scrollHeight;
       }catch(e){appendMessage(({"location_1":"Browser denied location access.","location_2":"Device location unavailable. Check GPS.","location_3":"Device location timed out.","catalogue_not_configured":"Actual catalogue access is not configured.","catalogue_search_failed":"Catalogue server request failed.","catalogue":"Catalogue response invalid."})[e.message]||"Catalogue connection failed.","bot");}finally{waiting=false;send.disabled=false;}return;
     }
     if(role==="customer" && message==="View sample cart"){
