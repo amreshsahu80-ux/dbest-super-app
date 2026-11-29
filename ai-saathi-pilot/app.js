@@ -28,8 +28,8 @@
   function speakReply(text){
     if(!readAloud.checked||!window.speechSynthesis||recognition)return;
     var lang=voiceLang.value,voices=window.speechSynthesis.getVoices(),v=voices.find(function(x){return x.lang.toLowerCase()===lang.toLowerCase();})||voices.find(function(x){return x.lang.toLowerCase().split("-")[0]===lang.split("-")[0];});
-    if(!v){voiceStatus.textContent="No installed voice for the selected language.";return;}
-    var u=new SpeechSynthesisUtterance(String(text).slice(0,1500));u.lang=lang;u.voice=v;u.onerror=function(){voiceStatus.textContent="Spoken reply unavailable.";};window.speechSynthesis.cancel();window.speechSynthesis.speak(u);
+    
+    var u=new SpeechSynthesisUtterance(String(text).slice(0,1500));u.lang=lang;if(v)u.voice=v;u.onerror=function(){voiceStatus.textContent="Spoken reply unavailable.";};window.speechSynthesis.cancel();window.speechSynthesis.speak(u);voiceStatus.textContent="Speaking reply…";u.onend=function(){voiceStatus.textContent="Spoken reply finished.";};
   }form.insertAdjacentElement("beforebegin",voiceBar);
   var SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SpeechRecognition){mic.disabled=true;voiceStatus.textContent="Speech recognition unavailable in this browser. You can still type.";}
