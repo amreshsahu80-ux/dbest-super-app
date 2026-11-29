@@ -23,11 +23,19 @@
   voiceLang.setAttribute("aria-label","Speech language");
   [["en-IN","English"],["hi-IN","हिन्दी"],["or-IN","ଓଡ଼ିଆ"],["bn-IN","বাংলা"],["ta-IN","தமிழ்"],["te-IN","తెలుగు"]].forEach(function(x){var o=document.createElement("option");o.value=x[0];o.textContent=x[1];voiceLang.appendChild(o);});
   mic.type="button";mic.className="quick";mic.textContent="🎙 Speak";voiceStatus.setAttribute("role","status");
-  voiceBar.append(voiceLang,mic,voiceStatus);form.insertAdjacentElement("beforebegin",voiceBar);
+  var readAloud=document.createElement("input"),readLabel=document.createElement("label");readAloud.type="checkbox";readLabel.append(readAloud,document.createTextNode(" Speak replies"));voiceBar.append(voiceLang,mic,readLabel,voiceStatus);
+  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){readAloud.disabled=true;readLabel.title="Spoken replies unavailable on this device";}
+  function speakReply(text){
+    if(!readAloud.checked||!window.speechSynthesis||recognition)return;
+    var lang=voiceLang.value,voices=window.speechSynthesis.getVoices(),v=voices.find(function(x){return x.lang.toLowerCase()===lang.toLowerCase();})||voices.find(function(x){return x.lang.toLowerCase().split("-")[0]===lang.split("-")[0];});
+    if(!v){voiceStatus.textContent="No installed voice for the selected language.";return;}
+    var u=new SpeechSynthesisUtterance(String(text).slice(0,1500));u.lang=lang;u.voice=v;u.onerror=function(){voiceStatus.textContent="Spoken reply unavailable.";};window.speechSynthesis.cancel();window.speechSynthesis.speak(u);
+  }form.insertAdjacentElement("beforebegin",voiceBar);
   var SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SpeechRecognition){mic.disabled=true;voiceStatus.textContent="Speech recognition unavailable in this browser. You can still type.";}
   mic.onclick=function(){
     if(waiting)return;
+    if(window.speechSynthesis)window.speechSynthesis.cancel();
     if(recognition){recognition.abort();return;}
     if(!window.confirm("Allow speech recognition? Your browser may send audio to its speech service. Review the transcript before sending. Do not speak private or payment details."))return;
     try{var rec=new SpeechRecognition();recognition=rec;rec.lang=voiceLang.value;rec.continuous=false;rec.interimResults=false;
@@ -51,6 +59,7 @@
     if(from!=="user"){var avatar=document.createElement("span");avatar.className="mini-avatar";avatar.textContent="✦";row.appendChild(avatar);}
     var bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=text;bubble.style.whiteSpace="pre-wrap";row.appendChild(bubble);
     conversation.appendChild(row);conversation.scrollTop=conversation.scrollHeight;
+    if(from!=="user")speakReply(text);
   }
   function showShoppingResults(results){
     var panel=document.createElement("div");panel.className="bubble";
@@ -64,6 +73,7 @@
     var view=document.createElement("button");view.type="button";view.className="quick";view.textContent="View sample cart";view.onclick=function(){if(!waiting&&panel.isConnected){input.value="View sample cart";sendMessage();}};panel.appendChild(view);conversation.appendChild(panel);conversation.scrollTop=conversation.scrollHeight;
   }
   function rebuild(){
+    if(window.speechSynthesis)window.speechSynthesis.cancel();
     if(recognition){recognition.abort();recognition=null;mic.textContent="🎙 Speak";}
     shoppingItems.clear(); liveItems.clear();
     history=[];
