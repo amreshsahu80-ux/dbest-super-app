@@ -10,5 +10,9 @@ export async function revalidateCart({items,lat,lng},key,request=fetch){
  if(!p||p.stock<x.quantity)throw Error("item_unavailable");
  lines.push({...p,quantity:x.quantity,line_paise:Math.round(p.price*100)*x.quantity});
  }
- return {mode:"live-read-only-preview",orderable:false,paymentEnabled:false,items:lines,subtotal_paise:lines.reduce((s,x)=>s+x.line_paise,0),deliveryFee:null,finalTotal:null,prescriptionReviewPending:lines.some(x=>x.market_type==="medicine")};
+ const groups=new Map();
+ for(const p of lines){const k=JSON.stringify([p.vendor_id,p.market_type]);const g=groups.get(k)||{vendor_id:p.vendor_id,vendor_name:p.vendor_name,market_type:p.market_type,subtotal_paise:0,distance_km:p.distance_km};g.subtotal_paise+=p.line_paise;groups.set(k,g);}
+ const estimates=Array.from(groups.values()).map(g=>{const distance=Number(g.distance_km);if(g.distance_km==null||!Number.isFinite(distance)||distance<0)throw Error("invalid_distance");const grocery=g.market_type==="grocery",threshold=grocery?100000:25000,rate=grocery?15:10;return {...g,delivery_estimate_paise:Math.round(Math.max(0,distance-(g.subtotal_paise>=threshold?5:0))*rate)*100};});
+ const deliveryEstimatePaise=estimates.reduce((sum,g)=>sum+g.delivery_estimate_paise,0);
+ return {deliveryEstimatePaise,deliveryEstimateBasis:"source-code-defaults-not-current-settings",vendorEstimates:estimates,checkoutBlocked:true,mode:"live-read-only-preview",orderable:false,paymentEnabled:false,items:lines,subtotal_paise:lines.reduce((s,x)=>s+x.line_paise,0),deliveryFee:null,finalTotal:null,prescriptionReviewPending:lines.some(x=>x.market_type==="medicine")};
 }
