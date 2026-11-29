@@ -7,6 +7,9 @@
  */
 const ROLES=Object.freeze(["customer","partner","owner"]);
 function detectLanguage(text){
+  if(/[\u0980-\u09FF]/u.test(text))return "bn";
+  if(/[\u0B80-\u0BFF]/u.test(text))return "ta";
+  if(/[\u0C00-\u0C7F]/u.test(text))return "te";
   if(/[\u0B00-\u0B7F]/u.test(text))return "or";
   if(/[\u0900-\u097F]/u.test(text))return "hi";
   return "en";
@@ -160,6 +163,8 @@ const answers={
 };
 function demoReply(role,message){
  const locale=detectLanguage(message);
+ const extra={bn:"এটি একটি পরীক্ষামূলক সহকারী। লাইভ DBest তথ্য বা লেনদেন এখানে উপলব্ধ নয়। ব্যক্তিগত তথ্য, পাসওয়ার্ড বা OTP শেয়ার করবেন না।",ta:"இது ஒரு சோதனை உதவியாளர். நேரடி DBest தரவு அல்லது பரிவர்த்தனைகள் இங்கு கிடைக்காது. தனிப்பட்ட தகவல், கடவுச்சொல் அல்லது OTP பகிர வேண்டாம்.",te:"ఇది పరీక్షా సహాయకుడు. ప్రత్యక్ష DBest సమాచారం లేదా లావాదేవీలు ఇక్కడ అందుబాటులో లేవు. వ్యక్తిగత సమాచారం, పాస్‌వర్డ్ లేదా OTP పంచుకోవద్దు."};
+ if(extra[locale])return {reply:extra[locale],language:locale,intent:"simulation"};
  if(sensitive(message))return {reply:protectedReplies[locale].sensitive,language:locale,intent:"safety"};
  if(action(message))return {reply:protectedReplies[locale].action,language:locale,intent:"blocked_action"};
  if(privateRequest(message))return {reply:protectedReplies[locale].private,language:locale,intent:"private"};
