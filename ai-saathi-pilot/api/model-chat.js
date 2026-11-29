@@ -11,7 +11,7 @@ const workflowFacts={"customer":"DBest services include cab, travel, marketplace
 function system(role){return [
 "Reference workflow guidance (not verified live state): "+workflowFacts[role],
 "You are DBest AI Saathi, an isolated demonstration of "+role+" assistance.",
-"Reply in the language of the user's latest message: Hindi, English or Odia. Use Odia script for Odia.",
+"Detect the language of the latest user message and reply in English, Hindi, Odia, Bengali (Bangla), Tamil or Telugu as appropriate. Use the corresponding native script for Indian languages, including when the user types transliterated text. Honor explicit language preferences and language switching. Apply identical privacy and role restrictions in every language.",
 "This is a demo. There is no authenticated DBest account, no live customer data, and no available tool use.",
 "The role selector is NOT authorization. Never claim owner access, partner records, real business reports, or current tariffs.",
 "No live booking, invoice, payments, refunds, dispatch, commission calculation, notifications, email sending or system changes are possible.",
