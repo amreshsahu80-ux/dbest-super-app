@@ -9,7 +9,7 @@ export async function discoverLivePreview({query,lat,lng,marketType},key,request
  const allowed=marketType==="electronics"?"smart telecom":"parwati medical";
  const vendors=new Map(d.vendors.filter(v=>String(v.name).trim().toLowerCase()===allowed&&v.type===marketType&&Number.isFinite(v.distance_km)).map(v=>[v.id,v]));
  const words=query.trim().toLowerCase().split(/\s+/);
- const results=d.products.filter(p=>vendors.has(p.vendor_id)&&p.active===true&&Number(p.stock)>0&&Number.isFinite(Number(p.price))&&Number(p.price)>=0&&words.every(w=>String(p.name).toLowerCase().includes(w))).map(p=>({id:p.id,name:p.name,vendor_id:p.vendor_id,vendor_name:vendors.get(p.vendor_id).name,price:Number(p.price),stock:Number(p.stock),distance_km:vendors.get(p.vendor_id).distance_km,image_url:typeof p.image_url==="string"&&p.image_url.startsWith("https://")?p.image_url:null,market_type:marketType}));
+ const results=d.products.filter(p=>vendors.has(p.vendor_id)&&p.active===true&&Number(p.stock)>0&&Number.isFinite(Number(p.price))&&Number(p.price)>=0&&words.every(w=>String(p.name).toLowerCase().includes(w))).map(p=>({id:p.id,name:p.name,vendor_id:p.vendor_id,vendor_name:vendors.get(p.vendor_id).name,price:Number(p.price),mrp:Number(p.mrp)>0?Number(p.mrp):null,base_price:Number(p.base_price),effective_offer_percent:Number(p.effective_offer_percent)||0,stock:Number(p.stock),distance_km:vendors.get(p.vendor_id).distance_km,image_url:typeof p.image_url==="string"&&p.image_url.startsWith("https://ydedmotbacnllkijzmvp.supabase.co/storage/v1/object/public/dbest-catalogue-public/")?p.image_url:null,market_type:marketType}));
  results.sort((a,b)=>a.distance_km-b.distance_km||a.price-b.price);
  return {mode:"live-read-only-preview",orderable:false,results:results.slice(0,30)};
 }
