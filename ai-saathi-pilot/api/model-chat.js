@@ -19,7 +19,7 @@ function system(role){return [
 "Provide general planning and explanation only, and clearly mark anything requiring live verification. Reply in fewer than 120 words."
 ].join("\n");}
 async function rateLimit(req){
- const url=process.env.AI_SAATHI_REDIS_REST_URL,token=process.env.AI_SAATHI_REDIS_REST_TOKEN,salt=process.env.AI_SAATHI_RATE_LIMIT_SALT;
+ const url=process.env.KV_REST_API_URL,token=process.env.KV_REST_API_TOKEN,salt=process.env.AI_SAATHI_RATE_LIMIT_SALT;
  if(!url||!token||!salt)return false;
  let endpoint;try{endpoint=new URL(url);if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password)return false;}catch{return false;}
  const ip=String(req.headers["x-vercel-forwarded-for"]||"shared").split(",")[0].slice(0,80);
@@ -49,14 +49,15 @@ module.exports=async function handler(req,res){
  if(pilotPolicy.privateRequest(body.message))return res.status(403).json({error:"private_data_access_disabled"});
  if(!enabled())return res.status(503).json({mode:"disabled",error:"model_feature_off"});
  if(body.aiConsent!==true)return res.status(412).json({error:"consent_required"});
- if(!process.env.AI_SAATHI_REDIS_REST_URL||!process.env.AI_SAATHI_REDIS_REST_TOKEN||!process.env.AI_SAATHI_RATE_LIMIT_SALT)return res.status(503).json({error:"rate_limit_not_configured"});
+ if(!process.env.KV_REST_API_URL||!process.env.KV_REST_API_TOKEN||!process.env.AI_SAATHI_RATE_LIMIT_SALT)return res.status(503).json({error:"rate_limit_not_configured"});
  if(!await rateLimit(req))return res.status(429).json({error:"rate_limit_reached_or_unavailable"});
  const selected=process.env.AI_GATEWAY_MODEL;
  if(!["openai/gpt-5.4-mini","openai/gpt-5.4-nano"].includes(selected))return res.status(503).json({error:"model_not_allowlisted"});
- if(!process.env.VERCEL_OIDC_TOKEN&&!process.env.AI_GATEWAY_API_KEY)return res.status(503).json({error:"gateway_auth_missing"});
+ if(!process.env.AI_GATEWAY_API_KEY)return res.status(503).json({error:"gateway_auth_missing"});
  try{
-  const {generateText}=await import("ai");
-  const out=await generateText({model:selected,system:system(body.role),messages:[...h,{role:"user",content:body.message.trim()}],maxOutputTokens:360,maxRetries:0,abortSignal:AbortSignal.timeout(12000)});
+  const {generateText,createGateway}=await import("ai");
+  const gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY});
+  const out=await generateText({model:gateway(selected),system:system(body.role),messages:[...h,{role:"user",content:body.message.trim()}],maxOutputTokens:360,maxRetries:0,abortSignal:AbortSignal.timeout(12000)});
   if(typeof out.text!=="string"||!out.text.trim())throw Error("empty");
   return res.status(200).json({mode:"model-preview",reply:out.text.slice(0,2400)});
  }catch{return res.status(503).json({error:"model_unavailable"});}
