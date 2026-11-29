@@ -26,7 +26,7 @@
   consentLabel.append(consent,document.createTextNode(" I agree to send this test chat to an AI provider. Please do not include private or payment information."));
   form.insertAdjacentElement("afterend",consentLabel);
   fetch("/api/health",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
-    .then(function(d){modelEligible=Boolean(d&&d.modelCallsAllowed);consentLabel.hidden=!modelEligible;})
+    .then(function(d){modelEligible=Boolean(d&&d.modelCallsAllowed);consentLabel.hidden=!modelEligible;document.querySelector(".outline-badge").textContent=modelEligible?"AI TEST AVAILABLE":"SIMULATION ONLY";})
     .catch(function(){modelEligible=false;});
   function appendMessage(text,from){
     var row=document.createElement("div");row.className="message "+(from==="user"?"user":"bot");
@@ -62,13 +62,13 @@
       if(requestedRole!==role)return;
       var valid=response.ok&&["simulation","model-preview"].includes(data.mode)&&typeof data.reply==="string";
       var reply=valid?data.reply:"The isolated test assistant is unavailable. No DBest services were affected.";
-      appendMessage(reply,"bot");
+      appendMessage(valid?(data.mode==="model-preview"?"AI-generated test response:\n":"Simulation response:\n")+reply:reply,"bot");
       if(valid){history.push({role:"user",content:message},{role:"assistant",content:reply.slice(0,500)});history=history.slice(-6);}
     }catch(error){if(requestedRole===role)appendMessage("The isolated demo could not respond. No DBest systems were affected.","bot");}
     finally{waiting=false;send.disabled=false;input.focus();}
   }
   document.querySelectorAll("[data-role]").forEach(function(button){button.addEventListener("click",function(){if(waiting)return;role=button.dataset.role;input.value="";consent.checked=false;rebuild();});});
   form.addEventListener("submit",function(event){event.preventDefault();sendMessage();});
-  reset.addEventListener("click",function(){if(!waiting){input.value="";history=[];rebuild();}});
+  reset.addEventListener("click",function(){if(!waiting){input.value="";history=[];consent.checked=false;rebuild();}});
   rebuild();
 })();
