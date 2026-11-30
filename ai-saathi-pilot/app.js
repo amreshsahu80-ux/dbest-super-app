@@ -19,6 +19,11 @@
   var input=document.getElementById("message");
   var send=document.getElementById("send");
   var reset=document.getElementById("reset");
+  var workspace=document.getElementById("assistantWorkspace"),launcher=document.getElementById("saathiLauncher"),closeAssistant=document.getElementById("closeAssistant");
+  function setAssistantOpen(open){if(!workspace||!launcher)return;workspace.hidden=!open;launcher.setAttribute("aria-expanded",String(open));launcher.setAttribute("aria-label",open?"Close AI Saathi":"Open AI Saathi");if(open&&input)window.setTimeout(function(){input.focus();},0);if(!open&&launcher)launcher.focus();}
+  if(launcher)launcher.addEventListener("click",function(){setAssistantOpen(launcher.getAttribute("aria-expanded")!=="true");});
+  if(closeAssistant)closeAssistant.addEventListener("click",function(){setAssistantOpen(false);});
+  document.addEventListener("keydown",function(event){if(event.key==="Escape"&&workspace&&!workspace.hidden)setAssistantOpen(false);});
   function tokenValue(key,store){try{return (store||localStorage).getItem(key)||"";}catch(_){return "";}}
   function platformSession(){
     var activeRole="";try{activeRole=String(window.session?.role||"").toLowerCase();}catch(_){}
