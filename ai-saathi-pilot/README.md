@@ -15,7 +15,7 @@ This remains a **preview-only pilot**, not the production assistant or a live or
 
 ## Verification
 
-Run `npm test` and `npm run check` from this folder (Node 22+). Tests cover six-language support, fail-closed AI spend gates, catalogue isolation and delivery-quote validation. `/api/health` confirms model calls, payments and production writes are disabled.
+Run `npm test` and `npm run check` from this folder (Node 22+). Tests cover six-language support, fail-closed AI spend gates, catalogue isolation and delivery-quote validation. The authenticated, preview-only `/api/qa-smoke` endpoint checks two synthetic vendor offers and their configured delivery quote without writing orders. `/api/health` confirms model calls, payments and production writes are disabled.
 
 ## Remaining before a release
 
