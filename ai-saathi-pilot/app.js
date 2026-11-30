@@ -125,6 +125,29 @@
     var message=input.value.trim();
     if(!message)return;
     if(message.length>500){appendMessage("Message too long; please shorten it to 500 characters.","bot");return;}
+    var trackIntent=/\b(where is|track|tracking|status of)\s+(?:my\s+)?order\b|\bmy order status\b|ମୋ ଅର୍ଡର କେଉଁଠି|আমার অর্ডার কোথায়|என் ஆர்டர் எங்கே|నా ఆర్డర్ ఎక్కడ|मेरा ऑर्डर कहाँ/iu.test(message);
+    if(role==="customer"&&trackIntent){
+      input.value="";appendMessage(message,"user");var current=platformSession();
+      if(!current||current.header!=="x-dbest-member-token"){appendMessage("Sign in to your DBest customer account to track an order.","bot");return;}
+      waiting=true;send.disabled=true;
+      try{
+        var trackMatch=message.match(/\b(?:order|ऑर्डर)\s+([A-Za-z0-9_-]{4,80})\b/i),headers={"Content-Type":"application/json"};headers[current.header]=current.token;
+        var r=await fetch("/api/order-tracking",{method:"POST",headers,body:JSON.stringify({action:"track",orderId:trackMatch?.[1]||undefined}),cache:"no-store",credentials:"same-origin"}),d=await r.json();
+        if(!r.ok||d.ok!==true)throw Error(d.error||"tracking_unavailable");
+        var statuses={
+          placed:{"en-IN":"Order placed","hi-IN":"ऑर्डर दर्ज हो गया","or-IN":"ଅର୍ଡର ଦିଆଯାଇଛି","bn-IN":"অর্ডার করা হয়েছে","ta-IN":"ஆர்டர் பதிவு செய்யப்பட்டது","te-IN":"ఆర్డర్ నమోదు చేయబడింది"},
+          accepted:{"en-IN":"Vendor accepted the order","hi-IN":"विक्रेता ने ऑर्डर स्वीकार किया","or-IN":"ବିକ୍ରେତା ଅର୍ଡର ଗ୍ରହଣ କରିଛନ୍ତି","bn-IN":"বিক্রেতা অর্ডার গ্রহণ করেছেন","ta-IN":"விற்பனையாளர் ஆர்டரை ஏற்றுக்கொண்டார்","te-IN":"విక్రేత ఆర్డర్‌ను అంగీకరించారు"},
+          preparing:{"en-IN":"Vendor is preparing the order","hi-IN":"विक्रेता ऑर्डर तैयार कर रहा है","or-IN":"ବିକ୍ରେତା ଅର୍ଡର ପ୍ରସ୍ତୁତ କରୁଛନ୍ତି","bn-IN":"বিক্রেতা অর্ডার প্রস্তুত করছেন","ta-IN":"விற்பனையாளர் ஆர்டரைத் தயாரிக்கிறார்","te-IN":"విక్రేత ఆర్డర్ సిద్ధం చేస్తున్నారు"},
+          ready_for_pickup:{"en-IN":"Order is ready for pickup","hi-IN":"ऑर्डर लेने के लिए तैयार है","or-IN":"ଅର୍ଡର ନେବା ପାଇଁ ପ୍ରସ୍ତୁତ","bn-IN":"অর্ডারটি সংগ্রহের জন্য প্রস্তুত","ta-IN":"ஆர்டர் எடுத்துச் செல்லத் தயாராக உள்ளது","te-IN":"ఆర్డర్ తీసుకెళ్లడానికి సిద్ధంగా ఉంది"},
+          vaahak_assigned:{"en-IN":"A Vaahak has been assigned","hi-IN":"वैहक नियुक्त किया गया है","or-IN":"ବାହକ ନିଯୁକ୍ତ ହୋଇଛନ୍ତି","bn-IN":"একজন বাহক নিয়োগ করা হয়েছে","ta-IN":"வாகாக் நியமிக்கப்பட்டுள்ளார்","te-IN":"వాహక్ కేటాయించబడ్డారు"},
+          out_for_delivery:{"en-IN":"Order is out for delivery","hi-IN":"ऑर्डर डिलीवरी के लिए निकल चुका है","or-IN":"ଅର୍ଡର ଡେଲିଭରି ପାଇଁ ବାହାରିଛି","bn-IN":"অর্ডারটি ডেলিভারির পথে","ta-IN":"ஆர்டர் விநியோகத்திற்கு புறப்பட்டுள்ளது","te-IN":"ఆర్డర్ డెలివరీకి బయలుదేరింది"},
+          delivered:{"en-IN":"Order has been delivered","hi-IN":"ऑर्डर डिलीवर हो गया है","or-IN":"ଅର୍ଡର ଡେଲିଭରି ହୋଇଛି","bn-IN":"অর্ডার ডেলিভারি হয়েছে","ta-IN":"ஆர்டர் வழங்கப்பட்டது","te-IN":"ఆర్డర్ డెలివరీ చేయబడింది"},
+          cancelled:{"en-IN":"Order was cancelled","hi-IN":"ऑर्डर रद्द किया गया","or-IN":"ଅର୍ଡର ବାତିଲ୍ ହୋଇଛି","bn-IN":"অর্ডার বাতিল করা হয়েছে","ta-IN":"ஆர்டர் ரத்து செய்யப்பட்டது","te-IN":"ఆర్డర్ రద్దు చేయబడింది"}
+        };
+        var phrase=statuses[d.statusCode]?.[voiceLang.value]||statuses.placed[voiceLang.value]||statuses.placed["en-IN"],reply=phrase+". "+(voiceLang.value==="hi-IN"?"विक्रेता: ":voiceLang.value==="or-IN"?"ବିକ୍ରେତା: ":voiceLang.value==="bn-IN"?"বিক্রেতা: ":voiceLang.value==="ta-IN"?"விற்பனையாளர்: ":voiceLang.value==="te-IN"?"విక్రేత: ":"Vendor: ")+d.vendorName+". Order reference: "+d.orderId+(d.vaahakName?". Vaahak: "+d.vaahakName:"");appendMessage(reply,"bot",reply);
+      }catch(e){appendMessage(e.message==="member_session_invalid"?"Your DBest customer session has expired. Sign in again to track orders.":e.message==="customer_role_required"?"Only the signed-in customer can track their orders.":"Order tracking is temporarily unavailable.","bot");}
+      finally{waiting=false;send.disabled=false;input.focus();}return;
+    }
     var targeted=null;
     if(role==="customer"){
       var cmd=message.trim().replace(/[.!?]+$/,"").replace(/\b(?:i\s+phone|eye\s+phone|apple\s+phone)\b/gi,"iPhone").replace(/\bone twenty[- ]eight\b/gi,"128").replace(/\btwo fifty[- ]six\b/gi,"256").replace(/\bfive twelve\b/gi,"512").replace(/^(add|remove)\s+(one|two|three|four|five)\b/i,function(_,a,b){return a+" "+({one:1,two:2,three:3,four:4,five:5})[b.toLowerCase()];}).replace(/^(.+?)\s+(?:कार्ट में जोड़ो|कार्ट में डालो)$/u,"add $1").replace(/^(.+?)\s+(?:हटाओ|निकालो)$/u,"remove $1").replace(/^(?:मेरा कार्ट दिखाओ|कार्ट दिखाओ|कार्ट का कुल बताओ)$/u,"show my cart").replace(/आई\s*फोन/gu,"iPhone").replace(/क्रोसिन/gu,"Crocin"), match=cmd.match(/^(add|remove)\s+(?:(\d+)\s+)?(.+?)(?:\s+(?:to|from)\s+(?:my |the )?cart)?$/i);
