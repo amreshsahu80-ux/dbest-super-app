@@ -60,6 +60,7 @@ module.exports=async function(req,res){
    const pickupVerified=await invoke("pickup_pin_verify","marketplace-delivery-pin-live","x-vaahak-token",tokens.vaahak,{action:"vaahak_verify_pickup",jobId,pin:pickup.pickupPin});
    await invoke("handover_confirm","marketplace-handover-live","x-vendor-token",tokens.vendor,{action:"vendor_confirm_handover",orderId});
    const started=await invoke("delivery_start","vaahak-commerce-live","x-vaahak-token",tokens.vaahak,{action:"start_delivery",jobId});
+   await invoke("customer_refresh_after_start","marketplace-live","x-dbest-member-token",tokens.customer,{action:"customer_status",orderId,trackingToken});
    const dropPin=await invoke("member_delivery_pin","marketplace-delivery-pin-live","x-dbest-member-token",tokens.customer,{action:"member_delivery_pin",orderId});if(!/^\d{4}$/.test(String(dropPin.deliveryPin||"")))throw Error("delivery_pin:fixture_pin_unavailable");
    const deliveryVerified=await invoke("delivery_pin_verify","marketplace-delivery-pin-live","x-vaahak-token",tokens.vaahak,{action:"vaahak_verify_delivery",jobId,pin:dropPin.deliveryPin});
    const status=await invoke("customer_status","marketplace-master-order-live","x-dbest-member-token",tokens.customer,{action:"status",masterOrderId,trackingToken}),current=status.children?.[0]||{};
