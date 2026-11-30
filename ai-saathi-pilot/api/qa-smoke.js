@@ -3,7 +3,23 @@ function reply(res,status,body){return res.status(status).json(body)}
 module.exports=async function(req,res){
  res.setHeader("Cache-Control","no-store");
  if(process.env.VERCEL_ENV!=="preview"||req.method!=="GET")return reply(res,404,{error:"unavailable"});
+ let check=String(req.query?.check||"");if(!check&&req.url){try{check=new URL(req.url,"https://qa.invalid").searchParams.get("check")||""}catch(_){}}
  const key=process.env.DBEST_PUBLIC_CATALOGUE_KEY,catalogueUrl=process.env.DBEST_CATALOGUE_FUNCTION_URL,deliveryUrl=process.env.DBEST_DELIVERY_RULES_FUNCTION_URL;
+ if(check==="auth"){
+  try{
+   const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}");if(!key||!process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL||!["customer","vendor","vaahak","partner","owner"].every(k=>typeof tokens[k]==="string"&&tokens[k].length>=16))return reply(res,503,{error:"qa_fixtures_not_configured"});
+   const u=new URL(process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL);if(u.protocol!=="https:"||!/^[-a-z0-9]+\.supabase\.co$/i.test(u.hostname)||!u.pathname.endsWith("/functions/v1/ai-saathi-auth-context"))return reply(res,503,{error:"auth_service_not_configured"});
+   const base={"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key},cases=[["customer","x-dbest-member-token","customer","catalogue_search"],["vendor","x-vendor-token","partner","own_vendor_orders"],["vaahak","x-vaahak-token","partner","own_delivery_jobs"],["partner","x-dbest-partner-token","partner","own_assigned_work"],["owner","x-dbest-owner-token","owner","owner_overview"]],results=[];
+   for(const [name,header,role,capability] of cases){const h={...base,[header]:tokens[name]},r=await fetch(u.href,{method:"POST",headers:h,body:JSON.stringify({action:"context"}),signal:AbortSignal.timeout(8000),cache:"no-store"}),d=await r.json().catch(()=>({}));results.push({fixture:name,ok:r.ok&&d.ok===true&&d.role===role&&Array.isArray(d.capabilities)&&d.capabilities.includes(capability),role:d.role||null,error:d.error||null});}
+   const spoof=await fetch(u.href,{method:"POST",headers:base,body:JSON.stringify({action:"context",role:"owner"}),signal:AbortSignal.timeout(8000),cache:"no-store"}),sd=await spoof.json().catch(()=>({}));results.push({fixture:"role-spoof-denied",ok:spoof.status===400&&sd.error==="invalid_request",status:spoof.status});
+   const wrong=await fetch(u.href,{method:"POST",headers:{...base,"x-dbest-owner-token":tokens.customer},body:JSON.stringify({action:"context"}),signal:AbortSignal.timeout(8000),cache:"no-store"}),wd=await wrong.json().catch(()=>({}));results.push({fixture:"cross-role-token-denied",ok:wrong.status===401&&wd.error==="session_invalid",status:wrong.status});
+   const ok=results.every(x=>x.ok);return reply(res,ok?200:502,{ok,mode:"isolated-preview-auth-read-only",results,productionDataUsed:false,orderWrites:false,paymentEnabled:false});
+  }catch(_){return reply(res,502,{error:"qa_auth_smoke_failed"})}
+ }
+ if(check==="tracking"){
+  try{const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),{customerOrderSummary}=await import("../lib/order-tracking.mjs"),result=await customerOrderSummary(tokens.customer,key,fetch,{orderId:"QA-SAATHI-ORDER-1"}),ok=result.orderId==="QA-SAATHI-ORDER-1"&&result.statusCode==="out_for_delivery"&&result.vendorName==="Saathi QA Electronics North";return reply(res,ok?200:502,{ok,mode:"isolated-preview-authenticated-read-only",result,orderWrites:false,paymentEnabled:false,productionDataUsed:false});}catch(_){return reply(res,502,{error:"qa_tracking_smoke_failed"})}
+ }
+ if(check&&check!=="catalogue")return reply(res,400,{error:"invalid_smoke_check"});
  if(!key||!catalogueUrl||!deliveryUrl)return reply(res,503,{error:"qa_services_not_configured"});
  try{
   const cUrl=new URL(catalogueUrl),dUrl=new URL(deliveryUrl);
