@@ -11,6 +11,13 @@ async function call({method='GET',env={},fetchImpl}={}){
 }
 const env={VERCEL_ENV:'preview',DBEST_PUBLIC_CATALOGUE_KEY:'public-test-key',DBEST_CATALOGUE_FUNCTION_URL:'https://qa.supabase.co/functions/v1/marketplace-local-catalog-live',DBEST_DELIVERY_RULES_FUNCTION_URL:'https://qa.supabase.co/functions/v1/marketplace-delivery-rules'};
 
+test('member-cart smoke saves, restores and clears only the isolated customer fixture cart',async()=>{
+ const old={...process.env},original=global.fetch;process.env.VERCEL_ENV='preview';process.env.DBEST_PUBLIC_CATALOGUE_KEY='public-test-key';process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL='https://qa.supabase.co/functions/v1/ai-saathi-auth-context';process.env.DBEST_QA_ROLE_FIXTURE_TOKENS=JSON.stringify({customer:'qa-customer-session-token-20261130'});
+ const calls=[];global.fetch=async(url,opts)=>{const body=JSON.parse(opts.body);calls.push({url:String(url),body,token:opts.headers['x-dbest-member-token']});let result={ok:true,items:[]};if(body.action==='replace')result={ok:true,items:body.items,orderable:false,paymentEnabled:false};if(body.action==='get')result={ok:true,items:[{product:{id:'qa-saathi-phone-a'},quantity:2}]};return{ok:true,status:200,json:async()=>result}};
+ try{const out={setHeader(){},status(n){this.statusCode=n;return this},json(body){this.body=body;return this}};await smoke({method:'GET',query:{check:'member-cart'}},out);assert.equal(out.statusCode,200);assert.equal(out.body.ok,true);assert.equal(out.body.orderable,false);assert.equal(out.body.paymentEnabled,false);assert.equal(calls.length,3);assert(calls.every(x=>x.url.endsWith('/ai-saathi-member-cart')&&x.token==='qa-customer-session-token-20261130'));assert.deepEqual(calls.map(x=>x.body.action),['replace','get','clear']);}
+ finally{global.fetch=original;for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old)}
+});
+
 test('QA smoke compares synthetic offers and obtains delivery rules from Supabase',async()=>{
  let n=0;const fetchImpl=async url=>{n++;if(String(url).includes('marketplace-local-catalog-live'))return{ok:true,json:async()=>({ok:true,products:[{id:'qa-saathi-1',vendor_id:'qa-saathi-v1',name:'QA item',price:140,stock:3,active:true},{id:'qa-saathi-2',vendor_id:'qa-saathi-v2',name:'QA item',price:120,stock:4,active:true}],vendors:[{id:'qa-saathi-v1',name:'Vendor 1'},{id:'qa-saathi-v2',name:'Vendor 2'}]})};return{ok:true,json:async()=>({ok:true,totalDeliveryFee:25,rows:[{fee:10},{fee:15}],rules:{version:'test'}})}};
  const r=await call({env,fetchImpl});assert.equal(r.status,200);assert.equal(r.data.lowestPrice,120);assert.equal(r.data.deliveryQuote.total,25);assert.equal(r.data.orderWrites,false);assert.equal(r.data.productionDataUsed,false);assert.equal(n,2);
