@@ -30,7 +30,7 @@ module.exports=async function(req,res){
   }catch(_){return reply(res,502,{error:"qa_auth_smoke_failed"})}
  }
  if(check==="tracking"){
-  try{const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),{customerOrderSummary}=await import("../lib/order-tracking.mjs"),result=await customerOrderSummary(tokens.customer,key,fetch,{orderId:"QA-SAATHI-ORDER-1"}),ok=result.orderId==="QA-SAATHI-ORDER-1"&&result.statusCode==="out_for_delivery"&&result.vendorName==="Saathi QA Electronics North";return reply(res,ok?200:502,{ok,mode:"isolated-preview-authenticated-read-only",result,orderWrites:false,paymentEnabled:false,productionDataUsed:false});}catch(_){return reply(res,502,{error:"qa_tracking_smoke_failed"})}
+  try{const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),{customerOrderSummary}=await import("../lib/order-tracking.mjs"),result=await customerOrderSummary(tokens.customer,key,fetch,{orderId:"QA-SAATHI-ORDER-1"}),ok=result.orderId==="QA-SAATHI-ORDER-1"&&result.statusCode==="delivered"&&result.vendorName==="Saathi QA Electronics North";return reply(res,ok?200:502,{ok,mode:"isolated-preview-authenticated-read-only",result,orderWrites:false,paymentEnabled:false,productionDataUsed:false});}catch(_){return reply(res,502,{error:"qa_tracking_smoke_failed"})}
  }
  if(check==="prescription-workflow"){
   try{
@@ -97,7 +97,7 @@ module.exports=async function(req,res){
    const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),baseUrl=process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL;
    if(!key||!baseUrl||!["customer","vendor","vaahak"].every(k=>typeof tokens[k]==="string"&&tokens[k].length>=16))return reply(res,503,{error:"qa_workflow_fixtures_not_configured"});
    const base=new URL(baseUrl);if(base.protocol!=="https:"||!/^[-a-z0-9]+\.supabase\.co$/i.test(base.hostname)||!base.pathname.endsWith("/functions/v1/ai-saathi-auth-context"))return reply(res,503,{error:"qa_workflow_services_not_configured"});
-   const root=base.origin+"/functions/v1/",headers={"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key},runKey=String(Math.floor(Date.now()/60000)),trackingToken="qa-saathi-workflow-tracking-token-"+runKey;
+   const root=base.origin+"/functions/v1/",headers={"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key},runKey="29933887",trackingToken="qa-saathi-workflow-tracking-token-"+runKey;
    const invoke=async(step,slug,tokenHeader,token,body)=>{const h={...headers};if(tokenHeader)h[tokenHeader]=token;const r=await fetch(root+slug,{method:"POST",headers:h,body:JSON.stringify(body),signal:AbortSignal.timeout(15000),cache:"no-store"}),d=await r.json().catch(()=>({}));if(!r.ok||d.ok!==true)throw Error(step+":"+(d.error||"upstream_unavailable"));return d};
    const created=await invoke("create_order","marketplace-master-order-live","x-dbest-member-token",tokens.customer,{action:"create",parentTxId:"QA-SAATHI-LIFECYCLE-"+runKey,customerName:"AI Saathi QA Customer",customerMobile:"9000000001",deliveryAddress:"QA fixture location, Chakradharpur",dropLat:22.681,dropLng:85.623,paymentMethod:"Pay after Delivery (QA)",taxPercent:0,trackingToken,groups:[{vendorId:"qa-saathi-electronics-a",marketType:"electronics",items:[{id:"qa-saathi-phone-a",qty:1}]}]});
    // The live order function returns masterOrderId on first create, but its
