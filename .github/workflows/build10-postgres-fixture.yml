@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'qa/build10-samsung-point-staging-correction-REVIEW-ONLY.sql'
+      - 'qa/build10-electronics-staging-acceptance-gates.sql'
       - '.github/workflows/build10-postgres-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -35,10 +36,10 @@ jobs:
           sql=qa/build10-samsung-point-staging-correction-REVIEW-ONLY.sql
           psql -X -v ON_ERROR_STOP=1 <<'SQL'
           CREATE TABLE public.app_settings(key text PRIMARY KEY,value jsonb);
-          CREATE TABLE public.marketplace_vendors_live(id text PRIMARY KEY,type text,updated_at timestamptz,owner_approval text,active boolean,agreement_status text,operational_hold boolean,profile_meta jsonb);
+          CREATE TABLE public.marketplace_vendors_live(id text PRIMARY KEY,name text,type text,updated_at timestamptz,owner_approval text,active boolean,agreement_status text,operational_hold boolean,profile_meta jsonb);
           CREATE TABLE public.marketplace_catalog_live(vendor_id text,market_type text,active boolean,stock integer);
           INSERT INTO public.app_settings VALUES ('marketplace_categories','{"categories":[{"key":"electronics","active":true}]}');
-          INSERT INTO public.marketplace_vendors_live VALUES ('VND8597199','other','2026-01-01 UTC','Approved',true,'Fully Signed',false,'{"preserve":"fixture"}');
+          INSERT INTO public.marketplace_vendors_live VALUES ('VND8597199','Samsung Point','other','2026-01-01 UTC','Approved',true,'Fully Signed',false,'{"preserve":"fixture"}');
           INSERT INTO public.marketplace_catalog_live VALUES ('VND8597199','electronics',true,1);
           SQL
           run_case() {
@@ -63,11 +64,20 @@ jobs:
               RAISE EXCEPTION 'fixture persistence failed';
             END IF;
           END $$;
+          SQL
+          cat qa/build10-electronics-staging-acceptance-gates.sql
+          cat <<'SQL'
           ROLLBACK;
-          DO $$ BEGIN
+          DO $ BEGIN
             IF NOT EXISTS (SELECT 1 FROM marketplace_vendors_live WHERE id='VND8597199' AND type='other' AND profile_meta='{"preserve":"fixture"}'::jsonb AND updated_at='2026-01-01 UTC') THEN
               RAISE EXCEPTION 'fixture rollback failed';
             END IF;
+            IF (SELECT count(*) FROM marketplace_catalog_live) <> 1 OR NOT EXISTS (SELECT 1 FROM marketplace_catalog_live WHERE vendor_id='VND8597199' AND market_type='electronics' AND active IS TRUE AND stock=1) THEN
+              RAISE EXCEPTION 'fixture catalogue changed';
+            END IF;
           END $$;
           SQL
-          } | psql -X -v ON_ERROR_STOP=1
+          } | psql -X -A -t -v ON_ERROR_STOP=1 | tee /tmp/build10-gates.log
+          grep -Fx 'electronics_registry_unique_active|1|PASS' /tmp/build10-gates.log
+          grep -Fx 'samsung_point_staging_fixture|1|PASS' /tmp/build10-gates.log
+          grep -Fx 'samsung_point_sellable_catalogue|1|PASS' /tmp/build10-gates.log
