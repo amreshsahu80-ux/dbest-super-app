@@ -26,7 +26,7 @@ Deno.serve(async(req:Request)=>{
   const jobIds=[...new Set((orders||[]).map((o:any)=>o.vaahak_job_id).filter(Boolean))];
   let vendors:any[]=[],jobs:any[]=[];
   if(vendorIds.length){const {data}=await sb.from('marketplace_vendors_live').select('id,name,type,city,address,mobile').in('id',vendorIds);vendors=data||[]}
-  if(jobIds.length){const {data}=await sb.from('vaahak_jobs_live').select('id,status,assigned_partner_id,payment_status,payment_method,accepted_at,started_at,completed_at').in('id',jobIds);jobs=data||[]}
+  if(jobIds.length){const {data}=await sb.from('vaahak_jobs_live').select('id,status,assigned_partner_id,accepted_at,started_at,completed_at').in('id',jobIds);jobs=data||[]}
   const partnerIds=[...new Set(jobs.map((j:any)=>j.assigned_partner_id).filter(Boolean))];
   let partners:any[]=[];if(partnerIds.length){const {data}=await sb.from('vaahak_partners_live').select('id,name,mobile,vehicle,vehicle_no,rating,profile_photo_url').in('id',partnerIds);partners=data||[]}
   const vm=Object.fromEntries(vendors.map((v:any)=>[v.id,v])),jm=Object.fromEntries(jobs.map((j:any)=>[j.id,j])),pm=Object.fromEntries(partners.map((p:any)=>[p.id,p]));
