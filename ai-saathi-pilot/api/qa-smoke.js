@@ -32,6 +32,17 @@ module.exports=async function(req,res){
  if(check==="tracking"){
   try{const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),{customerOrderSummary}=await import("../lib/order-tracking.mjs"),result=await customerOrderSummary(tokens.customer,key,fetch,{orderId:"QA-SAATHI-ORDER-1"}),ok=result.orderId==="QA-SAATHI-ORDER-1"&&result.statusCode==="out_for_delivery"&&result.vendorName==="Saathi QA Electronics North";return reply(res,ok?200:502,{ok,mode:"isolated-preview-authenticated-read-only",result,orderWrites:false,paymentEnabled:false,productionDataUsed:false});}catch(_){return reply(res,502,{error:"qa_tracking_smoke_failed"})}
  }
+ if(check==="prescription-guard"){
+  try{
+   const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),baseUrl=process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL;
+   if(!key||!baseUrl||typeof tokens.customer!=="string"||tokens.customer.length<16)return reply(res,503,{error:"qa_prescription_fixtures_not_configured"});
+   const auth=new URL(baseUrl);if(auth.protocol!=="https:"||!/^[-a-z0-9]+\.supabase\.co$/i.test(auth.hostname)||!auth.pathname.endsWith("/functions/v1/ai-saathi-auth-context"))return reply(res,503,{error:"qa_prescription_service_not_configured"});
+   const endpoint=new URL(auth.origin+"/functions/v1/marketplace-master-order-live"),headers={"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key,"x-dbest-member-token":tokens.customer};
+   const body={action:"create",parentTxId:"QA-SAATHI-PRESCRIPTION-GUARD-20261130",customerName:"AI Saathi QA Customer",customerMobile:"9000000001",deliveryAddress:"QA fixture location, Chakradharpur",dropLat:22.681,dropLng:85.623,paymentMethod:"Online (QA pending)",trackingToken:"qa-saathi-prescription-guard-tracking-20261130-token",groups:[{vendorId:"qa-saathi-medicine-vendor",marketType:"medicine",items:[{id:"qa-saathi-rx-product",qty:1}]}]};
+   const r=await fetch(endpoint.href,{method:"POST",headers,body:JSON.stringify(body),signal:AbortSignal.timeout(12000),cache:"no-store"}),d=await r.json().catch(()=>({})),ok=r.status===409&&d.error==="prescription_review_required";
+   return reply(res,ok?200:502,{ok,mode:"isolated-preview-prescription-gate",missingApprovalDenied:ok,orderCreated:false,paymentEnabled:false,productionDataUsed:false});
+  }catch(_){return reply(res,502,{error:"qa_prescription_smoke_failed",productionDataUsed:false})}
+ }
  if(check==="tax-guard"){
   try{
    const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),baseUrl=process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL;
