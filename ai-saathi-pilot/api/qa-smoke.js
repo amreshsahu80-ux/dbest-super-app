@@ -32,6 +32,18 @@ module.exports=async function(req,res){
  if(check==="tracking"){
   try{const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),{customerOrderSummary}=await import("../lib/order-tracking.mjs"),result=await customerOrderSummary(tokens.customer,key,fetch,{orderId:"QA-SAATHI-ORDER-1"}),ok=result.orderId==="QA-SAATHI-ORDER-1"&&result.statusCode==="out_for_delivery"&&result.vendorName==="Saathi QA Electronics North";return reply(res,ok?200:502,{ok,mode:"isolated-preview-authenticated-read-only",result,orderWrites:false,paymentEnabled:false,productionDataUsed:false});}catch(_){return reply(res,502,{error:"qa_tracking_smoke_failed"})}
  }
+ if(check==="tax-guard"){
+  try{
+   const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),baseUrl=process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL;
+   if(!key||!baseUrl||typeof tokens.customer!=="string"||tokens.customer.length<16)return reply(res,503,{error:"qa_tax_fixtures_not_configured"});
+   const auth=new URL(baseUrl);if(auth.protocol!=="https:"||!/^[-a-z0-9]+\.supabase\.co$/i.test(auth.hostname)||!auth.pathname.endsWith("/functions/v1/ai-saathi-auth-context"))return reply(res,503,{error:"qa_tax_service_not_configured"});
+   const endpoint=new URL(auth.origin+"/functions/v1/marketplace-master-order-live"),headers={"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key,"x-dbest-member-token":tokens.customer},trackingToken="qa-saathi-tax-guard-tracking-token-20261130";
+   const body={action:"create",parentTxId:"QA-SAATHI-TAX-GUARD-20261130",customerName:"AI Saathi QA Customer",customerMobile:"9000000001",deliveryAddress:"QA fixture location, Chakradharpur",dropLat:22.681,dropLng:85.623,paymentMethod:"Online (QA pending)",taxPercent:30,trackingToken,groups:[{vendorId:"qa-saathi-electronics-a",marketType:"electronics",items:[{id:"qa-saathi-phone-a",qty:1}]}]};
+   const r=await fetch(endpoint.href,{method:"POST",headers,body:JSON.stringify(body),signal:AbortSignal.timeout(15000),cache:"no-store"}),d=await r.json().catch(()=>({}));
+   const tax=Number(d.pricing?.taxAmount??d.master?.tax_amount??NaN),ok=r.ok&&d.ok===true&&Number.isFinite(tax)&&tax===0;
+   return reply(res,ok?200:502,{ok,mode:"isolated-preview-server-tax-guard",clientTaxPercent:30,serverTaxAmount:tax,paymentPending:d.paymentPending===true||d.master?.payment_status==="Pending",paymentEnabled:false,actualPaymentCaptured:false,productionDataUsed:false});
+  }catch(_){return reply(res,502,{error:"qa_tax_guard_smoke_failed",productionDataUsed:false})}
+ }
  if(check==="order"){
   try{
    const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),baseUrl=process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL;
