@@ -1,34 +1,22 @@
-# DBest AI Saathi — isolated pilot (2026-11-05)
+# DBest AI Saathi — isolated QA pilot (2026-11-30)
 
-This is a **fully isolated, mock-response UI/API prototype**, not a live AI model and **not** a booking or payments application.
+This remains a **preview-only pilot**, not the production assistant or a live ordering/payment application.
 
-## Isolation guarantees
+## Isolation and current behavior
 
-- New files are restricted to the \`ai-saathi-pilot/\` folder on \`feat/ai-saathi-isolated-pilot-20261105\`.
-- Deployed to a **separate Vercel project**, with Vercel Authentication enabled.
-- No code is inserted into the main DBest homepage, Android apps, partner app or owner console.
-- No import or connection to Supabase, third-party supplier APIs, payment gateways, Google Drive, Gmail or live DBest sessions.
-- Role switcher is a **demo persona selector**, never user authentication.
-- No real prices, bookings, jobs, customer records, transactions, ledger balances or reports.
-- No model provider key and no model calls yet.
-- No conversation persistence; the browser only holds chat during the current page session.
-- Production feature flags remain absent/off.
-- Avoid adding live credentials to preview environments.
-
-## Files
-
-- \`index.html\`, \`styles.css\`, \`app.js\`: standalone responsive demo interface.
-- \`api/chat.js\`: deterministic, mock-only responses with role separation for simulations.
-- \`api/health.js\`: zero-live-integration declaration.
-- \`tests/chat.test.cjs\`: Node.js built-in integration contract tests.
-- \`vercel.json\`: conservative security and anti-indexing headers.
+- Changes are restricted to `ai-saathi-pilot/` on `feat/ai-saathi-consolidated-20261129`.
+- Preview product discovery and delivery quotes use a dedicated Supabase development branch with no production customer/vendor data. The APIs fail closed unless the isolated branch URL and public key are configured.
+- No connection to production Supabase, payment gateways, customer/vendor sessions, live orders, Google Drive or Gmail.
+- Customer, Partner and Owner role selection is a demonstration persona, not authentication or authorization.
+- Product prices and delivery quotes can come from synthetic records and settings on the isolated branch. No real bookings, jobs, customer records, transactions, balances or reports are exposed.
+- Voice input/output offers English, Hindi, Odia, Bengali, Tamil and Telugu, subject to browser/device speech support.
+- The preview cart is stored in browser local storage on the current device; it is not tied to a DBest account and cannot be checked out.
+- Model calls, payment and production writes remain disabled.
 
 ## Verification
 
-Run \`npm test\` from this folder (Node 20+). Verify all tests pass, the UI works on Android-sized viewports, three roles are clearly marked demo, no developer tools reveal unexpected network calls, and \`/api/health\` confirms live tools are disabled.
+Run `npm test` and `npm run check` from this folder (Node 22+). Tests cover six-language support, fail-closed AI spend gates, catalogue isolation and delivery-quote validation. `/api/health` confirms model calls, payments and production writes are disabled.
 
-## Phase 2 (not authorized by the existence of this pilot)
+## Remaining before a release
 
-Only after code review: implement identity verification and independently authorized tool gateway; use approved knowledge retrieval, read-only queries, redacted traces and robust RLS. Add actual model generation through a server-side model gateway without exposing secrets. Test prompt injection, tenant isolation, replay/idempotency, rate limiting, spend controls and incident rollback.
-
-**Do not attach this project's credentials to production. Do not merge this branch into main or connect a production domain.**
+Authenticate Customer, Partner and Owner through their existing role-specific backends and enforce permissions server-side; implement prescription review, category GST, order lifecycle, Razorpay test verification and voice order tracking; then complete end-to-end tests with non-production identities and payment credentials. The current preview does not enable those workflows.
