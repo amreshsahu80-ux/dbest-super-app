@@ -28,6 +28,13 @@ test('QA smoke is preview-only and refuses missing fixtures',async()=>{
  const noFixtures=await call({env,fetchImpl:async()=>({ok:true,json:async()=>({ok:true,products:[],vendors:[]})})});assert.equal(noFixtures.status,409);assert.equal(noFixtures.data.error,'synthetic_catalogue_fixtures_missing');
 });
 
+test('checkout ignores caller GST percent and QA smoke verifies server-owned tax result',async()=>{
+ const old={...process.env},original=global.fetch;process.env.VERCEL_ENV='preview';process.env.DBEST_PUBLIC_CATALOGUE_KEY='public-test-key';process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL='https://qa.supabase.co/functions/v1/ai-saathi-auth-context';process.env.DBEST_QA_ROLE_FIXTURE_TOKENS=JSON.stringify({customer:'qa-customer-session-token-20261130'});
+ let posted;global.fetch=async(url,opts)=>{posted={url:String(url),body:JSON.parse(opts.body)};return{ok:true,status:200,json:async()=>({ok:true,masterOrderId:'DBM-QA-TAX',master:{tax_amount:0,payment_status:'Pending'},children:[{id:'MKO-QA-TAX'}]})}};
+ try{const out={setHeader(){},status(n){this.statusCode=n;return this},json(body){this.body=body;return this}};await smoke({method:'GET',query:{check:'tax-guard'}},out);assert.equal(out.statusCode,200);assert.equal(out.body.ok,true);assert.equal(posted.body.taxPercent,30);assert.equal(posted.body.parentTxId,'QA-SAATHI-TAX-GUARD-20261130');assert.equal(out.body.serverTaxAmount,0);assert.equal(out.body.paymentEnabled,false);}
+ finally{global.fetch=original;for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old)}
+});
+
 test('isolated multi-vendor checkout creates a pending-payment QA order and reads both vendor children',async()=>{
  const old={...process.env},original=global.fetch;process.env.VERCEL_ENV='preview';process.env.DBEST_PUBLIC_CATALOGUE_KEY='public-test-key';process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL=env.DBEST_CATALOGUE_FUNCTION_URL.replace('marketplace-local-catalog-live','ai-saathi-auth-context');process.env.DBEST_QA_ROLE_FIXTURE_TOKENS=JSON.stringify({customer:'qa-customer-session-token-20261130'});
  const calls=[];global.fetch=async(url,opts)=>{calls.push({url:String(url),body:JSON.parse(opts.body)});return calls.length===1?{ok:true,status:200,json:async()=>({ok:true,masterOrderId:'DBM-QA-12345',children:[{orderId:'MKO-A',vendorId:'qa-saathi-electronics-a'},{orderId:'MKO-B',vendorId:'qa-saathi-electronics-b'}],pricing:{total:240},paymentPending:true})}:{ok:true,status:200,json:async()=>({ok:true,children:[{vendor_id:'qa-saathi-electronics-a',status:'Payment Pending'},{vendor_id:'qa-saathi-electronics-b',status:'Payment Pending'}]})}};
