@@ -32,6 +32,26 @@ module.exports=async function(req,res){
  if(check==="tracking"){
   try{const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),{customerOrderSummary}=await import("../lib/order-tracking.mjs"),result=await customerOrderSummary(tokens.customer,key,fetch,{orderId:"QA-SAATHI-ORDER-1"}),ok=result.orderId==="QA-SAATHI-ORDER-1"&&result.statusCode==="out_for_delivery"&&result.vendorName==="Saathi QA Electronics North";return reply(res,ok?200:502,{ok,mode:"isolated-preview-authenticated-read-only",result,orderWrites:false,paymentEnabled:false,productionDataUsed:false});}catch(_){return reply(res,502,{error:"qa_tracking_smoke_failed"})}
  }
+ if(check==="prescription-workflow"){
+  try{
+   const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),baseUrl=process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL;
+   if(!key||!baseUrl||typeof tokens.customer!=="string"||typeof tokens.owner!=="string")return reply(res,503,{error:"qa_prescription_fixtures_not_configured"});
+   const auth=new URL(baseUrl);if(auth.protocol!=="https:"||!/^[-a-z0-9]+\.supabase\.co$/i.test(auth.hostname)||!auth.pathname.endsWith("/functions/v1/ai-saathi-auth-context"))return reply(res,503,{error:"qa_prescription_service_not_configured"});
+   const root=auth.origin+"/functions/v1/",headers={"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key},reviewEndpoint=root+"ai-saathi-prescription-review";
+   const invoke=async(action,body,header,token)=>{const r=await fetch(reviewEndpoint,{method:"POST",headers:{...headers,[header]:token},body:JSON.stringify({action,...body}),signal:AbortSignal.timeout(12000),cache:"no-store"}),d=await r.json().catch(()=>({}));if(!r.ok||d.ok!==true)throw Error(action+":"+(d.error||"review_service_failed"));return d};
+   const file=new Uint8Array([37,80,68,70,45,49,46,52,10,37,81,65,32,111,110,108,121,10]);
+   const requested=await invoke("create_upload",{vendorId:"qa-saathi-medicine-vendor",productId:"qa-saathi-rx-product",contentType:"application/pdf",byteSize:file.length,consent:true},"x-dbest-member-token",tokens.customer);
+   const uploaded=await fetch(requested.uploadUrl,{method:"PUT",headers:{"Content-Type":"application/pdf"},body:file,signal:AbortSignal.timeout(12000),cache:"no-store"});
+   if(!uploaded.ok)throw Error("upload:storage_upload_failed");
+   const reviewed=await invoke("review",{reviewId:requested.reviewId,decision:"approved"},"x-dbest-owner-token",tokens.owner);
+   const status=await invoke("status",{reviewId:requested.reviewId},"x-dbest-member-token",tokens.customer);
+   const orderUrl=root+"marketplace-master-order-live",trackingToken="qa-saathi-prescription-order-"+requested.reviewId;
+   const orderBody={action:"create",parentTxId:"QA-SAATHI-PRESCRIPTION-E2E-"+requested.reviewId,customerName:"AI Saathi QA Customer",customerMobile:"9000000001",deliveryAddress:"QA fixture location, Chakradharpur",dropLat:22.681,dropLng:85.623,paymentMethod:"Online (QA pending)",taxPercent:30,trackingToken,groups:[{vendorId:"qa-saathi-medicine-vendor",marketType:"medicine",items:[{id:"qa-saathi-rx-product",qty:1,prescriptionReviewId:requested.reviewId}]}]};
+   const ordered=await fetch(orderUrl,{method:"POST",headers:{...headers,"x-dbest-member-token":tokens.customer},body:JSON.stringify(orderBody),signal:AbortSignal.timeout(15000),cache:"no-store"}),order=await ordered.json().catch(()=>({}));
+   const ok=reviewed.status==="approved"&&status.review?.status==="approved"&&ordered.ok&&order.ok===true&&order.paymentPending===true&&order.pricing?.taxAmount===0;
+   return reply(res,ok?200:502,{ok,mode:"isolated-preview-private-prescription-review",uploadCreated:true,ownerReviewRecorded:reviewed.status==="approved",customerStatusVerified:status.review?.status==="approved",prescriptionRequiredOrderCreated:order.ok===true,orderPendingPayment:order.paymentPending===true,serverTaxAmount:order.pricing?.taxAmount??null,paymentEnabled:false,actualPaymentCaptured:false,productionDataUsed:false});
+  }catch(e){const reason=String(e?.message||"prescription_workflow_failed").split(":");return reply(res,502,{error:"qa_prescription_workflow_failed",step:reason[0].slice(0,48),reason:reason[1]?.slice(0,80)||"workflow_unavailable",actualPaymentCaptured:false,productionDataUsed:false})}
+ }
  if(check==="prescription-guard"){
   try{
    const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),baseUrl=process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL;
