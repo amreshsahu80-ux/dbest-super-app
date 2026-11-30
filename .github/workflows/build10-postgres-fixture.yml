@@ -68,7 +68,7 @@ jobs:
           cat qa/build10-electronics-staging-acceptance-gates.sql
           cat <<'SQL'
           ROLLBACK;
-          DO $ BEGIN
+          DO $$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM marketplace_vendors_live WHERE id='VND8597199' AND type='other' AND profile_meta='{"preserve":"fixture"}'::jsonb AND updated_at='2026-01-01 UTC') THEN
               RAISE EXCEPTION 'fixture rollback failed';
             END IF;
