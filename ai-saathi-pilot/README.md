@@ -15,7 +15,7 @@ This remains a **preview-only pilot**, not the production assistant or a live or
 
 ## Verification
 
-Run `npm test` and `npm run check` from this folder (Node 22+). Tests cover six-language support, fail-closed AI spend gates, catalogue isolation, delivery-quote validation, and role resolution rules. The preview-only `/api/qa-smoke` endpoint checks synthetic offers and configured delivery. `/api/qa-auth-smoke` validates Customer, Vendor, Vaahak, Partner-account, and Owner session fixtures; it also confirms role spoofing and cross-role tokens are denied. `/api/health` distinguishes isolated preview configuration from production DBest access.
+Run `npm test` and `npm run check` from this folder (Node 22+). Tests cover six-language support, fail-closed AI spend gates, catalogue isolation, delivery-quote validation, role resolution, and customer order tracking. The preview-only `/api/qa-smoke` endpoint checks synthetic offers and delivery; use `?check=auth` to validate Customer, Vendor, Vaahak, Partner-account, and Owner sessions (including spoof/cross-role denial), or `?check=tracking` for authenticated order status. `/api/health` distinguishes isolated preview configuration from production DBest access.
 
 ## Remaining before a release
 
