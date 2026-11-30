@@ -28,6 +28,13 @@ test('QA smoke is preview-only and refuses missing fixtures',async()=>{
  const noFixtures=await call({env,fetchImpl:async()=>({ok:true,json:async()=>({ok:true,products:[],vendors:[]})})});assert.equal(noFixtures.status,409);assert.equal(noFixtures.data.error,'synthetic_catalogue_fixtures_missing');
 });
 
+test('prescription guard smoke denies medicine checkout without a matching approved review',async()=>{
+ const old={...process.env},original=global.fetch;process.env.VERCEL_ENV='preview';process.env.DBEST_PUBLIC_CATALOGUE_KEY='public-test-key';process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL='https://qa.supabase.co/functions/v1/ai-saathi-auth-context';process.env.DBEST_QA_ROLE_FIXTURE_TOKENS=JSON.stringify({customer:'qa-customer-session-token-20261130'});
+ let posted;global.fetch=async(url,opts)=>{posted={url:String(url),body:JSON.parse(opts.body)};return{ok:false,status:409,json:async()=>({error:'prescription_review_required'})}};
+ try{const out={setHeader(){},status(n){this.statusCode=n;return this},json(body){this.body=body;return this}};await smoke({method:'GET',query:{check:'prescription-guard'}},out);assert.equal(out.statusCode,200);assert.equal(out.body.missingApprovalDenied,true);assert.equal(out.body.orderCreated,false);assert.match(posted.url,/marketplace-master-order-live$/);assert.equal(posted.body.groups[0].items[0].prescriptionReviewId,undefined);}
+ finally{global.fetch=original;for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old)}
+});
+
 test('checkout ignores caller GST percent and QA smoke verifies server-owned tax result',async()=>{
  const old={...process.env},original=global.fetch;process.env.VERCEL_ENV='preview';process.env.DBEST_PUBLIC_CATALOGUE_KEY='public-test-key';process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL='https://qa.supabase.co/functions/v1/ai-saathi-auth-context';process.env.DBEST_QA_ROLE_FIXTURE_TOKENS=JSON.stringify({customer:'qa-customer-session-token-20261130'});
  let posted;global.fetch=async(url,opts)=>{posted={url:String(url),body:JSON.parse(opts.body)};return{ok:true,status:200,json:async()=>({ok:true,masterOrderId:'DBM-QA-TAX',master:{tax_amount:0,payment_status:'Pending'},children:[{id:'MKO-QA-TAX'}]})}};
