@@ -5,6 +5,19 @@ module.exports=async function(req,res){
  if(process.env.VERCEL_ENV!=="preview"||req.method!=="GET")return reply(res,404,{error:"unavailable"});
  let check=String(req.query?.check||"");if(!check&&req.url){try{check=new URL(req.url,"https://qa.invalid").searchParams.get("check")||""}catch(_){}}
  const key=process.env.DBEST_PUBLIC_CATALOGUE_KEY,catalogueUrl=process.env.DBEST_CATALOGUE_FUNCTION_URL,deliveryUrl=process.env.DBEST_DELIVERY_RULES_FUNCTION_URL;
+ if(check==="member-cart"){
+  try{
+   const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}"),authUrl=process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL;
+   if(!key||typeof tokens.customer!=="string"||tokens.customer.length<16||!authUrl)return reply(res,503,{error:"qa_cart_fixtures_not_configured"});
+   const auth=new URL(authUrl);if(auth.protocol!=="https:"||!/^[-a-z0-9]+\.supabase\.co$/i.test(auth.hostname)||!auth.pathname.endsWith("/functions/v1/ai-saathi-auth-context"))return reply(res,503,{error:"qa_cart_service_not_configured"});
+   const cart=new URL(auth.origin+"/functions/v1/ai-saathi-member-cart"),headers={"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key,"x-dbest-member-token":tokens.customer};
+   const call=async(action,items)=>{const r=await fetch(cart.href,{method:"POST",headers,body:JSON.stringify({action,...(items?{items}:{})}),signal:AbortSignal.timeout(10000),cache:"no-store"});return {status:r.status,data:await r.json().catch(()=>({}))};};
+   const fixture=[{product:{id:"qa-saathi-phone-a",vendor_id:"qa-saathi-electronics-a",name:"Saathi QA Phone",market_type:"electronics",vendor_name:"Saathi QA Electronics North",stock:5},quantity:2}];
+   const saved=await call("replace",fixture),loaded=await call("get"),cleared=await call("clear");
+   const ok=saved.status===200&&saved.data.ok===true&&saved.data.orderable===false&&saved.data.paymentEnabled===false&&loaded.status===200&&loaded.data.items?.length===1&&loaded.data.items[0].quantity===2&&cleared.status===200&&cleared.data.items?.length===0;
+   return reply(res,ok?200:502,{ok,mode:"isolated-preview-customer-account-cart",saved:ok,restored:ok,cleared:ok,orderable:false,paymentEnabled:false,productionDataUsed:false});
+  }catch(_){return reply(res,502,{error:"qa_member_cart_smoke_failed",productionDataUsed:false})}
+ }
  if(check==="auth"){
   try{
    const tokens=JSON.parse(process.env.DBEST_QA_ROLE_FIXTURE_TOKENS||"{}");if(!key||!process.env.DBEST_AUTH_CONTEXT_FUNCTION_URL||!["customer","vendor","vaahak","partner","owner"].every(k=>typeof tokens[k]==="string"&&tokens[k].length>=16))return reply(res,503,{error:"qa_fixtures_not_configured"});
