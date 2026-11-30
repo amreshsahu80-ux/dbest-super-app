@@ -5,9 +5,9 @@ This remains a **preview-only pilot**, not the production assistant or a live or
 ## Isolation and current behavior
 
 - Changes are restricted to `ai-saathi-pilot/` on `feat/ai-saathi-consolidated-20261129`.
-- Preview product discovery and delivery quotes use a dedicated Supabase development branch with no production customer/vendor data. The APIs fail closed unless the isolated branch URL and public key are configured.
-- No connection to production Supabase, payment gateways, customer/vendor sessions, live orders, Google Drive or Gmail.
-- Customer, Partner and Owner role selection is a demonstration persona, not authentication or authorization.
+- Preview product discovery, delivery quotes, and role validation use the dedicated Supabase development branch with synthetic records only. The APIs fail closed unless the isolated branch URL and public key are configured.
+- No connection to production Supabase, payment gateways, live customer/vendor sessions, orders, Google Drive or Gmail.
+- The preview role selector remains a demo fallback. When the app is embedded on a same-origin DBest session, the preview adapter sends the existing opaque role token to the backend resolver; the backend derives Customer, Partner, or Owner access from DBest session stores and ignores client-supplied roles.
 - Product prices and delivery quotes can come from synthetic records and settings on the isolated branch. No real bookings, jobs, customer records, transactions, balances or reports are exposed.
 - Voice input/output offers English, Hindi, Odia, Bengali, Tamil and Telugu, subject to browser/device speech support.
 - The preview cart is stored in browser local storage on the current device; it is not tied to a DBest account and cannot be checked out.
@@ -15,8 +15,8 @@ This remains a **preview-only pilot**, not the production assistant or a live or
 
 ## Verification
 
-Run `npm test` and `npm run check` from this folder (Node 22+). Tests cover six-language support, fail-closed AI spend gates, catalogue isolation and delivery-quote validation. The authenticated, preview-only `/api/qa-smoke` endpoint checks two synthetic vendor offers and their configured delivery quote without writing orders. `/api/health` confirms model calls, payments and production writes are disabled.
+Run `npm test` and `npm run check` from this folder (Node 22+). Tests cover six-language support, fail-closed AI spend gates, catalogue isolation, delivery-quote validation, and role resolution rules. The preview-only `/api/qa-smoke` endpoint checks synthetic offers and configured delivery. `/api/qa-auth-smoke` validates Customer, Vendor, Vaahak, Partner-account, and Owner session fixtures; it also confirms role spoofing and cross-role tokens are denied. `/api/health` distinguishes isolated preview configuration from production DBest access.
 
 ## Remaining before a release
 
-Authenticate Customer, Partner and Owner through their existing role-specific backends and enforce permissions server-side; implement prescription review, category GST, order lifecycle, Razorpay test verification and voice order tracking; then complete end-to-end tests with non-production identities and payment credentials. The current preview does not enable those workflows.
+Complete same-origin integration and role-specific tool enforcement; connect prescription upload/review, a reviewed effective-dated GST registry, checkout, Razorpay verification, Vendor–Vaahak–Customer lifecycle, voice order tracking, and platform floating controls. Then run full end-to-end tests using isolated identities and Razorpay test mode. The current preview still blocks order creation and payment, and does not expose private partner or owner data.
