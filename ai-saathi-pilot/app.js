@@ -126,7 +126,7 @@
       input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;lastOffers=[];
       try{
         var pos=await new Promise(function(resolve,reject){navigator.geolocation.getCurrentPosition(resolve,function(e){reject(Error("location_"+e.code));},{timeout:25000,maximumAge:60000,enableHighAccuracy:false});});
-        var r=await fetch("/api/live-catalogue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:query,marketType:marketType,lat:pos.coords.latitude,lng:pos.coords.longitude}),cache:"no-store",credentials:"same-origin"});
+        var r=await fetch("/api/live-catalogue",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:query,marketType:marketType,lat:pos.coords.latitude,lng:pos.coords.longitude,sort:targeted?"price":"distance",vendor:targeted?.vendor}),cache:"no-store",credentials:"same-origin"});
         var d=await r.json();if(!r.ok||d.mode!=="live-read-only-preview"||d.orderable!==false)throw Error(d.error||"catalogue");
         if(targeted){d.results=d.results.filter(function(p){return p.stock>0&&(!targeted.vendor||String(p.vendor_name).trim().toLowerCase()===targeted.vendor);}).sort(function(a,b){return a.price-b.price;}).slice(0,1);}
         lastOffers=d.results.slice();
