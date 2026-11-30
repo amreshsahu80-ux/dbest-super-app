@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/ai-saathi-multilingual-qa-20261105
+      - feat/ai-saathi-consolidated-20261129
   pull_request:
     paths:
       - ai-saathi-pilot/**
