@@ -12,5 +12,5 @@ test("Hindi financial command blocked",async()=>assert.equal((await req(model,{m
 test("same-origin guard denies foreign origin",async()=>assert.equal((await req(model,{},{"origin":"https://evil.test"})).statusCode,403));
 test("history capped and validated",()=>{assert.equal(model._internal.historyOK(Array(7).fill({role:"user",content:"ok"})),null);assert.deepEqual(model._internal.historyOK([{role:"user",content:"नमस्ते"}]),[{role:"user",content:"नमस्ते"}]);});
 test("model unavailable without gates",async()=>{const r=await req(model);assert.equal(r.statusCode,503);assert.equal(r.data.error,"model_feature_off");});
-test("languages enumerated",()=>assert.match(model._internal.system("customer"),/Hindi, English or Odia/));
+test("all six supported languages are enumerated",()=>assert.match(model._internal.system("customer"),/English, Hindi, Odia, Bengali \(Bangla\), Tamil or Telugu/));
 test("health never claims DBest access",async()=>{const r=res();await health({method:"GET"},r);assert.equal(r.data.productionWritesEnabled,false);assert.equal(r.data.databaseConnected,false);});
