@@ -3978,7 +3978,7 @@ async function dbestLoadPublishedVendorOffers(type){
    const price=document.createElement('strong');price.textContent='From ₹'+Number(p.price).toLocaleString('en-IN');
    const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Compare '+offers.length+' seller'+(offers.length===1?'':'s');details.append(summary);
    for(const offer of offers){const row=document.createElement('div');row.style.cssText='padding:10px 0;border-top:1px solid #ddd';const seller=document.createElement('b');seller.textContent=offer.vendorName;const amount=document.createElement('p');amount.textContent='₹'+Number(offer.price).toLocaleString('en-IN')+' • '+offer.stock+' in stock • '+offer.distanceKm+' km away';row.append(seller,amount);details.append(row);}
-   const sellerLabel=document.createElement('small');sellerLabel.textContent='Choose from the top '+offers.length+' sellers within 15 km (price + distance ranked equally)';
+   const sellerLabel=document.createElement('small');sellerLabel.textContent='Nearby picks • Choose your favorite';
    const sellerChoices=document.createElement('div');sellerChoices.className='dbestSellerChoices';sellerChoices.setAttribute('role','radiogroup');sellerChoices.setAttribute('aria-label','Choose a seller');
    const cartRowsForProduct=dbestOfferCartRead().filter(x=>x.sku===p.sku&&x.marketType===type);
    const selectedSeller={index:cartRowsForProduct.length?offers.findIndex(o=>cartRowsForProduct.some(x=>x.vendorId===o.vendorId)):-1};
