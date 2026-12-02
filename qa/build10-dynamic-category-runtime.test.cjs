@@ -187,3 +187,16 @@ for (const [name,payload] of [['empty',{categories:[]}],['failed',{error:'regist
   assert.notEqual(h.select.validityMessage,'');
  });
 }
+
+test('ambiguous case-insensitive registry keys fail closed',async()=>{
+ const h=harness({categories:[{key:'electronics',label:'Electronics',active:true},{key:' Electronics ',label:'Duplicate',active:true}]});
+ await h.window.DBEST_VENDOR_DYNAMIC_CATEGORIES.refresh();
+ assert.equal(h.select.options.some(o=>o.value==='electronics'),false);
+ assert.notEqual(h.select.validityMessage,'');
+});
+test('conflicting activation flags cannot authorize Electronics',async()=>{
+ const h=harness({categories:[{key:'electronics',label:'Electronics',active:true,enabled:false}]});
+ await h.window.DBEST_VENDOR_DYNAMIC_CATEGORIES.refresh();
+ assert.equal(h.select.options.some(o=>o.value==='electronics'),false);
+ assert.notEqual(h.select.validityMessage,'');
+});
