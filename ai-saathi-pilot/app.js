@@ -4,7 +4,7 @@
   var waiting = false, history = [], modelEligible = false, shoppingItems = new Map(), liveItems = new Map(), lastOffers = [], cartView = null;
   var roleLabels = {customer:"for Customers",partner:"for Partners",owner:"for Owners"};
   var samples = {
-    customer:["Live electronics: iPhone","Live medicine: Crocin","Search products: rice","Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Explain DBest membership"],
+    customer:["Live electronics: iPhone","Live medicine: Crocin","Search products: rice","Try sample shopping cart","Find hotels in Puri","How can I book a cab?","Mutual funds: Start a SIP","Explain DBest membership"],
     partner:["Show assigned jobs","How do vendor orders work?","Explain my payout status"],
     owner:["Give an operations overview","Check outreach health","What is needed before launch?"]
   };
