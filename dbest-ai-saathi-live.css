@@ -14,3 +14,14 @@
 .dbest-saathi-form{display:flex;gap:8px;padding:11px 12px;border-top:1px solid #e5ebf4}.dbest-saathi-form input{min-width:0;flex:1;border:1px solid #d5e0ef;border-radius:14px;padding:12px;font:inherit;color:inherit}.dbest-saathi-form button{border:0;border-radius:13px;padding:0 17px;background:#1769d2;color:white;font-weight:700;cursor:pointer}.dbest-saathi-form button:disabled{opacity:.55;cursor:wait}
 .dbest-saathi-privacy{display:block;padding:0 14px 12px;color:#718098;font-size:11px;line-height:1.35}
 @media(max-width:520px){.dbest-saathi-panel{right:8px;bottom:calc(env(safe-area-inset-bottom) + 72px);width:calc(100vw - 16px);height:min(72dvh,620px);border-radius:18px}.dbest-saathi-launcher{right:14px;bottom:calc(env(safe-area-inset-bottom) + 92px)}}
+
+.dbest-saathi-quick{display:flex;gap:8px;overflow-x:auto;padding:9px 12px;white-space:nowrap;scrollbar-width:none;border-top:1px solid #e5ebf4;overscroll-behavior-x:contain}
+.dbest-saathi-quick::-webkit-scrollbar{display:none}
+.dbest-saathi-quick button{flex:none;border:1px solid #d5e0ef;border-radius:999px;padding:8px 12px;background:#f8fbff;color:#315b8a;font:600 13px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer}
+.dbest-saathi-quick button:active{background:#e7f1ff}
+.dbest-saathi-form .dbest-saathi-mic{flex:none;width:44px;padding:0;border:1px solid #d5e0ef;border-radius:13px;background:#f8fbff;color:#315b8a;font-size:20px}
+.dbest-saathi-form .dbest-saathi-mic.listening{background:#fff0f0;border-color:#e55;color:#c22;animation:dbest-saathi-pulse 1.2s ease-in-out infinite}
+.dbest-saathi-form .dbest-saathi-mic:disabled{opacity:.45}
+.dbest-saathi-speech-status{display:block;min-height:0;padding:0 14px 8px;color:#526982;font-size:12px}
+.dbest-saathi-speech-status:empty{display:none}
+@keyframes dbest-saathi-pulse{50%{box-shadow:0 0 0 5px #e5525220}}
