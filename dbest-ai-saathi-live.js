@@ -13,24 +13,25 @@
   var launcher = document.createElement("button");
   launcher.type = "button";
   launcher.className = "dbest-saathi-launcher";
-  launcher.textContent = "✦ AI Saathi";
-  launcher.setAttribute("aria-label", "Open DBest AI Saathi");
+  launcher.textContent = "✦ Saathi";
+  launcher.setAttribute("aria-label", "Open Saathi");
+  launcher.style.bottom = location.pathname.toLowerCase() === "/owner" ? "260px" : "calc(env(safe-area-inset-bottom) + 92px)";
   launcher.setAttribute("aria-expanded", "false");
 
   var panel = document.createElement("section");
   panel.className = "dbest-saathi-panel";
   panel.hidden = true;
-  panel.setAttribute("aria-label", "DBest AI Saathi");
+  panel.setAttribute("aria-label", "Saathi");
 
   var head = document.createElement("header");
   head.className = "dbest-saathi-head";
   var title = document.createElement("div");
-  title.innerHTML = "<strong>DBest AI Saathi</strong><small>Task help for your DBest workspace</small>";
+  title.innerHTML = "<strong>Saathi</strong><small>Your DBest task assistant</small>";
   var close = document.createElement("button");
   close.type = "button";
   close.className = "dbest-saathi-close";
   close.textContent = "×";
-  close.setAttribute("aria-label", "Close AI Saathi");
+  close.setAttribute("aria-label", "Close Saathi");
   head.append(title, close);
 
   var messages = document.createElement("div");
@@ -43,7 +44,7 @@
   input.maxLength = 500;
   input.autocomplete = "off";
   input.placeholder = "Tell me what you want to do…";
-  input.setAttribute("aria-label", "Message AI Saathi");
+  input.setAttribute("aria-label", "Message Saathi");
   var send = document.createElement("button");
   send.type = "submit";
   send.textContent = "Send";
