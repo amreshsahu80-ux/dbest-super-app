@@ -7,7 +7,7 @@
   var pendingRide = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-3";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-4";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -48,9 +48,13 @@
   var microphone = document.createElement("button");
   microphone.type = "button";
   microphone.className = "dbest-saathi-mic";
-  microphone.textContent = "🎙️";
-  microphone.setAttribute("aria-label", "Speak your request");
-  microphone.title = "Speak your request";
+  function updateMicLabel() {
+    var hi = (localStorage.getItem("d2_lang") || "en").toLowerCase() === "hi";
+    microphone.textContent = hi ? "🎙️ बोलें" : "🎙️ Speak";
+    microphone.setAttribute("aria-label", hi ? "बोलें" : "Speak your request");
+    microphone.title = hi ? "बोलें" : "Speak your request";
+  }
+  updateMicLabel();
   var speechStatus = document.createElement("small");
   speechStatus.className = "dbest-saathi-speech-status";
   speechStatus.setAttribute("aria-live", "polite");
@@ -65,7 +69,11 @@
     recognition.continuous = false;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
-    recognition.onstart = function () { microphone.classList.add("listening"); microphone.textContent = "⏹"; microphone.setAttribute("aria-label", "Stop speaking"); speechStatus.textContent = "Listening… speak your request."; };
+    recognition.onstart = function () {
+      var hi = (localStorage.getItem("d2_lang") || "en").toLowerCase() === "hi";
+      microphone.classList.add("listening"); microphone.textContent = hi ? "⏹ रोकें" : "⏹ Stop"; microphone.setAttribute("aria-label", hi ? "रोकें" : "Stop speaking");
+      speechStatus.textContent = hi ? "सुन रहे हैं… बोलें।" : "Listening… speak your request.";
+    };
     recognition.onresult = function (event) {
       var finalText = "", interimText = "";
       for (var i = event.resultIndex; i < event.results.length; i++) {
@@ -79,8 +87,9 @@
       speechStatus.textContent = event.error === "not-allowed" ? "Allow microphone access in your browser to use voice input." : event.error === "no-speech" ? "I didn’t hear anything. Tap the microphone and try again." : "Voice input is unavailable right now. You can type your request.";
     };
     recognition.onend = function () {
-      microphone.classList.remove("listening"); microphone.textContent = "🎙️"; microphone.setAttribute("aria-label", "Speak your request");
-      if (!speechStatus.textContent || speechStatus.textContent === "Listening… speak your request.") speechStatus.textContent = input.value ? "Speech added to your message. Review it, then tap Send." : "";
+      microphone.classList.remove("listening"); updateMicLabel();
+      var hi = (localStorage.getItem("d2_lang") || "en").toLowerCase() === "hi";
+      if (!speechStatus.textContent || speechStatus.textContent === "Listening… speak your request." || speechStatus.textContent === "सुन रहे हैं… बोलें।") speechStatus.textContent = input.value ? (hi ? "आपकी बात लिख दी गई है। जाँचकर भेजें।" : "Speech added to your message. Review it, then tap Send.") : "";
     };
     microphone.addEventListener("click", function () {
       if (microphone.classList.contains("listening")) { recognition.stop(); return; }
@@ -96,7 +105,7 @@
   }
   var consentRow = document.createElement("label"); consentRow.className = "dbest-saathi-consent";
   var consent = document.createElement("input"); consent.type = "checkbox";
-  consentRow.append(consent, document.createTextNode("Use AI replies and natural voice (sends this message to AI Gateway)"));
+  consentRow.append(consent, document.createTextNode("Use AI replies & voice (sends this message to AI Gateway)"));
   var conversationHistory = [];
   var quick = document.createElement("nav");
   quick.className = "dbest-saathi-quick";
@@ -106,7 +115,7 @@
   });
   var privacy = document.createElement("small");
   privacy.className = "dbest-saathi-privacy";
-  privacy.textContent = "Do not enter passwords, OTPs, card details, Aadhaar, PAN, or medical information. Saathi never confirms a booking or payment for you.";
+  privacy.textContent = "Never share passwords, OTPs, card, Aadhaar, PAN, or medical details. Saathi does not confirm bookings or payments.";
   panel.append(head, messages, quick, form, speechStatus, consentRow, privacy);
   document.body.append(launcher, panel);
 
@@ -164,6 +173,7 @@
 
   function open() {
     panel.hidden = false;
+    updateMicLabel();
     launcher.setAttribute("aria-expanded", "true");
     launcher.hidden = true;
     if (!messages.childElementCount) {
@@ -289,7 +299,9 @@
     if (busy) return;
     var text = input.value.trim();
     if (!text || text.length > 500) return;
+    if (recognition && microphone.classList.contains("listening")) recognition.stop();
     input.value = "";
+    speechStatus.textContent = "";
     addMessage(text, "user");
     busy = true; send.disabled = true;
     try {
