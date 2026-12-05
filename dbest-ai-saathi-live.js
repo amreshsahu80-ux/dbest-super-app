@@ -101,7 +101,7 @@
     var auth = currentSessionToken(); if (!auth) return Promise.reject(Error("session_required"));
     var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
     var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
-    return fetch("/api/saathi-assist", { method:"POST", headers:headers, credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(25000), body:JSON.stringify({ action:"speech", text:text, language:locale, aiConsent:true }) })
+    return fetch("/api/runtime-config?mode=saathi-assist", { method:"POST", headers:headers, credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(25000), body:JSON.stringify({ action:"speech", text:text, language:locale, aiConsent:true }) })
       .then(function (res) { if (!res.ok) throw Error("voice_unavailable"); return res.blob(); })
       .then(function (blob) { var audio=document.createElement("audio"); audio.src=URL.createObjectURL(blob); return audio; });
   }
@@ -247,7 +247,7 @@
       if (consent.checked && context.role !== "visitor") {
         try {
           var auth=currentSessionToken(), headers={"Content-Type":"application/json"}; if(auth)headers[auth[0]]=auth[1];
-          var response=await fetch("/api/saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"chat",message:text,history:conversationHistory.slice(-6),aiConsent:true})});
+          var response=await fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"chat",message:text,history:conversationHistory.slice(-6),aiConsent:true})});
           var data=await response.json().catch(function(){return {}});
           if(response.ok&&typeof data.reply==="string"&&data.reply.trim())reply=data.reply.trim();
           else if(data.error==="rate_limit_reached")reply="I’m receiving requests too quickly. Please wait a moment and try again. " + reply;
