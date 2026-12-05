@@ -229,7 +229,7 @@
       return { reply: "Your signed-in partner workspace is verified. Open the Partner section to review assigned work and use its normal approval and update controls.", action: { label: "Open Partner workspace", url: "/ServicePartner" } };
     }
     if (context.role === "owner") return { reply: "Your signed-in Owner workspace is verified. Open Owner Console to review the current controls and reports. Saathi will not change live settings without your confirmation in that console.", action: { label: "Open Owner Console", url: "/owner" } };
-    return { reply: "Sign in to your DBest account, then open AI Saathi again so I can verify the correct workspace." };
+    return { reply: "Sign in to your DBest account, then open Saathi again so I can verify the correct workspace." };
   }
 
   var busy = false;
