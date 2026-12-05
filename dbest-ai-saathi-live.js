@@ -45,10 +45,55 @@
   input.autocomplete = "off";
   input.placeholder = "Tell me what you want to do…";
   input.setAttribute("aria-label", "Message Saathi");
+  var microphone = document.createElement("button");
+  microphone.type = "button";
+  microphone.className = "dbest-saathi-mic";
+  microphone.textContent = "🎙️";
+  microphone.setAttribute("aria-label", "Speak your request");
+  microphone.title = "Speak your request";
+  var speechStatus = document.createElement("small");
+  speechStatus.className = "dbest-saathi-speech-status";
+  speechStatus.setAttribute("aria-live", "polite");
   var send = document.createElement("button");
   send.type = "submit";
   send.textContent = "Send";
-  form.append(input, send);
+  form.append(input, microphone, send);
+  var recognition = null, dictationPrefix = "";
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    recognition.onstart = function () { microphone.classList.add("listening"); microphone.textContent = "⏹"; microphone.setAttribute("aria-label", "Stop speaking"); speechStatus.textContent = "Listening… speak your request."; };
+    recognition.onresult = function (event) {
+      var finalText = "", interimText = "";
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) finalText += event.results[i][0].transcript;
+        else interimText += event.results[i][0].transcript;
+      }
+      input.value = (dictationPrefix + finalText + interimText).trimStart();
+      if (finalText) dictationPrefix = input.value + " ";
+    };
+    recognition.onerror = function (event) {
+      speechStatus.textContent = event.error === "not-allowed" ? "Allow microphone access in your browser to use voice input." : event.error === "no-speech" ? "I didn’t hear anything. Tap the microphone and try again." : "Voice input is unavailable right now. You can type your request.";
+    };
+    recognition.onend = function () {
+      microphone.classList.remove("listening"); microphone.textContent = "🎙️"; microphone.setAttribute("aria-label", "Speak your request");
+      if (!speechStatus.textContent || speechStatus.textContent === "Listening… speak your request.") speechStatus.textContent = input.value ? "Speech added to your message. Review it, then tap Send." : "";
+    };
+    microphone.addEventListener("click", function () {
+      if (microphone.classList.contains("listening")) { recognition.stop(); return; }
+      recognition.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[(localStorage.getItem("d2_lang") || "en").toLowerCase()] || "en-IN";
+      dictationPrefix = input.value ? input.value.trimEnd() + " " : "";
+      speechStatus.textContent = "";
+      try { recognition.start(); } catch (_) { speechStatus.textContent = "Voice input is starting. Tap the microphone again in a moment."; }
+    });
+  } else {
+    microphone.disabled = true;
+    microphone.title = "Voice input is not supported by this browser";
+    speechStatus.textContent = "Voice input isn’t supported in this browser. You can type your request.";
+  }
   var consentRow = document.createElement("label"); consentRow.className = "dbest-saathi-consent";
   var consent = document.createElement("input"); consent.type = "checkbox";
   consentRow.append(consent, document.createTextNode("Use AI replies and natural voice (sends this message to AI Gateway)"));
@@ -62,7 +107,7 @@
   var privacy = document.createElement("small");
   privacy.className = "dbest-saathi-privacy";
   privacy.textContent = "Do not enter passwords, OTPs, card details, Aadhaar, PAN, or medical information. Saathi never confirms a booking or payment for you.";
-  panel.append(head, messages, quick, form, consentRow, privacy);
+  panel.append(head, messages, quick, form, speechStatus, consentRow, privacy);
   document.body.append(launcher, panel);
 
   function addMessage(text, type, action) {
@@ -105,11 +150,12 @@
       .then(function (res) { if (!res.ok) throw Error("voice_unavailable"); return res.blob(); })
       .then(function (blob) { var audio=document.createElement("audio"); audio.src=URL.createObjectURL(blob); return audio; });
   }
-    if (action && action.url) {
+    if (action && (action.url || action.run)) {
       var link = document.createElement("a");
-      link.href = action.url;
+      link.href = action.url || "#";
       link.className = "dbest-saathi-action";
       link.textContent = action.label;
+      if (action.run) link.addEventListener("click", function (event) { event.preventDefault(); action.run(); });
       row.appendChild(link);
     }
     messages.appendChild(row);
@@ -201,9 +247,55 @@
     return pickup.length >= 2 && pickup.length <= 100 && drop.length >= 2 && drop.length <= 100 ? { pickup: pickup, drop: drop } : null;
   }
   function isCab(text) { return /\b(cab|taxi|ride|book\s+(?:me\s+)?(?:a\s+)?car)\b|कैब|टैक्सी|ସାଥୀ|ক্যাব|டாக்ஸி|క్యాబ్/iu.test(text); }
+  function hotelDetails(text) {
+    var s = String(text || "");
+    var destinationMatch = s.match(/\b(?:in|at)\s+([a-z][a-z .'-]{1,35}?)(?=\s+(?:for|from|between|on)\b|[,!?]|$)/i);
+    var destination = destinationMatch ? destinationMatch[1].trim().replace(/[.]+$/, "") : "";
+    var months = {january:1,jan:1,february:2,feb:2,march:3,mar:3,april:4,apr:4,may:5,june:6,jun:6,july:7,jul:7,august:8,aug:8,september:9,sep:9,sept:9,october:10,oct:10,november:11,nov:11,december:12,dec:12};
+    var m = s.match(/(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|[-–])\s*(\d{1,2})(?:st|nd|rd|th)?\s+(January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|July|Jul|August|Aug|September|Sept|Sep|October|Oct|November|Nov|December|Dec)(?:\s+(20\d{2}))?/i);
+    var checkin = "", checkout = "";
+    if (m) {
+      var now = new Date(), month = months[m[3].toLowerCase()], year = Number(m[4] || now.getFullYear());
+      var start = new Date(year, month-1, Number(m[1])), end = new Date(year, month-1, Number(m[2]));
+      if (!m[4] && start < new Date(now.getFullYear(), now.getMonth(), now.getDate())) { start.setFullYear(start.getFullYear()+1); end.setFullYear(end.getFullYear()+1); }
+      if (start.getMonth() === month-1 && end.getMonth() === month-1 && end > start) {
+        checkin = start.getFullYear()+"-"+String(start.getMonth()+1).padStart(2,"0")+"-"+String(start.getDate()).padStart(2,"0");
+        checkout = end.getFullYear()+"-"+String(end.getMonth()+1).padStart(2,"0")+"-"+String(end.getDate()).padStart(2,"0");
+      }
+    }
+    return {destination:destination,checkin:checkin,checkout:checkout};
+  }
+  function openHotelRequest(details) {
+    shut();
+    if (typeof window.openService !== "function" || typeof window.openContentForm !== "function") { location.href = makeUrl("travel"); return; }
+    window.openService("travel");
+    window.setTimeout(function () {
+      try {
+        window.openContentForm("travel",0);
+        window.setTimeout(function () {
+          var form = document.querySelector("form.serviceFormCard");
+          if (!form) return;
+          [["destination",details.destination],["checkin",details.checkin],["checkout",details.checkout]].forEach(function (entry) {
+            var field=form.elements.namedItem(entry[0]);
+            if (field&&entry[1]) { field.value=entry[1]; field.dispatchEvent(new Event("input",{bubbles:true})); field.dispatchEvent(new Event("change",{bubbles:true})); }
+          });
+          var rooms=form.elements.namedItem("rooms"),adults=form.elements.namedItem("adults");
+          if (rooms) rooms.value="1";
+          if (adults) adults.value="2";
+          form.scrollIntoView({behavior:"smooth",block:"start"});
+        },120);
+      } catch (_) {}
+    },120);
+  }
+  function isHotel(text) { return /\b(hotel|hotels|accommodation|stay|room booking|book.{0,16}room)\b|होटल|ହୋଟେଲ|ஹோட்டல்|హోటల్/iu.test(text); }
   function handoff(text, context) {
     var lower = text.toLowerCase();
     if (context.role === "customer" || context.role === "visitor") {
+      if (isHotel(text)) {
+        var stay = hotelDetails(text);
+        var dateInfo = stay.checkin && stay.checkout ? " for " + stay.checkin + " to " + stay.checkout : "";
+        return { reply: "I’ve opened DBest’s hotel assistance request" + (stay.destination ? " for " + stay.destination : "") + dateInfo + ". Review the prefilled details, complete the remaining information, and review the ₹149 processing fee and payment before submitting. This is a booking request, not a confirmed reservation.", action: { label: "Open hotel request form", run: function () { openHotelRequest(stay); } } };
+      }
       if (isCab(text) || pendingRide) {
         var route = routeFrom(text) || pendingRide;
         var time = parseTime(text) || pendingRide && pendingRide.time || "";
@@ -246,7 +338,7 @@
     try {
       var context = await verifiedContext();
       var out = handoff(text, context), reply = out.reply;
-      if (consent.checked && context.role !== "visitor") {
+      if (consent.checked && context.role !== "visitor" && !out.action) {
         try {
           var auth=currentSessionToken(), headers={"Content-Type":"application/json"}; if(auth)headers[auth[0]]=auth[1];
           var response=await fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"chat",message:text,history:conversationHistory.slice(-6),aiConsent:true})});
