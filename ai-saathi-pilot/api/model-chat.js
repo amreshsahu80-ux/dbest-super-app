@@ -43,6 +43,7 @@ async function speechResponse(req,res,body){
  if(!process.env.KV_REST_API_URL||!process.env.KV_REST_API_TOKEN||!process.env.AI_SAATHI_RATE_LIMIT_SALT)return res.status(503).json({error:"rate_limit_not_configured"});
  if(!await rateLimit(req))return res.status(429).json({error:"rate_limit_reached_or_unavailable"});
  if(!process.env.AI_GATEWAY_API_KEY)return res.status(503).json({error:"gateway_auth_missing"});
+ console.info("saathi_tts_started",{model:"fish-audio/s3-pro-free",language:body.language});
  try{
   const {generateSpeech,createGateway}=await import("ai");
   const gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY});
@@ -56,6 +57,7 @@ async function speechResponse(req,res,body){
   });
   const audio=out?.audio?.uint8Array;
   if(!(audio instanceof Uint8Array)||audio.byteLength===0||audio.byteLength>8000000)throw Error("invalid_audio");
+  console.info("saathi_tts_generated",{bytes:audio.byteLength,mediaType:out.audio.mediaType||"audio/mpeg"});
   res.setHeader("Content-Type",out.audio.mediaType||"audio/mpeg");
   res.setHeader("Cache-Control","private, no-store, max-age=0");
   res.setHeader("Content-Length",String(audio.byteLength));
