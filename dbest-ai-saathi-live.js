@@ -13,24 +13,25 @@
   var launcher = document.createElement("button");
   launcher.type = "button";
   launcher.className = "dbest-saathi-launcher";
-  launcher.textContent = "✦ AI Saathi";
-  launcher.setAttribute("aria-label", "Open DBest AI Saathi");
+  launcher.textContent = "✦ Saathi";
+  launcher.setAttribute("aria-label", "Open Saathi");
+  launcher.style.bottom = location.pathname.toLowerCase() === "/owner" ? "260px" : "calc(env(safe-area-inset-bottom) + 92px)";
   launcher.setAttribute("aria-expanded", "false");
 
   var panel = document.createElement("section");
   panel.className = "dbest-saathi-panel";
   panel.hidden = true;
-  panel.setAttribute("aria-label", "DBest AI Saathi");
+  panel.setAttribute("aria-label", "Saathi");
 
   var head = document.createElement("header");
   head.className = "dbest-saathi-head";
   var title = document.createElement("div");
-  title.innerHTML = "<strong>DBest AI Saathi</strong><small>Task help for your DBest workspace</small>";
+  title.innerHTML = "<strong>Saathi</strong><small>Your DBest task assistant</small>";
   var close = document.createElement("button");
   close.type = "button";
   close.className = "dbest-saathi-close";
   close.textContent = "×";
-  close.setAttribute("aria-label", "Close AI Saathi");
+  close.setAttribute("aria-label", "Close Saathi");
   head.append(title, close);
 
   var messages = document.createElement("div");
@@ -43,11 +44,15 @@
   input.maxLength = 500;
   input.autocomplete = "off";
   input.placeholder = "Tell me what you want to do…";
-  input.setAttribute("aria-label", "Message AI Saathi");
+  input.setAttribute("aria-label", "Message Saathi");
   var send = document.createElement("button");
   send.type = "submit";
   send.textContent = "Send";
   form.append(input, send);
+  var consentRow = document.createElement("label"); consentRow.className = "dbest-saathi-consent";
+  var consent = document.createElement("input"); consent.type = "checkbox";
+  consentRow.append(consent, document.createTextNode("Use AI replies and natural voice (sends this message to AI Gateway)"));
+  var conversationHistory = [];
   var quick = document.createElement("nav");
   quick.className = "dbest-saathi-quick";
   ["Book a cab", "Order groceries", "Start a SIP"].forEach(function (label) {
@@ -56,8 +61,8 @@
   });
   var privacy = document.createElement("small");
   privacy.className = "dbest-saathi-privacy";
-  privacy.textContent = "Your message stays in this browser. Saathi opens DBest’s existing booking, shopping, or workspace screens; it does not submit payments.";
-  panel.append(head, messages, quick, form, privacy);
+  privacy.textContent = "Do not enter passwords, OTPs, card details, Aadhaar, PAN, or medical information. Saathi never confirms a booking or payment for you.";
+  panel.append(head, messages, quick, form, consentRow, privacy);
   document.body.append(launcher, panel);
 
   function addMessage(text, type, action) {
@@ -66,18 +71,40 @@
     var bubble = document.createElement("div");
     bubble.textContent = text;
     row.appendChild(bubble);
-    if (type === "assistant" && window.speechSynthesis && window.SpeechSynthesisUtterance) {
+    if (type === "assistant" && (window.speechSynthesis && window.SpeechSynthesisUtterance || window.Audio)) {
       var speak = document.createElement("button"); speak.type = "button"; speak.className = "dbest-saathi-speak"; speak.textContent = "🔊 Listen";
+      var generatedAudio = null, speechFailed = false;
       speak.setAttribute("aria-label", "Listen to this reply");
       speak.addEventListener("click", function () {
-        window.speechSynthesis.cancel();
-        var utterance = new SpeechSynthesisUtterance(text);
-        var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
-        utterance.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
-        window.speechSynthesis.speak(utterance);
+        if (speechFailed) { deviceSpeak(text); return; }
+        if (generatedAudio) { generatedAudio.play().catch(function () {}); return; }
+        if (consent.checked) {
+          speak.disabled = true; speak.textContent = "Preparing voice…";
+          requestSpeech(text).then(function (audio) { generatedAudio=audio; audio.controls=true; audio.className="dbest-saathi-audio"; row.appendChild(audio); speak.textContent="▶ Play voice"; audio.play().catch(function () {}); }).catch(function () {
+            speechFailed=true; speak.textContent = "Use device voice";
+          }).finally(function () { speak.disabled = false; });
+          return;
+        }
+        deviceSpeak(text);
       });
       row.appendChild(speak);
     }
+    function deviceSpeak(value) {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+        window.speechSynthesis.cancel();
+        var utterance = new SpeechSynthesisUtterance(value);
+        var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+        utterance.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
+        window.speechSynthesis.speak(utterance);
+    }
+  function requestSpeech(text) {
+    var auth = currentSessionToken(); if (!auth) return Promise.reject(Error("session_required"));
+    var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
+    var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+    return fetch("/api/runtime-config?mode=saathi-assist", { method:"POST", headers:headers, credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(25000), body:JSON.stringify({ action:"speech", text:text, language:locale, aiConsent:true }) })
+      .then(function (res) { if (!res.ok) throw Error("voice_unavailable"); return res.blob(); })
+      .then(function (blob) { var audio=document.createElement("audio"); audio.src=URL.createObjectURL(blob); return audio; });
+  }
     if (action && action.url) {
       var link = document.createElement("a");
       link.href = action.url;
@@ -202,7 +229,7 @@
       return { reply: "Your signed-in partner workspace is verified. Open the Partner section to review assigned work and use its normal approval and update controls.", action: { label: "Open Partner workspace", url: "/ServicePartner" } };
     }
     if (context.role === "owner") return { reply: "Your signed-in Owner workspace is verified. Open Owner Console to review the current controls and reports. Saathi will not change live settings without your confirmation in that console.", action: { label: "Open Owner Console", url: "/owner" } };
-    return { reply: "Sign in to your DBest account, then open AI Saathi again so I can verify the correct workspace." };
+    return { reply: "Sign in to your DBest account, then open Saathi again so I can verify the correct workspace." };
   }
 
   var busy = false;
@@ -216,8 +243,19 @@
     busy = true; send.disabled = true;
     try {
       var context = await verifiedContext();
-      var out = handoff(text, context);
-      addMessage(out.reply, "assistant", out.action);
+      var out = handoff(text, context), reply = out.reply;
+      if (consent.checked && context.role !== "visitor") {
+        try {
+          var auth=currentSessionToken(), headers={"Content-Type":"application/json"}; if(auth)headers[auth[0]]=auth[1];
+          var response=await fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"chat",message:text,history:conversationHistory.slice(-6),aiConsent:true})});
+          var data=await response.json().catch(function(){return {}});
+          if(response.ok&&typeof data.reply==="string"&&data.reply.trim())reply=data.reply.trim();
+          else if(data.error==="rate_limit_reached")reply="I’m receiving requests too quickly. Please wait a moment and try again. " + reply;
+        } catch (_) {}
+      }
+      conversationHistory.push({role:"user",content:text},{role:"assistant",content:reply});
+      conversationHistory=conversationHistory.slice(-6);
+      addMessage(reply, "assistant", out.action);
     } catch (_) {
       addMessage("I couldn’t verify the signed-in DBest workspace. Refresh your session and try again.", "assistant");
     } finally { busy = false; send.disabled = false; input.focus(); }
