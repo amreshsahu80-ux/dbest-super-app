@@ -43,12 +43,12 @@ async function speechResponse(req,res,body){
  if(!process.env.KV_REST_API_URL||!process.env.KV_REST_API_TOKEN||!process.env.AI_SAATHI_RATE_LIMIT_SALT)return res.status(503).json({error:"rate_limit_not_configured"});
  if(!await rateLimit(req))return res.status(429).json({error:"rate_limit_reached_or_unavailable"});
  if(!process.env.AI_GATEWAY_API_KEY)return res.status(503).json({error:"gateway_auth_missing"});
- console.info("saathi_tts_started",{model:"fish-audio/s3-pro-free",language:body.language});
+ console.info("saathi_tts_started",{model:"fish-audio/s3-pro",language:body.language});
  try{
   const {generateSpeech,createGateway}=await import("ai");
   const gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY});
   const out=await generateSpeech({
-   model:gateway.speechModel("fish-audio/s3-pro-free"),
+   model:gateway.speechModel("fish-audio/s3-pro"),
    text,
    voice:"933563129e564b19a115bedd57b7406a",
    outputFormat:"mp3",
