@@ -2542,7 +2542,8 @@ function openRidePlatform(){
             <div class="locationField"><label>Destination</label><input name="drop" value="${esc(rideDraft.drop||"")}" placeholder="Where to?" required></div>
             <div id="rideStops" style="display:contents">${rideStopsHtml()}</div>
             <div class="locationField"><label>Route</label><button type="button" class="mini" onclick="addRideStop()">＋ Add Stop</button><small style="display:block;color:var(--m);margin-top:5px">Add up to 3 stops</small></div>
-            <div class="locationField"><label>When</label><select name="schedule"><option>Now</option><option>Schedule Later</option></select></div>
+            <div class="locationField"><label>When</label><select name="schedule" onchange="toggleRideSchedule(this.value)"><option ${rideDraft.schedule!=="Schedule Later"?"selected":""}>Now</option><option ${rideDraft.schedule==="Schedule Later"?"selected":""}>Schedule Later</option></select></div>
+            <div class="locationField" id="rideScheduleFields" style="${rideDraft.schedule==="Schedule Later"?"":"display:none"}"><label>Pickup date</label><input id="rideScheduledDate" name="scheduledDate" type="date" min="${rideDraft.scheduledDate||rideLocalDate()}" value="${esc(rideDraft.scheduledDate||"")}" ${rideDraft.schedule==="Schedule Later"?"required":""}><label style="margin-top:8px">Pickup time</label><input id="rideScheduledTime" name="scheduledTime" type="time" value="${esc(rideDraft.scheduledTime||"")}" ${rideDraft.schedule==="Schedule Later"?"required":""}></div>
             <div class="locationField"><label>Pickup help</label><button type="button" class="mini" onclick="useRideLocation()">📍 Refresh Live Location</button></div>
           </div>
           <div class="liveLocationBar"><div><b><span class="locationPulse"></span>Live Pickup Location</b><small id="rideLocationStatus">${rideDraft.pickupCoords?`GPS locked • ±${Math.round(rideDraft.pickupCoords.accuracy||0)} m`:"Requesting phone GPS…"}</small></div><button type="button" class="mini" onclick="useRideLocation()">Use GPS</button></div><div id="rideGpsDiag">${gpsDiagHtml(rideDraft.pickupCoords||null)}${requireHttpsGpsMessage()}</div><div class="rideMap"><span class="rideMapLabel">Live route preview</span><span class="rideRoute"></span></div>
@@ -2552,12 +2553,25 @@ function openRidePlatform(){
     </div>`);
   setTimeout(()=>fetchRideLiveLocation(true),250);
 }
+function rideLocalDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+function toggleRideSchedule(value){
+  const box=document.getElementById("rideScheduleFields"),date=document.getElementById("rideScheduledDate"),time=document.getElementById("rideScheduledTime");
+  if(!box||!date||!time)return;
+  const later=String(value)==="Schedule Later";box.style.display=later?"":"none";date.required=later;time.required=later;
+}
 function findRides(e){
   e.preventDefault();let f=new FormData(e.target);
   rideDraft.pickup=String(f.get("pickup")||"").trim();
   rideDraft.drop=String(f.get("drop")||"").trim();
   rideDraft.stops=f.getAll("stop").map(x=>String(x||"").trim()).filter(Boolean).slice(0,3);
   rideDraft.schedule=String(f.get("schedule")||"Now");
+  if(rideDraft.schedule==="Schedule Later"){
+    const date=String(f.get("scheduledDate")||""),time=String(f.get("scheduledTime")||"");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^[0-2]\d:[0-5]\d$/.test(time))return toast("Choose the pickup date and time.");
+    const scheduled=new Date(date+"T"+time);
+    if(Number.isNaN(scheduled.getTime())||scheduled.getTime()<Date.now()+20*60*1000)return toast("Choose a pickup time at least 20 minutes from now.");
+    rideDraft.scheduledDate=date;rideDraft.scheduledTime=time;rideDraft.scheduledAt=scheduled.toISOString();
+  }else{rideDraft.scheduledDate="";rideDraft.scheduledTime="";rideDraft.scheduledAt=null;}
   rideDraft.distance=rideEstimatedDistance(rideRoutePoints());
   showRideOptions();
 }
@@ -2589,6 +2603,7 @@ function confirmRide(vehicleId){
         <div class="txDetailGrid">
           <div class="txDetailCell"><small>Pickup</small><b>${esc(rideDraft.pickup)}</b></div>
           <div class="txDetailCell"><small>Destination</small><b>${esc(rideDraft.drop)}</b></div>
+          ${rideDraft.scheduledAt?`<div class="txDetailCell"><small>Pickup time</small><b>${esc(rideDraft.scheduledDate||"")} • ${esc(rideDraft.scheduledTime||"")}</b></div>`:""}
           ${rideDraft.stops.length?`<div class="txDetailCell full"><small>Stops</small><b>${rideDraft.stops.map((s,i)=>`${i+1}. ${esc(s)}`).join(" • ")}</b></div>`:""}
           <div class="txDetailCell"><small>Ride</small><b>${esc(v.name)}</b></div>
           <div class="txDetailCell"><small>Estimated Fare</small><b>₹${fare}</b></div>
@@ -2632,6 +2647,7 @@ async function bookRide(e,vehicleId){
     ride:{
       pickup:rideDraft.pickup,pickupCoords:rideDraft.pickupCoords||null,drop:rideDraft.drop,dropCoords:rideDraft.dropCoords||null,
       stops:[...(rideDraft.stops||[])],stopCoords:[...(rideDraft.stopCoords||[])],distance:rideDraft.distance,vehicleId:v.id,vehicleName:v.name,
+      schedule:rideDraft.schedule||"Now",scheduledDate:rideDraft.scheduledDate||null,scheduledTime:rideDraft.scheduledTime||null,scheduledAt:rideDraft.scheduledAt||null,
       paymentMethod:payment,stage:0,tripType:isRound?"roundtrip":"oneway",roundTrip:isRound,
       sameVehicle:isRound,returnPickup:isRound?(rideDraft.returnPickup||rideDraft.drop):null,
       returnDrop:isRound?(rideDraft.returnDrop||rideDraft.pickup):null,
@@ -3938,6 +3954,11 @@ function requestCommerceLocation(type,silent=false){
 }
 function openCommerceHub(){sectionScreen(`${sectionTopBar("🛍️ DBest Marketplace","Grocery • Restaurants • Digital • Medicines • Electronics","backHome()")}<div class="sectionContent shopPage"><div class="sectionHero"><b>DBest Multi-Vendor Marketplace</b><small>Shop from onboarded vendors. Inventory, pricing and offers are controlled by each authorised vendor or the Project Owner.</small></div><div class="marketHubGrid"><button class="marketHubCard" onclick="openMarketplace('grocery')"><span>🛒</span><b>Grocery</b><small>Daily essentials, staples, dairy, vegetables and household items.</small></button><button class="marketHubCard" onclick="openMarketplace('restaurant')"><span>🍽️</span><b>Restaurants & Food</b><small>Browse restaurant menus, meals, offers and delivery.</small></button><button class="marketHubCard" onclick="openMarketplace('digital')"><span>💻</span><b>Digital Items</b><small>Digital services, vouchers, website packages and downloadable items.</small></button><button class="marketHubCard" onclick="openMarketplace('medicine')"><span>💊</span><b>Medicines</b><small>OTC items plus prescription-controlled medicine ordering.</small></button><button class="marketHubCard" onclick="openMarketplace('electronics')"><span>📱</span><b>Electronics</b><small>Browse approved electronics vendors and available products.</small></button></div></div>`)}
 function openMarketplace(type="grocery",category=null,vendor=null){marketState.type=type;if(category!==null)marketState.category=category;if(vendor!==null)marketState.vendor=vendor;let products=commerceConfig.products.filter(p=>p.type===type&&catalogueLive(p)&&Number(p.stock||0)>0).filter((p,i,rows)=>rows.findIndex(x=>String(x.id)===String(p.id))===i);let vendors=commerceConfig.vendors.filter(v=>v.type===type&&v.active!==false);let cats=["All",...Array.from(new Set(products.map(p=>p.category).filter(Boolean)))];if(!cats.includes(marketState.category))marketState.category="All";if(marketState.vendor!=="All"&&!vendors.some(v=>v.id===marketState.vendor))marketState.vendor="All";let q=String(marketState.search||"").toLowerCase();products=products.filter(p=>(marketState.category==="All"||p.category===marketState.category)&&(marketState.vendor==="All"||p.vendorId===marketState.vendor)&&(!q||(p.name+" "+p.category+" "+(marketVendor(p.vendorId)?.name||"")).toLowerCase().includes(q)));sectionScreen(`${sectionTopBar(`${marketIcon(type)} ${marketTitle(type)}`,`Browse catalogue and nearby vendor offers`,"openCommerceHub()")}<div class="sectionContent shopPage">${commerceNeedsLocation(type)?`<div class="liveLocationBar"><div><b><span class="locationPulse"></span>Live Delivery Location</b><small id="commerceLocationStatus">${commerceLocation.lat?`GPS locked • ±${Math.round(commerceLocation.accuracy||0)} m • ${commerceLocation.label}`:"Requesting phone GPS…"}</small></div><button class="mini" onclick="requestCommerceLocation('${type}')">Refresh GPS</button></div><div id="commerceGpsDiag">${gpsDiagHtml(commerceLocation.lat?commerceLocation:null)}${requireHttpsGpsMessage()}</div>`:""}<div class="shopToolbar"><input class="shopSearch" value="${esc(marketState.search)}" placeholder="Search ${esc(marketTitle(type))}…" oninput="marketState.search=this.value;openMarketplace('${type}')"><button class="cartPill" onclick="dbestOpenMarketplaceCart('${type}')">🛒 Cart (${marketCartCount(type)})</button></div><div class="marketTypeTabs">${["grocery","restaurant","digital","medicine","electronics"].map(t=>`<button class="marketTypeTab ${t===type?"on":""}" onclick="marketState={type:'${t}',category:'All',vendor:'All',search:''};openMarketplace('${t}')">${marketIcon(t)} ${marketTitle(t)}</button>`).join("")}</div><div class="vendorStrip"><button class="vendorChip ${marketState.vendor==="All"?"on":""}" onclick="openMarketplace('${type}',null,'All')">All Vendors</button>${vendors.map(v=>`<button class="vendorChip ${marketState.vendor===v.id?"on":""}" onclick="openMarketplace('${type}',null,'${v.id}')">${esc(v.name)}</button>`).join("")}</div><div class="categoryRow">${cats.map(c=>`<button class="categoryChip ${c===marketState.category?"on":""}" onclick="openMarketplace('${type}','${esc(c)}',null)">${esc(c)}</button>`).join("")}</div><div class="productGrid" ${type==="digital"&&products.length?"":"hidden"}>${products.map(marketProductCard).join("")}</div><section class="dbestMarketplaceOffers" style="margin:16px 0"><h3>🏪 Nearby Marketplace Products <small class="vendorName">Choose a seller and add products to your cart.</small></h3><div id="dbestPublishedVendorOffers" class="productGrid"><div class="notice">Loading approved offers…</div></div></section><section id="dbestSharedMasterShelf" style="margin:20px 0;padding:14px;background:#fff;border:1px solid #dde5ee;border-radius:16px"><h3>🖼️ DBest Master Catalogue</h3><small>Discover products • Seller availability shown when eligible</small><div id="dbestSharedMasterItems" class="productGrid" style="margin-top:12px"><div class="notice">Loading live master products…</div></div><div id="dbestSharedMasterSentinel" aria-hidden="true" style="height:1px"></div></section></div>`);dbestLoadSharedMaster(type,false);dbestLoadPublishedVendorOffers(type);if(commerceNeedsLocation(type))setTimeout(()=>requestCommerceLocation(type,true),250)}
+window.DBEST_SAATHI_OPEN_MARKETPLACE=function(type,search){
+  if(!["grocery","restaurant","medicine","electronics"].includes(type))return;
+  marketState={type:type,category:"All",vendor:"All",search:String(search||"").slice(0,100)};
+  openMarketplace(type);
+};
 
 // Verified, published vendor offers are shown separately until server-side cart/checkout validation is integrated.
 function dbestOfferCartRead(){try{return JSON.parse(localStorage.getItem('dbest_marketplace_offer_cart_v1')||'[]').filter(x=>x&&x.sku&&x.vendorId&&Number(x.qty)>0)}catch(_){return[]}}

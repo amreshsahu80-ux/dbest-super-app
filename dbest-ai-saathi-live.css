@@ -1,0 +1,15 @@
+.dbest-saathi-launcher{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));z-index:2147483000;border:0;border-radius:999px;padding:14px 21px;background:linear-gradient(135deg,#0d5fce,#2377e7);color:#fff;font:700 15px system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 8px 30px #164d9d40;cursor:pointer}
+.dbest-saathi-panel{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(84px,calc(env(safe-area-inset-bottom) + 72px));z-index:2147483001;width:min(390px,calc(100vw - 24px));height:min(620px,calc(100dvh - 120px));background:#fff;border:1px solid #dce5f2;border-radius:20px;box-shadow:0 18px 60px #18335a2e;display:flex;flex-direction:column;overflow:hidden;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;color:#1c2e48}
+.dbest-saathi-panel[hidden],.dbest-saathi-launcher[hidden]{display:none}
+.dbest-saathi-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #e5ebf4;background:#f7faff}
+.dbest-saathi-head strong{display:block;font-size:17px}.dbest-saathi-head small{display:block;color:#647894;font-size:12px;margin-top:2px}
+.dbest-saathi-close{border:0;background:#eaf1fb;border-radius:50%;width:38px;height:38px;font-size:25px;line-height:1;color:#345476;cursor:pointer}
+.dbest-saathi-messages{padding:16px;flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.dbest-saathi-message{max-width:90%;display:flex;flex-direction:column;gap:7px}.dbest-saathi-message>div{padding:11px 13px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.dbest-saathi-message.assistant{align-self:flex-start}.dbest-saathi-message.assistant>div{background:#f0f5fc;border-bottom-left-radius:5px}
+.dbest-saathi-message.user{align-self:flex-end}.dbest-saathi-message.user>div{background:#1769d2;color:#fff;border-bottom-right-radius:5px}
+.dbest-saathi-action{display:inline-block;align-self:flex-start;border-radius:999px;padding:9px 14px;background:#1769d2;color:#fff;text-decoration:none;font-weight:650}
+.dbest-saathi-action:focus-visible,.dbest-saathi-launcher:focus-visible,.dbest-saathi-close:focus-visible,.dbest-saathi-form button:focus-visible,.dbest-saathi-form input:focus-visible{outline:3px solid #8bb8ff;outline-offset:2px}
+.dbest-saathi-form{display:flex;gap:8px;padding:11px 12px;border-top:1px solid #e5ebf4}.dbest-saathi-form input{min-width:0;flex:1;border:1px solid #d5e0ef;border-radius:14px;padding:12px;font:inherit;color:inherit}.dbest-saathi-form button{border:0;border-radius:13px;padding:0 17px;background:#1769d2;color:white;font-weight:700;cursor:pointer}.dbest-saathi-form button:disabled{opacity:.55;cursor:wait}
+.dbest-saathi-privacy{display:block;padding:0 14px 12px;color:#718098;font-size:11px;line-height:1.35}
+@media(max-width:520px){.dbest-saathi-panel{right:8px;bottom:calc(env(safe-area-inset-bottom) + 72px);width:calc(100vw - 16px);height:min(72dvh,620px);border-radius:18px}.dbest-saathi-launcher{right:14px;bottom:calc(env(safe-area-inset-bottom) + 17px)}}
