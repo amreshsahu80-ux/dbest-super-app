@@ -138,7 +138,9 @@
   });
 
   function currentSessionToken() {
-    var role = String(window.session && window.session.role || "").toLowerCase();
+    var liveSession = window.session || {};
+    try { if (!liveSession.role) liveSession = JSON.parse(localStorage.getItem("d2_session") || "{}"); } catch (_) {}
+    var role = String(liveSession && liveSession.role || "").toLowerCase();
     function stored(key, storage) { try { return (storage || localStorage).getItem(key) || ""; } catch (_) { return ""; } }
     if (role === "owner") {
       var owner = "";
