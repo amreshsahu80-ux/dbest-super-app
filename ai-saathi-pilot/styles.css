@@ -55,4 +55,4 @@
  .saathi-launcher{z-index:1000}
 }
 
-.voice-status{display:block;flex:1 1 100%;width:100%;margin:0;padding:3px 4px;color:#48617f;font-size:12px;line-height:1.35;min-height:1em}.voice-status:empty{display:none}.voice-controls .voice-icon-button[hidden]{display:none}
+.voice-controls{flex-wrap:wrap}.voice-status{display:block;flex:1 1 100%;width:100%;margin:0;padding:3px 4px;color:#48617f;font-size:12px;line-height:1.35;min-height:1em}.voice-status:empty{display:none}.voice-controls .voice-icon-button[hidden]{display:none}
