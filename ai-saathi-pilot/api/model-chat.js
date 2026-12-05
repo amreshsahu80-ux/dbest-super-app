@@ -35,6 +35,39 @@ async function rateLimit(req){
   return Array.isArray(v)&&v.length===2&&Number(v[0])>0&&Number(v[0])<=3&&Number(v[1])>0&&Number(v[1])<=60;
  }catch{console.warn("saathi_redis_transport");return false;}
 }
+async function speechResponse(req,res,body){
+ if(!enabled())return res.status(503).json({error:"model_feature_off"});
+ if(body.aiConsent!==true)return res.status(412).json({error:"consent_required"});
+ const text=body.message.trim();
+ if(sensitive(text)||action(text)||pilotPolicy.privateRequest(text))return res.status(400).json({error:"speech_text_not_allowed"});
+ if(!process.env.KV_REST_API_URL||!process.env.KV_REST_API_TOKEN||!process.env.AI_SAATHI_RATE_LIMIT_SALT)return res.status(503).json({error:"rate_limit_not_configured"});
+ if(!await rateLimit(req))return res.status(429).json({error:"rate_limit_reached_or_unavailable"});
+ if(!process.env.AI_GATEWAY_API_KEY)return res.status(503).json({error:"gateway_auth_missing"});
+ try{
+  const {generateSpeech,createGateway}=await import("ai");
+  const gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY});
+  const out=await generateSpeech({
+   model:gateway.speechModel("google/gemini-3.8-flash-lite-tts"),
+   text,
+   voice:"Kore",
+   language:body.language,
+   instructions:"Speak like a warm, naturally conversational DBest service companion. Use relaxed human pauses, gentle intonation, a friendly smile in the voice, and a moderate pace. Pronounce the selected Indian language naturally. Avoid an announcer or robotic cadence.",
+   outputFormat:"mp3",
+   maxRetries:0,
+   abortSignal:AbortSignal.timeout(20000)
+  });
+  const audio=out?.audio?.uint8Array;
+  if(!(audio instanceof Uint8Array)||audio.byteLength===0||audio.byteLength>8000000)throw Error("invalid_audio");
+  res.setHeader("Content-Type",out.audio.mediaType||"audio/mpeg");
+  res.setHeader("Cache-Control","private, no-store, max-age=0");
+  res.setHeader("Content-Length",String(audio.byteLength));
+  return res.status(200).send(Buffer.from(audio));
+ }catch(e){
+  const status=Number(e?.statusCode||e?.status||0);
+  console.warn("saathi_tts_failure",{status:Number.isInteger(status)?status:0,kind:e?.name==="AbortError"?"timeout":e?.name==="TypeError"?"type_error":"provider_or_sdk"});
+  return res.status(503).json({error:"voice_unavailable"});
+ }
+}
 module.exports=async function handler(req,res){
  res.setHeader("Content-Type","application/json; charset=utf-8");
  res.setHeader("Cache-Control","no-store,max-age=0");
@@ -44,8 +77,14 @@ module.exports=async function handler(req,res){
  if(Number(req.headers["content-length"]||0)>4096)return res.status(413).json({error:"request_too_large"});
  if(req.headers.origin){try{if(new URL(req.headers.origin).host!==req.headers.host)return res.status(403).json({error:"origin_denied"});}catch{return res.status(403).json({error:"origin_denied"});}}
  let body=req.body;if(typeof body==="string"){try{body=JSON.parse(body);}catch{return res.status(400).json({error:"invalid_json"});}}
- if(!body||typeof body!=="object"||Array.isArray(body)||!roles.has(body.role)||typeof body.message!=="string"||!body.message.trim()||body.message.length>500)return res.status(400).json({error:"invalid_input"});
- if(Object.keys(body).some(k=>!["role","message","history","aiConsent"].includes(k)))return res.status(400).json({error:"unexpected_input"});
+ const speechAction=body&&body.action==="speech";
+ if(!body||typeof body!=="object"||Array.isArray(body)||!roles.has(body.role)||typeof body.message!=="string"||!body.message.trim()||body.message.length>(speechAction?1500:500))return res.status(400).json({error:"invalid_input"});
+ if(Object.keys(body).some(k=>!["role","message","history","aiConsent"].includes(k)&&!(speechAction&&["action","language"].includes(k))))return res.status(400).json({error:"unexpected_input"});
+ if(speechAction){
+  if(body.history!==undefined||!["en","hi","or","bn","ta","te"].includes(body.language))return res.status(400).json({error:"invalid_speech_request"});
+  return speechResponse(req,res,body);
+ }
+ if(body.action!==undefined)return res.status(400).json({error:"invalid_action"});
  const h=historyOK(body.history);if(h===null)return res.status(400).json({error:"invalid_history"});
  if(sensitive(body.message))return res.status(400).json({error:"sensitive_data_not_accepted"});
  if(action(body.message))return res.status(403).json({error:"actions_disabled"});
