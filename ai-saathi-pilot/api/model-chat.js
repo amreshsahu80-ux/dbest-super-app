@@ -47,11 +47,9 @@ async function speechResponse(req,res,body){
   const {generateSpeech,createGateway}=await import("ai");
   const gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY});
   const out=await generateSpeech({
-   model:gateway.speechModel("google/gemini-3.8-flash-lite-tts"),
+   model:gateway.speechModel("fish-audio/s3-pro-free"),
    text,
-   voice:"Kore",
-   language:body.language,
-   instructions:"Speak like a warm, naturally conversational DBest service companion. Use relaxed human pauses, gentle intonation, a friendly smile in the voice, and a moderate pace. Pronounce the selected Indian language naturally. Avoid an announcer or robotic cadence.",
+   voice:"933563129e564b19a115bedd57b7406a",
    outputFormat:"mp3",
    maxRetries:0,
    abortSignal:AbortSignal.timeout(20000)
