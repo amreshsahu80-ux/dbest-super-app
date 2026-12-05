@@ -7,7 +7,7 @@
   var pendingRide = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-2";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-3";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -100,7 +100,7 @@
   var conversationHistory = [];
   var quick = document.createElement("nav");
   quick.className = "dbest-saathi-quick";
-  ["Book a cab", "Order groceries", "Start a SIP"].forEach(function (label) {
+  ["Book a cab", "Book a hotel", "Order groceries", "Find insurance", "Explore mutual funds"].forEach(function (label) {
     var chip = document.createElement("button"); chip.type = "button"; chip.textContent = label;
     chip.addEventListener("click", function () { input.value = label; form.requestSubmit(); }); quick.appendChild(chip);
   });
@@ -167,7 +167,7 @@
     launcher.setAttribute("aria-expanded", "true");
     launcher.hidden = true;
     if (!messages.childElementCount) {
-      addMessage("Namaste! I can prepare a cab request or open Marketplace, Mutual Funds, or Insurance. You review and confirm in DBest.", "assistant");
+      addMessage("Namaste! I can help with cab and Marketplace tasks, or open DBestfly, Insurance, and Mutual Funds partner flows. You review and confirm there.", "assistant");
     }
     input.focus();
   }
@@ -263,8 +263,8 @@
         pendingRide = null;
         return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time }) } };
       }
-      if (/\b(mutual\s+fund|sip|investment|invest)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return { reply: "Open DBest Mutual Funds to review the options and official terms shown there. I can’t recommend a fund or place an investment; complete KYC and any investment only in the official flow.", action: { label: "Open Mutual Funds", url: makeUrl("mf") } };
-      if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open DBest Insurance. Review the current policy terms there and continue in the official flow.", action: { label: "Open Insurance", url: makeUrl("insurance") } };
+      if (/\b(mutual\s+fund|sip|investment|invest)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return { reply: "I’ll open your configured DBest Mutual Funds partner portal. Review the available products and official documents there; I can’t recommend a fund or place an investment. Complete KYC and any investment only in the partner’s official flow.", action: { label: "Continue to Mutual Funds partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("mf"); else location.href = makeUrl("mf"); } } };
+      if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open your configured DBest Insurance partner portal. Compare the live options and review policy wording, exclusions, waiting periods, and premium there before deciding.", action: { label: "Continue to Insurance partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("insurance"); else location.href = makeUrl("insurance"); } } };
       if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
         var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
         var term = lower.match(/\b(rice|atta|milk|bread|crocin|dolo|iphone(?:\s+[0-9a-z]+)?|laptop)\b/i);
