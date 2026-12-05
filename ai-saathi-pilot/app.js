@@ -49,19 +49,44 @@
       authenticatedContext=d;role=d.role;document.querySelectorAll("[data-role]").forEach(function(b){b.hidden=true;});var heading=document.querySelector(".workspace-heading span");if(heading)heading.textContent="Workspace selected from your verified DBest session";rebuild();if(role==="customer")await loadAccountCart();return true;
     }catch(_){return false;}
   }
-  var voiceBar=document.createElement("div"),voiceLang=document.createElement("select"),mic=document.createElement("button"),voiceStatus=document.createElement("p"),recognition=null;
+  var voiceBar=document.createElement("div"),voiceLang=document.createElement("select"),mic=document.createElement("button"),voiceStatus=document.createElement("p"),recognition=null,activeAudio=null,activeAudioUrl="";
+  voiceBar.className="voice-controls";
   voiceLang.setAttribute("aria-label","Speech language");
   [["en-IN","English"],["hi-IN","हिन्दी"],["or-IN","ଓଡ଼ିଆ"],["bn-IN","বাংলা"],["ta-IN","தமிழ்"],["te-IN","తెలుగు"]].forEach(function(x){var o=document.createElement("option");o.value=x[0];o.textContent=x[1];voiceLang.appendChild(o);});
-  mic.type="button";mic.className="quick";mic.textContent="🎙 Speak";voiceStatus.setAttribute("role","status");
-  var readAloud=document.createElement("input"),readLabel=document.createElement("label");readAloud.type="checkbox";readLabel.append(readAloud,document.createTextNode(" Speak replies"));voiceBar.append(voiceLang,mic,readLabel,voiceStatus);
-  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){readAloud.disabled=true;readLabel.title="Spoken replies unavailable on this device";}
-  var lastSpoken="", replay=document.createElement("button"),stopVoice=document.createElement("button"); replay.type=stopVoice.type="button";replay.className=stopVoice.className="quick";replay.textContent="Replay reply";stopVoice.textContent="Stop speaking";voiceBar.insertBefore(replay,voiceStatus);voiceBar.insertBefore(stopVoice,voiceStatus);replay.onclick=function(){if(lastSpoken)speakReply(lastSpoken,true);};stopVoice.onclick=function(){if(window.speechSynthesis)window.speechSynthesis.cancel();voiceStatus.textContent="Speech stopped.";};readAloud.onchange=function(){if(!readAloud.checked)stopVoice.click();};
-  function speakReply(text,manual){lastSpoken=text;
-    if((!readAloud.checked&&!manual)||!window.speechSynthesis||!window.SpeechSynthesisUtterance||recognition)return;
-    var lang=voiceLang.value,voices=window.speechSynthesis.getVoices(),v=voices.find(function(x){return x.lang.toLowerCase()===lang.toLowerCase();})||voices.find(function(x){return x.lang.toLowerCase().split("-")[0]===lang.split("-")[0];});
-    
-    var u=new SpeechSynthesisUtterance(String(text).slice(0,1500));u.lang=lang;if(v)u.voice=v;u.onerror=function(e){if(e.error==="canceled"||e.error==="interrupted")return;voiceStatus.textContent="Speech playback failed. Tap Replay reply to retry.";};window.speechSynthesis.cancel();window.speechSynthesis.speak(u);voiceStatus.textContent="Speaking reply…";u.onend=function(){voiceStatus.textContent="Spoken reply finished.";};
-  }form.insertAdjacentElement("beforebegin",voiceBar);
+  mic.type="button";mic.className="voice-mic";mic.textContent="🎙";mic.setAttribute("aria-label","Speak your question");mic.title="Speak your question";
+  voiceStatus.className="sr-only";voiceStatus.setAttribute("role","status");voiceStatus.setAttribute("aria-live","polite");
+  var readAloud=document.createElement("input"),readLabel=document.createElement("label");readAloud.type="checkbox";readLabel.className="voice-toggle";readLabel.append(readAloud,document.createTextNode(" Natural voice"));
+  voiceBar.append(voiceLang,mic,readLabel,voiceStatus);
+  var lastSpoken="",replay=document.createElement("button"),stopVoice=document.createElement("button");
+  replay.type=stopVoice.type="button";replay.className=stopVoice.className="voice-icon-button";replay.textContent="↻";replay.setAttribute("aria-label","Replay last voice reply");replay.title="Replay last reply";stopVoice.textContent="■";stopVoice.setAttribute("aria-label","Stop speaking");stopVoice.title="Stop speaking";
+  voiceBar.insertBefore(replay,voiceStatus);voiceBar.insertBefore(stopVoice,voiceStatus);
+  function stopPlayback(){if(activeAudio){activeAudio.pause();activeAudio.currentTime=0;activeAudio=null;}if(activeAudioUrl){URL.revokeObjectURL(activeAudioUrl);activeAudioUrl="";}if(window.speechSynthesis)window.speechSynthesis.cancel();}
+  stopVoice.onclick=function(){stopPlayback();voiceStatus.textContent="Speech stopped.";};
+  replay.onclick=function(){if(lastSpoken)speakReply(lastSpoken,true);};
+  readAloud.onchange=function(){if(!readAloud.checked)stopVoice.click();};
+  function speakWithDevice(text,lang){
+    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){voiceStatus.textContent="Voice playback is unavailable on this device.";return;}
+    var voices=window.speechSynthesis.getVoices(),v=voices.find(function(x){return x.lang.toLowerCase()===lang.toLowerCase();})||voices.find(function(x){return x.lang.toLowerCase().split("-")[0]===lang.split("-")[0];});
+    var u=new SpeechSynthesisUtterance(String(text).slice(0,1500));u.lang=lang;if(v)u.voice=v;u.rate=0.96;u.pitch=1.02;
+    u.onerror=function(e){if(e.error==="canceled"||e.error==="interrupted")return;voiceStatus.textContent="Device voice playback failed.";};
+    window.speechSynthesis.speak(u);voiceStatus.textContent="Speaking with device voice…";u.onend=function(){voiceStatus.textContent="Speech finished.";};
+  }
+  function speakReply(text,manual){
+    lastSpoken=String(text||"").slice(0,1500);
+    if((!readAloud.checked&&!manual)||recognition||!lastSpoken)return;
+    stopPlayback();
+    var selectedLanguage=voiceLang.value.split("-")[0];
+    if(modelEligible&&consent&&consent.checked){
+      voiceStatus.textContent="Preparing natural voice…";
+      fetch("/api/assist",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"speech",role:role,message:lastSpoken,language:selectedLanguage,aiConsent:true}),cache:"no-store",credentials:"same-origin"})
+       .then(function(response){if(!response.ok)throw Error("voice_unavailable");return response.blob();})
+       .then(function(blob){if(!blob.type||blob.type.indexOf("audio/")!==0)throw Error("invalid_audio");activeAudioUrl=URL.createObjectURL(blob);activeAudio=new Audio(activeAudioUrl);activeAudio.onended=function(){voiceStatus.textContent="Natural voice finished.";if(activeAudioUrl){URL.revokeObjectURL(activeAudioUrl);activeAudioUrl="";}activeAudio=null;};activeAudio.onerror=function(){voiceStatus.textContent="Natural voice playback failed.";};voiceStatus.textContent="Speaking…";return activeAudio.play();})
+       .catch(function(){voiceStatus.textContent="Natural voice unavailable; using device voice.";speakWithDevice(lastSpoken,voiceLang.value);});
+      return;
+    }
+    speakWithDevice(lastSpoken,voiceLang.value);
+  }
+  form.insertAdjacentElement("beforebegin",voiceBar);
   var SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SpeechRecognition){mic.disabled=true;voiceStatus.textContent="Speech recognition unavailable in this browser. You can still type.";}
   mic.onclick=function(){
@@ -80,7 +105,7 @@
   consentLabel.className="qa-consent"; consentLabel.hidden=true;
   var consent=document.createElement("input");
   consent.type="checkbox";consent.id="qaModelConsent";
-  consentLabel.append(consent,document.createTextNode(" I agree to send this test chat to an AI provider. Please do not include private or payment information."));
+  consentLabel.append(consent,document.createTextNode(" Send test text and voice to Vercel AI Gateway / Google Gemini. Do not include personal, payment, health or account details."));
   form.insertAdjacentElement("afterend",consentLabel);
   fetch("/api/health",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
     .then(function(d){modelEligible=Boolean(d&&d.modelCallsAllowed);consentLabel.hidden=!modelEligible;document.querySelector(".outline-badge").textContent=modelEligible?"AI TEST AVAILABLE":"SIMULATION ONLY";})
@@ -89,7 +114,7 @@
     var row=document.createElement("div");row.className="message "+(from==="user"?"user":"bot");
     if(from!=="user"){var avatar=document.createElement("span");avatar.className="mini-avatar";avatar.textContent="✦";row.appendChild(avatar);}
     var bubble=document.createElement("div");bubble.className="bubble";bubble.textContent=text;bubble.style.whiteSpace="pre-wrap";row.appendChild(bubble);
-    conversation.appendChild(row);conversation.scrollTop=conversation.scrollHeight;
+    conversation.appendChild(row);conversation.scrollTo({top:conversation.scrollHeight,behavior:"smooth"});
     if(from!=="user")speakReply(spoken||text);
   }
   function showShoppingResults(results){
@@ -240,7 +265,7 @@
       appendMessage("SIMULATION ONLY — not real offers\n"+d.items.map(function(p){return p.name+" × "+p.quantity+" — "+p.vendor_id+" — ₹"+(p.subtotal_paise/100).toFixed(2);}).join("\n")+"\nSubtotal ₹"+(d.subtotal_paise/100).toFixed(2)+"\nDelivery and checkout unavailable in this demo.","bot");}
       catch(e){appendMessage("Shopping simulation unavailable.","bot");}finally{waiting=false;send.disabled=false;}return;
     }
-    if(modelEligible && !consent.checked){appendMessage("Please check the AI test consent box before sending text to the model.","bot");return;}
+    if(modelEligible && !consent.checked){consentLabel.scrollIntoView({behavior:"smooth",block:"nearest"});consent.focus();voiceStatus.textContent="Consent is required before sending a test message.";return;}
     input.value="";appendMessage(message,"user");waiting=true;send.disabled=true;
     var requestedRole=role;
     try{
@@ -250,7 +275,7 @@
       var valid=response.ok&&["simulation","model-preview"].includes(data.mode)&&typeof data.reply==="string";
       var errors={response_incomplete:"The AI response was incomplete. Please try a shorter question.",rate_limit_reached_or_unavailable:"Test request limit reached or temporarily unavailable. Please wait and try again.",sensitive_data_not_accepted:"Please do not share private or payment details.",actions_disabled:"Real actions are disabled in this preview.",private_data_access_disabled:"Private account records are not available in this preview."};
       var reply=valid?data.reply:(errors[data.error]||"The isolated test assistant is unavailable. No DBest services were affected.");
-      appendMessage(valid?(data.mode==="model-preview"?"AI-generated test response:\n":"Simulation response:\n")+reply:reply,"bot");
+      appendMessage(reply,"bot",valid?reply:undefined);
       if(valid){history.push({role:"user",content:message},{role:"assistant",content:reply.slice(0,500)});history=history.slice(-6);}
     }catch(error){if(requestedRole===role)appendMessage("The isolated demo could not respond. No DBest systems were affected.","bot");}
     finally{waiting=false;send.disabled=false;input.focus();}
