@@ -62,7 +62,7 @@
   voiceBar.insertBefore(playNatural,voiceStatus);voiceBar.insertBefore(replay,voiceStatus);voiceBar.insertBefore(stopVoice,voiceStatus);
   function stopPlayback(){if(activeAudio){activeAudio.pause();activeAudio.currentTime=0;activeAudio=null;}if(activeAudioUrl){URL.revokeObjectURL(activeAudioUrl);activeAudioUrl="";}if(window.speechSynthesis)window.speechSynthesis.cancel();}
   stopVoice.onclick=function(){stopPlayback();playNatural.hidden=true;voiceStatus.textContent="Speech stopped.";};
-  playNatural.onclick=function(){if(!activeAudioUrl){voiceStatus.textContent="Natural voice audio is no longer available. Tap replay to generate it again.";return;}activeAudio=new Audio(activeAudioUrl);activeAudio.onended=function(){voiceStatus.textContent="Natural voice finished. Tap ▶ to hear it again.";activeAudio=null;};activeAudio.onerror=function(){voiceStatus.textContent="Audio playback failed. Please tap ▶ to retry.";};voiceStatus.textContent="Playing natural voice…";activeAudio.play().catch(function(){voiceStatus.textContent="Tap ▶ again to start audio playback.";});};
+  playNatural.onclick=function(){if(!activeAudioUrl){speakReply(lastSpoken,true);return;}activeAudio=new Audio(activeAudioUrl);activeAudio.onended=function(){voiceStatus.textContent="Natural voice finished. Tap Play voice to hear it again.";activeAudio=null;};activeAudio.onerror=function(){voiceStatus.textContent="Audio playback failed. Tap Play voice to retry.";};voiceStatus.textContent="Playing natural voice…";activeAudio.play().catch(function(){voiceStatus.textContent="Tap Play voice to start audio playback.";});};
   replay.onclick=function(){if(lastSpoken)speakReply(lastSpoken,true);};
   readAloud.onchange=function(){if(!readAloud.checked)stopVoice.click();};
   function speakWithDevice(text,lang){
@@ -78,11 +78,14 @@
     stopPlayback();playNatural.hidden=true;
     var selectedLanguage=voiceLang.value.split("-")[0];
     if(modelEligible&&consent&&consent.checked){
+      playNatural.hidden=false;playNatural.disabled=true;playNatural.textContent="Preparing voice…";
       voiceStatus.textContent="Preparing natural voice…";
-      fetch("/api/assist",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"speech",role:role,message:lastSpoken,language:selectedLanguage,aiConsent:true}),cache:"no-store",credentials:"same-origin"})
+      var speechController=new AbortController(),speechTimer=window.setTimeout(function(){speechController.abort();},25000);
+      fetch("/api/assist",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"speech",role:role,message:lastSpoken,language:selectedLanguage,aiConsent:true}),cache:"no-store",credentials:"same-origin",signal:speechController.signal})
        .then(function(response){if(!response.ok)throw Error("voice_unavailable");return response.blob();})
-       .then(function(blob){if(!blob.type||blob.type.indexOf("audio/")!==0)throw Error("invalid_audio");activeAudioUrl=URL.createObjectURL(blob);activeAudio=new Audio(activeAudioUrl);activeAudio.onended=function(){voiceStatus.textContent="Natural voice finished. Tap ▶ to hear it again.";activeAudio=null;};activeAudio.onerror=function(){voiceStatus.textContent="Audio playback failed. Tap ▶ to try again.";};playNatural.hidden=false;voiceStatus.textContent="Natural voice ready; starting playback…";return activeAudio.play();})
-       .catch(function(){if(activeAudioUrl){playNatural.hidden=false;voiceStatus.textContent="Natural voice is ready. Tap ▶ to play it.";return;}voiceStatus.textContent="Natural AI voice could not be generated. Please try again in a moment.";});
+       .then(function(blob){if(!blob.type||blob.type.indexOf("audio/")!==0)throw Error("invalid_audio");activeAudioUrl=URL.createObjectURL(blob);activeAudio=new Audio(activeAudioUrl);activeAudio.onended=function(){voiceStatus.textContent="Natural voice finished. Tap Play voice to hear it again.";activeAudio=null;};activeAudio.onerror=function(){voiceStatus.textContent="Audio playback failed. Tap Play voice to retry.";};playNatural.disabled=false;playNatural.textContent="▶ Play voice";voiceStatus.textContent="Natural voice is ready; starting playback…";return activeAudio.play();})
+       .catch(function(){if(activeAudioUrl){playNatural.disabled=false;playNatural.textContent="▶ Play voice";voiceStatus.textContent="Natural voice is ready. Tap Play voice to hear it.";return;}playNatural.disabled=false;playNatural.textContent="Retry voice";voiceStatus.textContent="Natural voice could not be generated. Tap Retry voice to try again.";})
+       .finally(function(){window.clearTimeout(speechTimer);});
       return;
     }
     speakWithDevice(lastSpoken,voiceLang.value);
