@@ -250,7 +250,7 @@
   function handoff(text, context) {
     var lower = text.toLowerCase();
     if (context.role === "customer" || context.role === "visitor") {
-      if (/\\b(hotel|hotels|accommodation|stay|room booking|flight|air ticket|tour package|holiday package|travel package|book.{0,18}flight)\\b|होटल|उड़ान|हवाई जहाज़|टूर पैकेज|छुट्टी पैकेज|விமானம்|ஹோட்டல்|విమాన|హోటల్|ଭ୍ରମଣ/u.test(lower)) {
+      if (/\b(hotel|hotels|accommodation|stay|room booking|flight|air ticket|tour package|holiday package|travel package|book.{0,18}flight)\b|होटल|उड़ान|हवाई जहाज़|टूर पैकेज|छुट्टी पैकेज|விமானம்|ஹோட்டல்|విమాన|హోటల్|ଭ୍ରମଣ/u.test(lower)) {
         return { reply: "I’ll open DBestfly, DBest’s travel booking portal. Search your hotel, flight, or package there, review the live availability and total price, then complete payment on DBestfly to confirm the booking.", action: { label: "Open DBestfly", url: "https://dbestfly.com/" } };
       }
       if (isCab(text) || pendingRide) {
