@@ -81,7 +81,7 @@
       fetch("/api/assist",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"speech",role:role,message:lastSpoken,language:selectedLanguage,aiConsent:true}),cache:"no-store",credentials:"same-origin"})
        .then(function(response){if(!response.ok)throw Error("voice_unavailable");return response.blob();})
        .then(function(blob){if(!blob.type||blob.type.indexOf("audio/")!==0)throw Error("invalid_audio");activeAudioUrl=URL.createObjectURL(blob);activeAudio=new Audio(activeAudioUrl);activeAudio.onended=function(){voiceStatus.textContent="Natural voice finished.";if(activeAudioUrl){URL.revokeObjectURL(activeAudioUrl);activeAudioUrl="";}activeAudio=null;};activeAudio.onerror=function(){voiceStatus.textContent="Natural voice playback failed.";};voiceStatus.textContent="Speaking…";return activeAudio.play();})
-       .catch(function(){voiceStatus.textContent="Natural voice unavailable; using device voice.";speakWithDevice(lastSpoken,voiceLang.value);});
+       .catch(function(){voiceStatus.textContent="Natural AI voice could not be generated. Please try again in a moment.";});
       return;
     }
     speakWithDevice(lastSpoken,voiceLang.value);
@@ -105,7 +105,7 @@
   consentLabel.className="qa-consent"; consentLabel.hidden=true;
   var consent=document.createElement("input");
   consent.type="checkbox";consent.id="qaModelConsent";
-  consentLabel.append(consent,document.createTextNode(" Send test text and voice to Vercel AI Gateway / Google Gemini. Do not include personal, payment, health or account details."));
+  consentLabel.append(consent,document.createTextNode(" Send test text and voice to Vercel AI Gateway / Fish Audio. Do not include personal, payment, health or account details."));
   form.insertAdjacentElement("afterend",consentLabel);
   fetch("/api/health",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
     .then(function(d){modelEligible=Boolean(d&&d.modelCallsAllowed);consentLabel.hidden=!modelEligible;document.querySelector(".outline-badge").textContent=modelEligible?"AI TEST AVAILABLE":"SIMULATION ONLY";})
