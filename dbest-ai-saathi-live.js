@@ -7,7 +7,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-13";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-14";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -156,10 +156,15 @@
       launcher.style.removeProperty("bottom");
       return;
     }
-    launcher.style.removeProperty("top");
-    launcher.style.removeProperty("bottom");
+    // Reconsider previously hidden WhatsApp controls on every scan. A later
+    // injected dock button must not leave an older floating copy visible.
+    document.querySelectorAll("[data-saathi-wa-duplicate='1']").forEach(function (node) {
+      node.removeAttribute("data-saathi-wa-duplicate");
+      node.removeAttribute("aria-hidden");
+      node.style.removeProperty("display");
+    });
     var candidates = Array.from(document.querySelectorAll("button,a,[role='button'],[onclick],[tabindex],div")).filter(function (node) {
-      if (node === launcher || node.hidden || node.getAttribute("data-saathi-wa-duplicate") === "1") return false;
+      if (node === launcher || node.hidden) return false;
       var style = window.getComputedStyle(node);
       var label = [node.getAttribute("aria-label"), node.getAttribute("title"), node.innerText || node.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
       if (!/^(?:wa|whatsapp(?:\s+(?:on|off|enabled|disabled|alerts|support))?|enable whatsapp)$/i.test(label)) return false;
@@ -175,13 +180,29 @@
       }
       return true;
     });
-    if (candidates.length < 2) return;
-    candidates.sort(function (a, b) { return b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom; });
-    candidates.slice(1).forEach(function (node) {
-      node.setAttribute("data-saathi-wa-duplicate", "1");
-      node.setAttribute("aria-hidden", "true");
-      node.style.setProperty("display", "none", "important");
-    });
+    if (candidates.length > 1) {
+      candidates.sort(function (a, b) { return b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom; });
+      candidates.slice(1).forEach(function (node) {
+        node.setAttribute("data-saathi-wa-duplicate", "1");
+        node.setAttribute("aria-hidden", "true");
+        node.style.setProperty("display", "none", "important");
+      });
+    }
+    // Align Saathi to the actual notification/WhatsApp dock control. This
+    // avoids guessing the page's mobile viewport or footer height.
+    var anchor = document.getElementById("dbestPushEnable") || document.getElementById("dbestWhatsAppEnable");
+    if (anchor) {
+      var dockRect = anchor.getBoundingClientRect();
+      var launcherRect = launcher.getBoundingClientRect();
+      launcher.style.setProperty("left", "50%", "important");
+      launcher.style.setProperty("right", "auto", "important");
+      launcher.style.setProperty("top", Math.max(4, dockRect.top + (dockRect.height - launcherRect.height) / 2) + "px", "important");
+      launcher.style.setProperty("bottom", "auto", "important");
+      launcher.style.setProperty("transform", "translateX(-50%)", "important");
+    } else {
+      launcher.style.removeProperty("top");
+      launcher.style.removeProperty("bottom");
+    }
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
