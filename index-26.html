@@ -3974,13 +3974,15 @@ function dbestReconcileMasterCards(){const active=new Set(Array.from(document.qu
 async function dbestLoadPublishedVendorOffers(type){
  const category=({grocery:'Grocery & FMCG',restaurant:'Restaurant',medicine:'Medicines (OTC)',electronics:'Electronics'})[type];
  if(!category)return;
+ window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:true,items:[],error:''};
  const host=document.querySelector('#dbestPublishedVendorOffers');
- if(!host)return;
+ if(!host){window.DBEST_SAATHI_VENDOR_OFFER_STATE.loading=false;window.DBEST_SAATHI_VENDOR_OFFER_STATE.error='marketplace_not_open';return;}
  try{
-  if(!Number.isFinite(commerceLocation.lat)||!Number.isFinite(commerceLocation.lng)||!commerceLocation.timestamp||Date.now()-commerceLocation.timestamp>300000){host.textContent='Enable or refresh GPS to see sellers within 15 km.';return;}
+  if(!Number.isFinite(commerceLocation.lat)||!Number.isFinite(commerceLocation.lng)||!commerceLocation.timestamp||Date.now()-commerceLocation.timestamp>300000){window.DBEST_SAATHI_VENDOR_OFFER_STATE.loading=false;window.DBEST_SAATHI_VENDOR_OFFER_STATE.error='gps_required';host.textContent='Enable or refresh GPS to see sellers within 15 km.';return;}
   const url='https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/dbest-nearby-vendor-catalogue-preview?'+new URLSearchParams({category,lat:String(commerceLocation.lat),lng:String(commerceLocation.lng)});
   const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Offers unavailable');
   const data=await r.json();if(!data.ok)throw Error('Offers unavailable');
+  window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:false,items:Array.isArray(data.items)?data.items:[],error:''};
   host.replaceChildren();
   const groups=new Map();
   for(const offer of data.items||[]){if(!offer.sku||!offer.vendorId||Number(offer.stock)<=0)continue;const list=groups.get(offer.sku)||[];if(!list.some(x=>x.vendorId===offer.vendorId))list.push(offer);groups.set(offer.sku,list);}
@@ -4016,8 +4018,34 @@ async function dbestLoadPublishedVendorOffers(type){
   }
   if(!data.items?.length)host.textContent='No eligible sellers within 15 km.';
   dbestReconcileMasterCards();
- }catch(e){host.textContent='Vendor offers temporarily unavailable.'}
+ }catch(e){window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:false,items:[],error:String(e&&e.message||'offers_unavailable')};host.textContent='Vendor offers temporarily unavailable.'}
 }
+window.DBEST_SAATHI_PREPARE_CHECKOUT=async function(type,requests){
+ if(!Array.isArray(requests)||!requests.length)return false;
+ for(let n=0;n<36;n++){
+  const state=window.DBEST_SAATHI_VENDOR_OFFER_STATE;
+  if(state&&state.type===type&&!state.loading)break;
+  await new Promise(resolve=>setTimeout(resolve,350));
+ }
+ const state=window.DBEST_SAATHI_VENDOR_OFFER_STATE;
+ if(!state||state.type!==type||state.loading||state.error||!Array.isArray(state.items))return false;
+ const normalize=value=>String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();
+ const plural=token=>token.length>3&&token.endsWith('s')?token.slice(0,-1):token;
+ const chosen=[];
+ for(const request of requests){
+  const query=normalize(request&&request.query),tokens=query.split(/\\s+/).filter(Boolean).map(plural);
+  if(!tokens.length)return false;
+  const matches=state.items.filter(offer=>{
+   const name=normalize(offer&&offer.name),stock=Number(offer&&offer.stock),price=Number(offer&&offer.price),distance=Number(offer&&offer.distanceKm);
+   return offer&&offer.sku&&offer.vendorId&&stock>=Number(request.qty||1)&&price>0&&Number.isFinite(distance)&&distance>=0&&distance<=15&&tokens.every(token=>name.split(/\\s+/).some(word=>word===token||word.startsWith(token)));
+  }).sort((a,b)=>Number(a.price)-Number(b.price)||Number(a.distanceKm)-Number(b.distanceKm)||String(a.vendorName||'').localeCompare(String(b.vendorName||'')));
+  if(!matches.length)return false;
+  chosen.push({offer:matches[0],qty:Math.max(1,Math.min(50,Number(request.qty)||1))});
+ }
+ for(const item of chosen)dbestAddOfferToCart({...item.offer,marketType:type},item.qty);
+ dbestRenderOfferCheckout(type);
+ return true;
+};
 // Read-only shared catalogue used by the web marketplace and WebView-based app screens.
 // Existing vendor checkout, stock, prices and cart are intentionally untouched.
 window.dbestMasterFeed={type:"",page:0,loading:false,done:false,observer:null};
