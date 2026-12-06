@@ -51,3 +51,13 @@
 .dbest-saathi-brandname{font:850 14px/1.05 system-ui,-apple-system,Segoe UI,sans-serif;color:#143f7c;white-space:nowrap}
 .dbest-saathi-brandtagline{font:600 10px/1.05 system-ui,-apple-system,Segoe UI,sans-serif;color:#647c9b;white-space:nowrap}
 @media(max-width:380px){.dbest-saathi-launcher{min-height:48px;padding:4px 10px 4px 6px;gap:6px}.dbest-saathi-brandmark{width:30px;height:30px}.dbest-saathi-brandname{font-size:13px}.dbest-saathi-brandtagline{font-size:9px}}
+
+/* Saathi brand lockup: logo crop, concise greeting, and friendly thumbs-up. */
+.dbest-saathi-launcher{min-height:50px;padding:5px 12px 5px 7px;gap:7px;border-radius:17px}
+.dbest-saathi-brandmark{position:relative;display:block;flex:none;width:37px;height:31px;overflow:hidden;border-radius:7px}
+.dbest-saathi-brandmark-image{position:absolute;left:0;top:0;display:block;width:auto!important;max-width:none!important;height:40px!important;object-fit:contain;object-position:left top}
+.dbest-saathi-brandcopy{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.dbest-saathi-brandname{font:850 14px/1.05 system-ui,-apple-system,Segoe UI,sans-serif;color:#143f7c;white-space:nowrap}
+.dbest-saathi-brandtagline{font:600 10px/1.05 system-ui,-apple-system,Segoe UI,sans-serif;color:#647c9b;white-space:nowrap}
+.dbest-saathi-thumbsup{display:inline-flex;align-items:center;justify-content:center;flex:none;margin-left:1px;width:24px;height:24px;border-radius:50%;background:#eaf4ff;color:#145bb5;font:16px/1 system-ui,-apple-system,Segoe UI,sans-serif}
+@media(max-width:380px){.dbest-saathi-launcher{min-height:48px;padding:4px 9px 4px 6px;gap:5px}.dbest-saathi-brandmark{width:33px;height:29px}.dbest-saathi-brandmark-image{height:37px!important}.dbest-saathi-brandname{font-size:13px}.dbest-saathi-brandtagline{font-size:9px}.dbest-saathi-thumbsup{width:21px;height:21px;font-size:14px}}
