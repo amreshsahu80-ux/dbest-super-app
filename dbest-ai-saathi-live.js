@@ -7,28 +7,36 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-9";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-10";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
   launcher.type = "button";
   launcher.className = "dbest-saathi-launcher";
-  var brandMark = document.createElement("img");
+  var brandMark = document.createElement("span");
   brandMark.className = "dbest-saathi-brandmark";
-  brandMark.src = "/dbest-logo.png";
-  brandMark.alt = "DBest";
-  brandMark.draggable = false;
+  brandMark.setAttribute("aria-hidden", "true");
+  var brandImage = document.createElement("img");
+  brandImage.className = "dbest-saathi-brandmark-image";
+  brandImage.src = "/dbest-logo.png";
+  brandImage.alt = "";
+  brandImage.draggable = false;
+  brandMark.appendChild(brandImage);
   var brandCopy = document.createElement("span");
   brandCopy.className = "dbest-saathi-brandcopy";
   var brandName = document.createElement("span");
   brandName.className = "dbest-saathi-brandname";
-  brandName.textContent = "Ask Saathi";
+  brandName.textContent = "Saathi";
   var brandTagline = document.createElement("small");
   brandTagline.className = "dbest-saathi-brandtagline";
   brandTagline.textContent = "Here to help";
   brandCopy.append(brandName, brandTagline);
-  launcher.append(brandMark, brandCopy);
-  launcher.setAttribute("aria-label", "Open Saathi");
+  var brandThumbsUp = document.createElement("span");
+  brandThumbsUp.className = "dbest-saathi-thumbsup";
+  brandThumbsUp.setAttribute("aria-hidden", "true");
+  brandThumbsUp.textContent = "👍";
+  launcher.append(brandMark, brandCopy, brandThumbsUp);
+  launcher.setAttribute("aria-label", "Saathi — Here to help");
   launcher.style.bottom = location.pathname.toLowerCase() === "/owner" ? "260px" : "calc(env(safe-area-inset-bottom) + 14px)";
   launcher.setAttribute("aria-expanded", "false");
 
@@ -163,15 +171,20 @@
         entry.node.style.setProperty("display", "none", "important");
       });
     }
-    var push = document.getElementById("dbestPushEnable");
-    var whatsapp = matches.length ? matches.sort(function (a, b) { return b.bottom - a.bottom; })[0].node : document.getElementById("dbestWhatsAppEnable");
-    if (!push || !whatsapp) return;
-    var pr = push.getBoundingClientRect(), wr = whatsapp.getBoundingClientRect();
-    if (pr.height < 20 || wr.height < 20) return;
-    var rowTop = Math.min(pr.top, wr.top), rowBottom = Math.max(pr.bottom, wr.bottom);
-    var top = Math.round(rowTop + (rowBottom - rowTop - launcher.offsetHeight) / 2);
-    launcher.style.setProperty("top", top + "px", "important");
-    launcher.style.setProperty("bottom", "auto", "important");
+    // The notification button is a stable anchor in the visible white bottom dock.
+    // Align Saathi to its center; the floating WhatsApp shortcut can be at a different height.
+    var dockAnchor = document.getElementById("dbestPushEnable");
+    if (dockAnchor) {
+      var rect = dockAnchor.getBoundingClientRect();
+      if (rect.height >= 20 && rect.width >= 20) {
+        var top = Math.round(rect.top + (rect.height - launcher.offsetHeight) / 2);
+        launcher.style.setProperty("top", top + "px", "important");
+        launcher.style.setProperty("bottom", "auto", "important");
+        return;
+      }
+    }
+    launcher.style.removeProperty("top");
+    launcher.style.removeProperty("bottom");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
