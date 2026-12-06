@@ -36,3 +36,10 @@
 .dbest-saathi-messages{min-height:0;flex:1 1 0;overflow-y:auto;overscroll-behavior:contain}
 .dbest-saathi-message{flex:0 0 auto}
 @media(max-width:520px){.dbest-saathi-panel{height:min(64dvh,480px);max-height:calc(100dvh - 100px)}.dbest-saathi-panel:focus-within{height:min(72dvh,520px);max-height:calc(100dvh - 80px)}}
+
+
+/* DBest-branded Saathi dock control; use the platform's own mark instead of a generic AI symbol. */
+.dbest-saathi-launcher{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:6px 15px 6px 8px;border:1px solid #0b56b3;border-radius:14px;background:linear-gradient(180deg,#fff 0%,#f1f7ff 100%);color:#123d78;font:800 15px system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 4px 15px rgba(14,65,135,.2)}
+.dbest-saathi-brandmark{display:block;width:32px;height:30px;flex:none;object-fit:cover;object-position:left center;border-radius:7px}
+.dbest-saathi-launcher span{line-height:1}
+@media(max-width:380px){.dbest-saathi-launcher{gap:5px;padding:5px 11px 5px 6px;font-size:13px}.dbest-saathi-brandmark{width:28px;height:27px}}
