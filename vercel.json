@@ -579,5 +579,10 @@
       ]
     }
   ],
-  "$schema": "https://openapi.vercel.sh/vercel.json"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/runtime-config.js": {
+      "maxDuration": 35
+    }
+  }
 }
