@@ -7,7 +7,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-12";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-13";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
