@@ -7,13 +7,20 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-7";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-8";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
   launcher.type = "button";
   launcher.className = "dbest-saathi-launcher";
-  launcher.textContent = "✦ Saathi";
+  var brandMark = document.createElement("img");
+  brandMark.className = "dbest-saathi-brandmark";
+  brandMark.src = "/dbest-logo.png";
+  brandMark.alt = "DBest";
+  brandMark.draggable = false;
+  var brandName = document.createElement("span");
+  brandName.textContent = "Saathi";
+  launcher.append(brandMark, brandName);
   launcher.setAttribute("aria-label", "Open Saathi");
   launcher.style.bottom = location.pathname.toLowerCase() === "/owner" ? "260px" : "calc(env(safe-area-inset-bottom) + 14px)";
   launcher.setAttribute("aria-expanded", "false");
