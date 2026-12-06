@@ -7,7 +7,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-8";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-9";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -18,9 +18,16 @@
   brandMark.src = "/dbest-logo.png";
   brandMark.alt = "DBest";
   brandMark.draggable = false;
+  var brandCopy = document.createElement("span");
+  brandCopy.className = "dbest-saathi-brandcopy";
   var brandName = document.createElement("span");
-  brandName.textContent = "Saathi";
-  launcher.append(brandMark, brandName);
+  brandName.className = "dbest-saathi-brandname";
+  brandName.textContent = "Ask Saathi";
+  var brandTagline = document.createElement("small");
+  brandTagline.className = "dbest-saathi-brandtagline";
+  brandTagline.textContent = "Here to help";
+  brandCopy.append(brandName, brandTagline);
+  launcher.append(brandMark, brandCopy);
   launcher.setAttribute("aria-label", "Open Saathi");
   launcher.style.bottom = location.pathname.toLowerCase() === "/owner" ? "260px" : "calc(env(safe-area-inset-bottom) + 14px)";
   launcher.setAttribute("aria-expanded", "false");
@@ -136,7 +143,11 @@
   // If an older WhatsApp floater coexists with the footer WhatsApp control,
   // keep only the lowest visible control on mobile.
   function cleanMobileHomeActions() {
-    if (window.innerWidth > 700 || !/^\/(?:index\.html)?$/.test(location.pathname)) return;
+    if (window.innerWidth > 700 || !/^\/(?:index\.html)?$/.test(location.pathname)) {
+      launcher.style.removeProperty("top");
+      launcher.style.removeProperty("bottom");
+      return;
+    }
     var matches = Array.from(document.querySelectorAll("button,a,[role='button']")).filter(function (node) {
       if (node === launcher || node.hidden || node.getAttribute("data-saathi-wa-duplicate") === "1") return false;
       var label = [node.getAttribute("aria-label"), node.getAttribute("title"), node.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
@@ -144,13 +155,23 @@
       var rect = node.getBoundingClientRect(), style = window.getComputedStyle(node);
       return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
     }).map(function (node) { return { node: node, bottom: node.getBoundingClientRect().bottom }; });
-    if (matches.length < 2) return;
-    matches.sort(function (a, b) { return b.bottom - a.bottom; });
-    matches.slice(1).forEach(function (entry) {
-      entry.node.setAttribute("data-saathi-wa-duplicate", "1");
-      entry.node.setAttribute("aria-hidden", "true");
-      entry.node.style.setProperty("display", "none", "important");
-    });
+    if (matches.length > 1) {
+      matches.sort(function (a, b) { return b.bottom - a.bottom; });
+      matches.slice(1).forEach(function (entry) {
+        entry.node.setAttribute("data-saathi-wa-duplicate", "1");
+        entry.node.setAttribute("aria-hidden", "true");
+        entry.node.style.setProperty("display", "none", "important");
+      });
+    }
+    var push = document.getElementById("dbestPushEnable");
+    var whatsapp = matches.length ? matches.sort(function (a, b) { return b.bottom - a.bottom; })[0].node : document.getElementById("dbestWhatsAppEnable");
+    if (!push || !whatsapp) return;
+    var pr = push.getBoundingClientRect(), wr = whatsapp.getBoundingClientRect();
+    if (pr.height < 20 || wr.height < 20) return;
+    var rowTop = Math.min(pr.top, wr.top), rowBottom = Math.max(pr.bottom, wr.bottom);
+    var top = Math.round(rowTop + (rowBottom - rowTop - launcher.offsetHeight) / 2);
+    launcher.style.setProperty("top", top + "px", "important");
+    launcher.style.setProperty("bottom", "auto", "important");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
