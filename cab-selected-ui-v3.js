@@ -199,7 +199,7 @@ function open(restore=false){
   const date=String(saathiParams.get('saathiDate')||saathiDraft.scheduledDate||'').trim();
   const time=String(saathiParams.get('saathiTime')||saathiDraft.scheduledTime||'').trim();
   let handoffMessage='Saathi added your route. Review pickup and destination, then tap Search Cabs to see available rides.';
-  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(date)&&/^\\d{2}:\\d{2}$/.test(time)){
+  if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&/^\d{2}:\d{2}$/.test(time)){
    const scheduled=date+'T'+time;
    if(validCabSchedule(scheduled)){
     S.schedule='later';S.scheduledAt=scheduled;
