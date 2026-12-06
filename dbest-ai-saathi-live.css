@@ -69,4 +69,4 @@
 @media(max-width:700px){.dbest-saathi-launcher{z-index:2147483647!important;transform:translate(-50%,107px)!important;pointer-events:auto!important}}
 
 /* Mobile dock correction: keep Saathi inside the visible viewport, over the clear footer strip. */
-@media(max-width:700px){.dbest-saathi-launcher{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 8px)!important;transform:translate(-50%,-44px)!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}}
+@media(max-width:700px){.dbest-saathi-launcher{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 48px)!important;transform:translateX(-50%)!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}}
