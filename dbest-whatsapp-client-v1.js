@@ -59,8 +59,20 @@ async function refresh(){
 }
 function isEligibleScreen(){const id=ident();if(!id||(path!=='/'&&path!=='/index.html'))return false;if(id.type==='Member'){const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}return true}
 function removeFloating(){document.getElementById('dbestWhatsAppEnable')?.remove();document.getElementById('dbestWaToast')?.remove()}
+function hasCompetingHomeWhatsApp(){
+  const controls=Array.from(document.querySelectorAll("button,a,[role='button'],[onclick],[tabindex]"));
+  return controls.some(node=>{
+    if(node.id==="dbestWhatsAppEnable"||node.hidden)return false;
+    const label=[node.getAttribute("aria-label"),node.getAttribute("title"),node.innerText||node.textContent].filter(Boolean).join(" ").replace(/\\s+/g," ").trim();
+    if(!/\\b(?:wa|whatsapp)\\b/i.test(label))return false;
+    const style=getComputedStyle(node),rect=node.getBoundingClientRect();
+    if(rect.width<24||rect.height<24||style.display==="none"||style.visibility==="hidden"||Number(style.opacity)===0)return false;
+    return style.position==="fixed"||style.position==="sticky"||rect.bottom>=innerHeight-180;
+  });
+}
 function install(){
   if(!isEligibleScreen()){removeFloating();return}
+  if(hasCompetingHomeWhatsApp()){document.getElementById('dbestWhatsAppEnable')?.remove();return}
   if(document.getElementById('dbestWhatsAppEnable'))return;
   const b=document.createElement('button');
   b.id='dbestWhatsAppEnable';b.type='button';
