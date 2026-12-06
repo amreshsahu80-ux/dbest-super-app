@@ -7,7 +7,7 @@
   var pendingRide = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-5";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-6";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -84,7 +84,11 @@
       if (finalText) dictationPrefix = input.value + " ";
     };
     recognition.onerror = function (event) {
-      speechStatus.textContent = event.error === "not-allowed" ? "Allow microphone access in your browser to use voice input." : event.error === "no-speech" ? "I didn’t hear anything. Tap the microphone and try again." : "Voice input is unavailable right now. You can type your request.";
+      var hi = (localStorage.getItem("d2_lang") || "en").toLowerCase() === "hi";
+      speechStatus.textContent = event.error === "not-allowed" ? (hi ? "माइक की अनुमति दें, फिर दोबारा बोलें।" : "Allow microphone access in your browser, then try again.")
+        : event.error === "no-speech" ? (hi ? "आवाज़ नहीं सुनी गई। माइक दबाकर फिर बोलें।" : "I didn’t hear anything. Tap the microphone and try again.")
+        : event.error === "audio-capture" ? "Your microphone is unavailable. Check browser microphone access."
+        : "Voice input couldn’t start. Try the microphone on your phone keyboard.";
     };
     recognition.onend = function () {
       microphone.classList.remove("listening"); updateMicLabel();
@@ -99,9 +103,11 @@
       try { recognition.start(); } catch (_) { speechStatus.textContent = "Voice input is starting. Tap the microphone again in a moment."; }
     });
   } else {
-    microphone.disabled = true;
-    microphone.title = "Voice input is not supported by this browser";
-    speechStatus.textContent = "Voice input isn’t supported in this browser. You can type your request.";
+    microphone.title = "Use voice typing";
+    microphone.addEventListener("click", function () {
+      input.focus();
+      speechStatus.textContent = "Voice input isn’t supported in this browser. Tap the microphone on your phone keyboard.";
+    });
   }
   var consentRow = document.createElement("label"); consentRow.className = "dbest-saathi-consent";
   var consent = document.createElement("input"); consent.type = "checkbox";
@@ -127,15 +133,35 @@
     row.appendChild(bubble);
     if (type === "assistant" && (window.speechSynthesis && window.SpeechSynthesisUtterance || window.Audio)) {
       var speak = document.createElement("button"); speak.type = "button"; speak.className = "dbest-saathi-speak"; speak.textContent = "🔊 Listen";
-      var generatedAudio = null, speechFailed = false;
+      var generatedAudio = null, speechFailed = false, deviceFallbackStarted = false;
       speak.setAttribute("aria-label", "Listen to this reply");
+      function fallbackToDeviceVoice() {
+        if (deviceFallbackStarted) return;
+        deviceFallbackStarted = true;
+        speechStatus.textContent = "Natural voice is unavailable right now. Playing with your phone’s voice.";
+        deviceSpeak(text);
+      }
+      function playGeneratedAudio(audio) {
+        var playback = audio.play();
+        if (playback && typeof playback.catch === "function") playback.catch(function () {
+          speak.textContent = "Use device voice";
+          fallbackToDeviceVoice();
+        });
+      }
       speak.addEventListener("click", function () {
         if (speechFailed) { deviceSpeak(text); return; }
-        if (generatedAudio) { generatedAudio.play().catch(function () {}); return; }
+        if (generatedAudio) { deviceFallbackStarted = false; playGeneratedAudio(generatedAudio); return; }
         if (consent.checked) {
           speak.disabled = true; speak.textContent = "Preparing voice…";
-          requestSpeech(text).then(function (audio) { generatedAudio=audio; audio.controls=true; audio.className="dbest-saathi-audio"; row.appendChild(audio); speak.textContent="▶ Play voice"; audio.play().catch(function () {}); }).catch(function () {
-            speechFailed=true; speak.textContent = "Use device voice";
+          requestSpeech(text).then(function (audio) {
+            generatedAudio=audio; audio.controls=true; audio.preload="auto"; audio.className="dbest-saathi-audio";
+            audio.addEventListener("ended", function () { speechStatus.textContent = "Voice finished. Use the player to replay."; });
+            audio.addEventListener("error", function () { speak.textContent="Use device voice"; fallbackToDeviceVoice(); });
+            row.appendChild(audio); speak.textContent="▶ Play voice";
+            playGeneratedAudio(audio);
+          }).catch(function () {
+            speechFailed=true; speak.textContent = "🔊 Listen again";
+            fallbackToDeviceVoice();
           }).finally(function () { speak.disabled = false; });
           return;
         }
@@ -144,20 +170,29 @@
       row.appendChild(speak);
     }
     function deviceSpeak(value) {
-      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-        window.speechSynthesis.cancel();
-        var utterance = new SpeechSynthesisUtterance(value);
-        var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
-        utterance.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
-        window.speechSynthesis.speak(utterance);
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+        speechStatus.textContent = "Voice playback isn’t supported here. Try opening Saathi in Chrome.";
+        return false;
+      }
+      var synth = window.speechSynthesis;
+      synth.cancel();
+      var utterance = new SpeechSynthesisUtterance(value);
+      var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+      utterance.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
+      utterance.rate = 0.94; utterance.volume = 1;
+      utterance.onstart = function () { speechStatus.textContent = "Speaking reply…"; };
+      utterance.onend = function () { speechStatus.textContent = "Voice finished. Tap Listen to replay."; };
+      utterance.onerror = function () { speechStatus.textContent = "Your phone could not play this voice. Check media volume and try Listen again."; };
+      synth.speak(utterance);
+      return true;
     }
   function requestSpeech(text) {
     var auth = currentSessionToken(); if (!auth) return Promise.reject(Error("session_required"));
     var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
     var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
     return fetch("/api/runtime-config?mode=saathi-assist", { method:"POST", headers:headers, credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(25000), body:JSON.stringify({ action:"speech", text:text, language:locale, aiConsent:true }) })
-      .then(function (res) { if (!res.ok) throw Error("voice_unavailable"); return res.blob(); })
-      .then(function (blob) { var audio=document.createElement("audio"); audio.src=URL.createObjectURL(blob); return audio; });
+      .then(function (res) { if (!res.ok || !/^audio\\//i.test(res.headers.get("content-type") || "")) throw Error("voice_unavailable"); return res.blob(); })
+      .then(function (blob) { if (!blob.size) throw Error("empty_audio"); var audio=document.createElement("audio"); audio.src=URL.createObjectURL(blob); return audio; });
   }
     if (action && (action.url || action.run)) {
       var link = document.createElement("a");
