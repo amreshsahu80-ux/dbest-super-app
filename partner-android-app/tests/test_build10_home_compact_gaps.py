@@ -55,3 +55,11 @@ assert '"Service Partner", "REPAIRS · HOME SERVICES"' in home
 # Existing web portal remains responsible for WhatsApp; avoid injecting a second native floater.
 assert 'WhatsApp' not in home and 'whatsapp' not in home.lower()
 print("PASS: three partner cards, privacy touch target and no duplicate native WhatsApp floater")
+
+# Both role actions must remain independent, accessible and correctly routed.
+card = source.split("private View roleCard(", 1)[1].split("private LinearLayout makeBrowser()", 1)[0]
+assert 'workspace.setOnClickListener(v -> openPortal(title, loginPath));' in card
+assert 'join.setOnClickListener(v -> openPortal(title + " · Join", joinPath));' in card
+assert 'actions.addView(workspace, new LinearLayout.LayoutParams(0, dp(48), 1.5f));' in card
+assert 'actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.72f));' in card
+print("PASS: independent workspace and onboarding actions with 48dp touch targets")
