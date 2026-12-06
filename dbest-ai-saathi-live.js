@@ -298,7 +298,7 @@
       .replace(/\btel\b|तेल/giu,"oil").replace(/\bsabun\b|साबुन/giu,"soap")
       .split(/[,;+&]|\b(?:and|or|aur|evam)\b|और|तथा/giu);
     return parts.map(function (part) {
-      var s = String(part || "").replace(/\b(?:please|order|buy|purchase|get|deliver|send|i|we|want|need|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|mujhe|main|mere|ghar|ke|liye|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|ऑर्डर|किराना|दवा|दवाइयाँ|दवाइयां|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)\b/giu, " ").replace(/^[\\s:,-]+|[\\s:,-]+$/g, "").replace(/\\s+/g, " ").trim(), qty = 1, m;
+      var s = String(part || "").replace(/\b(?:please|order|buy|purchase|get|deliver|send|i|we|want|need|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|mujhe|main|mere|ghar|ke|liye|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|ऑर्डर|किराना|दवा|दवाइयाँ|दवाइयां|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)\b/giu, " ").replace(/:/g, " ").replace(/^[\\s,-]+|[\\s,-]+$/g, "").replace(/\\s+/g, " ").trim(), qty = 1, m;
       m = s.match(/^\s*(\d+)\s*(?:x|×)\s*/i);
       if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
       else {
