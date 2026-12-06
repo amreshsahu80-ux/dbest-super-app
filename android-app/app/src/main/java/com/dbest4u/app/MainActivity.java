@@ -10,6 +10,7 @@ import android.provider.Settings;
 import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -24,10 +25,12 @@ public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://dbest4u.com/";
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
+    private static final int AUDIO_REQUEST = 1003;
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
+    private PermissionRequest audioPermissionRequest;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -62,6 +65,35 @@ public class MainActivity extends ComponentActivity {
                     ActivityCompat.requestPermissions(MainActivity.this,
                         new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_REQUEST);
                 }
+            }
+
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> {
+                    if (!isDbest(Uri.parse(request.getOrigin().toString()))) {
+                        request.deny();
+                        return;
+                    }
+                    boolean asksForAudio = false;
+                    for (String resource : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) asksForAudio = true;
+                    }
+                    if (!asksForAudio || request.getResources().length != 1) {
+                        request.deny();
+                        return;
+                    }
+                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    } else {
+                        if (audioPermissionRequest != null) audioPermissionRequest.deny();
+                        audioPermissionRequest = request;
+                        ActivityCompat.requestPermissions(MainActivity.this,
+                            new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_REQUEST);
+                    }
+                });
+            }
+
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (audioPermissionRequest == request) audioPermissionRequest = null;
             }
 
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -121,6 +153,16 @@ public class MainActivity extends ComponentActivity {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             geoCallback.invoke(geoOrigin, granted, false);
             geoCallback = null; geoOrigin = null;
+        } else if (requestCode == AUDIO_REQUEST && audioPermissionRequest != null) {
+            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            PermissionRequest pending = audioPermissionRequest;
+            audioPermissionRequest = null;
+            if (granted && isDbest(Uri.parse(pending.getOrigin().toString()))) {
+                pending.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            } else {
+                pending.deny();
+            }
         }
     }
 
@@ -139,6 +181,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        if (audioPermissionRequest != null) { audioPermissionRequest.deny(); audioPermissionRequest = null; }
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
