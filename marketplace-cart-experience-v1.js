@@ -69,6 +69,12 @@ const style=document.createElement('style');style.textContent=`
 .shopPage .marketCategoryCarousel .marketPromoDots button.on{width:21px;background:#fff}
 @media(max-width:600px){.shopPage .marketCategoryCarousel{height:184px}}
 @media(max-width:420px){.shopPage .marketCategoryCarousel{height:176px}.shopPage .marketCategoryCarousel .marketPromoSlide{padding:18px 17px 27px}.shopPage .marketCategoryCarousel .marketPromoSlide b{font-size:21px}.shopPage .marketCategoryCarousel .marketPromoSlide span{font-size:12px;max-width:91%}}
+
+.shopPage:not(.marketHubPage) .liveLocationBar,.shopPage:not(.marketHubPage) #commerceGpsDiag{display:none!important}
+.shopPage:not(.marketHubPage) .marketTypeTabs{display:none!important}
+.shopPage:not(.marketHubPage) .shopToolbar{grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;padding:10px!important;margin-bottom:8px!important;border-radius:18px!important}
+.shopPage:not(.marketHubPage) .shopSearch{min-width:0;padding:12px 11px!important;font-size:14px!important}
+.shopPage:not(.marketHubPage) .cartPill{min-width:110px;white-space:nowrap;padding:12px 11px!important;font-size:13px!important}
 `;document.head.appendChild(style);
 function getType(){try{return marketState.type||'restaurant'}catch(_){return 'restaurant'}}
 function cart(type){try{return marketCart(type)||[]}catch(_){return []}}
