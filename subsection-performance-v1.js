@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const V='20260920-subsection-paint-fix-v2';
+const V='20261206-subsection-paint-fix-v3';
 if(window.DBEST_SUBSECTION_PERF?.version===V)return;
 
 function pauseDecorativeMedia(){
@@ -18,8 +18,8 @@ function tuneMedia(root){
   });
 }
 
-let io=null;
-function observeVideos(){
+let io=null,observedVideos=new WeakSet();
+function observeVideos(root=document){
   if(!('IntersectionObserver' in window))return;
   if(!io)io=new IntersectionObserver(entries=>{
     entries.forEach(entry=>{
@@ -31,7 +31,7 @@ function observeVideos(){
       }
     });
   },{threshold:[0,.35,.75],rootMargin:'80px 0px'});
-  document.querySelectorAll('.tile video,.tileVisual video').forEach(v=>io.observe(v));
+  const videos=[];if(root.nodeType===1&&root.matches?.('.tile video,.tileVisual video'))videos.push(root);root.querySelectorAll?.('.tile video,.tileVisual video').forEach(v=>videos.push(v));videos.forEach(v=>{if(observedVideos.has(v))return;observedVideos.add(v);io.observe(v)});
 }
 
 function installCss(){
@@ -59,10 +59,9 @@ document.addEventListener('pointerdown',e=>{
 const mo=new MutationObserver(list=>{
   for(const m of list){
     for(const n of m.addedNodes){
-      if(n&&n.nodeType===1)tuneMedia(n);
+      if(n&&n.nodeType===1){tuneMedia(n);observeVideos(n)}
     }
   }
-  observeVideos();
 });
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{prepare();mo.observe(document.body,{childList:true,subtree:true})},{once:true});
