@@ -3127,12 +3127,15 @@ function paymentResultScreen(txId,success){
       </div>
     </div></div>`);
 }
-function externalGo(id){
+function externalGo(id,targetPath){
   if(!requireMember())return;
   let s=services.find(x=>x[0]===id),l=links[id];
-  if(!l?.url)return toast("Link not configured");
-  let x=addTx(session.id,s[1],"External Partner Transaction","","Redirected / Pending",l.partner,{details:"External partner deeplink initiated",source:"Partner Deeplink",partnerUrl:l.url,sectionId:id,buttonLabel:l.buttonLabel||""});
-  let url=l.url.replaceAll("{DBEST_TX_ID}",x.id).replaceAll("{USER_ID}",session.id);
+  const travelRoutes={"/flight":"https://www.dbestfly.com/flight","/hotel":"https://www.dbestfly.com/hotel","/holiday":"https://www.dbestfly.com/holiday"};
+  const safeTravel=id==="flights"&&travelRoutes[targetPath]?travelRoutes[targetPath]:null;
+  if(!safeTravel&&!l?.url)return toast("Link not configured");
+  const partner=l?.partner||(safeTravel?"DBestfly":"DBest partner");
+  let x=addTx(session.id,s[1],"External Partner Transaction","","Redirected / Pending",partner,{details:"External partner deeplink initiated",source:"Partner Deeplink",partnerUrl:safeTravel||l?.url,sectionId:id,buttonLabel:l?.buttonLabel||""});
+  let url=(safeTravel||l.url).replaceAll("{DBEST_TX_ID}",x.id).replaceAll("{USER_ID}",session.id);
   try{let u=new URL(url);u.searchParams.set("dbest_tx_id",x.id);u.searchParams.set("dbest_user_id",session.id);url=u.toString()}catch(e){}
   x.partnerUrl=url;save();
   window.open(url,"_blank");
