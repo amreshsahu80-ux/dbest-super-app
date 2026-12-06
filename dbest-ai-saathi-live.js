@@ -8,7 +8,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-15";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-16";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -205,7 +205,7 @@
     requestAnimationFrame(function () { actionCleanupQueued = false; cleanMobileHomeActions(); });
   }
   queueHomeActionCleanup();
-  new MutationObserver(queueHomeActionCleanup).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(queueHomeActionCleanup).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   window.addEventListener("resize", queueHomeActionCleanup, { passive: true });
 
   function addMessage(text, type, action) {
