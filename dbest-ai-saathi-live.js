@@ -116,6 +116,7 @@
       speechStatus.textContent = event.error === "not-allowed" ? (hi ? "माइक की अनुमति दें, फिर दोबारा बोलें।" : "Allow microphone access in your browser, then try again.")
         : event.error === "no-speech" ? (hi ? "आवाज़ नहीं सुनी गई। माइक दबाकर फिर बोलें।" : "I didn’t hear anything. Tap the microphone and try again.")
         : event.error === "audio-capture" ? "Your microphone is unavailable. Check browser microphone access."
+        : ["network","service-not-allowed","language-not-supported"].indexOf(event.error)>=0 && !consent.checked ? "Browser speech recognition is unavailable. Enable Saathi voice consent for secure transcription, or use your keyboard mic."
         : "Voice input couldn’t start. Try the microphone on your phone keyboard.";
     };
     recognition.onend = function () {
@@ -125,7 +126,7 @@
     };
     microphone.addEventListener("click", function () {
       if (mediaRecorder && mediaRecorder.state === "recording") { mediaRecorder.stop(); return; }
-      if (/Android|;\s*wv\b/i.test(navigator.userAgent) || !recognition) { startRecorder(); return; }
+      if (!recognition || (/Android|;\s*wv\b/i.test(navigator.userAgent) && consent.checked)) { startRecorder(); return; }
       if (microphone.classList.contains("listening")) { recognition.stop(); return; }
       recognition.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[(localStorage.getItem("d2_lang") || "en").toLowerCase()] || "en-IN";
       dictationPrefix = input.value ? input.value.trimEnd() + " " : "";
@@ -203,6 +204,9 @@
     if (window.innerWidth > 700 || !/^\/(?:index\.html)?$/.test(location.pathname)) {
       launcher.style.removeProperty("top");
       launcher.style.removeProperty("bottom");
+      launcher.style.removeProperty("left");
+      launcher.style.removeProperty("right");
+      launcher.style.removeProperty("transform");
       return;
     }
     var insideSection = document.body.classList.contains("sectionOpen") || !!document.querySelector(".sectionOverlay");
@@ -218,7 +222,7 @@
       if (node === launcher || node.hidden) return false;
       var style = window.getComputedStyle(node);
       var label = [node.getAttribute("aria-label"), node.getAttribute("title"), node.innerText || node.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-      if (!/^(?:wa|whatsapp(?:\s+(?:on|off|enabled|disabled|alerts|support))?|enable whatsapp)$/i.test(label)) return false;
+      if (!/\b(?:wa|whatsapp)\b/i.test(label)) return false;
       if (!node.matches("button,a,[role='button'],[onclick],[tabindex]") && style.cursor !== "pointer") return false;
       var rect = node.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
@@ -239,12 +243,34 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Match the notification and WhatsApp controls' own fixed bottom offset.
-    launcher.style.setProperty("left", "50%", "important");
-    launcher.style.setProperty("right", "auto", "important");
-    launcher.style.setProperty("top", "auto", "important");
-    launcher.style.setProperty("bottom", "14px", "important");
-    launcher.style.setProperty("transform", "translateX(-50%)", "important");
+    // Anchor Saathi to the live notification/WhatsApp dock controls so browser
+    // and Android safe-area differences cannot push it behind the footer.
+    var pushControl = document.getElementById("dbestPushEnable");
+    var actionControls = Array.from(document.querySelectorAll("button,a,[role='button'],[onclick],[tabindex]"));
+    var waControl = actionControls.filter(function(node) {
+      if (node === launcher || node.hidden) return false;
+      var label = [node.getAttribute("aria-label"),node.getAttribute("title"),node.innerText||node.textContent].filter(Boolean).join(" ").replace(/\s+/g," ").trim();
+      if (!/\b(?:wa|whatsapp)\b/i.test(label)) return false;
+      var style=window.getComputedStyle(node),rect=node.getBoundingClientRect();
+      return rect.width>24&&rect.height>24&&style.display!=="none"&&style.visibility!=="hidden"&&Number(style.opacity)!==0&&
+        (style.position==="fixed"||style.position==="sticky"||rect.bottom>=window.innerHeight-180);
+    }).sort(function(a,b){return b.getBoundingClientRect().bottom-a.getBoundingClientRect().bottom;})[0];
+    var pushRect=pushControl&&pushControl.getBoundingClientRect(),waRect=waControl&&waControl.getBoundingClientRect();
+    if (pushRect&&waRect&&pushRect.width>24&&waRect.width>24) {
+      var dockX=Math.round((pushRect.left+pushRect.right+waRect.left+waRect.right)/4);
+      var dockY=Math.round((pushRect.top+pushRect.bottom+waRect.top+waRect.bottom)/4);
+      launcher.style.setProperty("left",dockX+"px","important");
+      launcher.style.setProperty("right","auto","important");
+      launcher.style.setProperty("top",dockY+"px","important");
+      launcher.style.setProperty("bottom","auto","important");
+      launcher.style.setProperty("transform","translate(-50%,-50%)","important");
+    } else {
+      launcher.style.setProperty("left","50%","important");
+      launcher.style.setProperty("right","auto","important");
+      launcher.style.setProperty("top","auto","important");
+      launcher.style.setProperty("bottom","calc(env(safe-area-inset-bottom) + 132px)","important");
+      launcher.style.setProperty("transform","translateX(-50%)","important");
+    }
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
