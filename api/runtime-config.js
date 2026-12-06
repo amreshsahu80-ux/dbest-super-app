@@ -60,17 +60,30 @@ async function saathiSpeech(req,res,body){
  const audio=out?.audio?.uint8Array;if(!(audio instanceof Uint8Array)||audio.byteLength===0||audio.byteLength>8000000)throw Error('invalid_audio');
  res.setHeader('Content-Type',out.audio.mediaType||'audio/mpeg');res.setHeader('Cache-Control','private, no-store, max-age=0');res.setHeader('Content-Length',String(audio.byteLength));return res.status(200).send(Buffer.from(audio));
 }
+async function saathiTranscribe(req,res,body){
+ if(typeof body.audio!=='string'||body.audio.length<100||body.audio.length>2800000||!/^[A-Za-z0-9+/]+={0,2}$/.test(body.audio)||body.message!==undefined||body.text!==undefined||body.history!==undefined||! /^(en|hi|or|od|bn|ta|te)$/i.test(String(body.language||'en')))return res.status(400).json({error:'invalid_audio_request'});
+ const media=String(body.mediaType||'').split(';')[0].toLowerCase();
+ if(!['audio/webm','audio/mp4','audio/ogg','audio/mpeg','audio/wav','audio/x-wav'].includes(media))return res.status(415).json({error:'unsupported_audio_type'});
+ const audio=Buffer.from(body.audio,'base64');if(!audio.length||audio.length>2000000)return res.status(413).json({error:'audio_too_large'});
+ try{
+  const {experimental_transcribe:transcribe,createGateway}=await import('ai'),gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY});
+  const result=await transcribe({model:gateway.transcriptionModel('openai/gpt-4o-mini-transcribe'),audio,maxRetries:0,abortSignal:AbortSignal.timeout(25000)});
+  if(typeof result.text!=='string'||!result.text.trim())return res.status(422).json({error:'no_speech_detected'});
+  return res.status(200).json({text:result.text.trim()});
+ }catch(e){const status=Number(e?.statusCode||e?.status||0);console.warn('saathi_transcription_failed',{status:Number.isInteger(status)?status:0,kind:e?.name==='AbortError'?'timeout':'provider_or_sdk'});return res.status(503).json({error:'transcription_unavailable'})}
+}
 async function saathiAssistHandler(req,res){
  res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store,max-age=0');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
  if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({error:'method_not_allowed'})}
  if(req.headers.origin){try{if(new URL(req.headers.origin).host!==req.headers.host)return res.status(403).json({error:'origin_denied'})}catch{return res.status(403).json({error:'origin_denied'})}}
  if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))return res.status(415).json({error:'json_required'});
  let body=req.body;if(typeof body==='string'){try{body=JSON.parse(body)}catch{return res.status(400).json({error:'invalid_json'})}}
- if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).some(k=>!['action','message','text','history','aiConsent','language'].includes(k)))return res.status(400).json({error:'invalid_request'});
+ if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).some(k=>!['action','message','text','history','aiConsent','language','audio','mediaType'].includes(k)))return res.status(400).json({error:'invalid_request'});
  if(body.aiConsent!==true)return res.status(412).json({error:'consent_required'});if(!saathiAiEnabled())return res.status(503).json({error:'ai_not_configured'});
  try{
   const ctx=await saathiAiContext(req);if(!ctx)return res.status(401).json({error:'session_unverified'});if(!saathiAllowRate(ctx.token))return res.status(429).json({error:'rate_limit_reached'});
   if(body.action==='speech')return await saathiSpeech(req,res,body);
+  if(body.action==='transcribe')return await saathiTranscribe(req,res,body);
   if(body.action!=='chat'||body.text!==undefined||typeof body.message!=='string'||!body.message.trim()||body.message.length>500||saathiPrivateText(body.message))return res.status(400).json({error:'invalid_message'});
   const history=body.history===undefined?[]:body.history;if(!Array.isArray(history)||history.length>6||history.some(m=>!m||!['user','assistant'].includes(m.role)||typeof m.content!=='string'||m.content.length>500||saathiPrivateText(m.content)))return res.status(400).json({error:'invalid_history'});
   const {generateText,createGateway}=await import('ai'),gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY}),model=process.env.AI_GATEWAY_MODEL||'google/gemini-2.5-flash-lite';
