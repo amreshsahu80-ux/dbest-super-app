@@ -243,34 +243,13 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Anchor Saathi to the live notification/WhatsApp dock controls so browser
-    // and Android safe-area differences cannot push it behind the footer.
-    var pushControl = document.getElementById("dbestPushEnable");
-    var actionControls = Array.from(document.querySelectorAll("button,a,[role='button'],[onclick],[tabindex]"));
-    var waControl = actionControls.filter(function(node) {
-      if (node === launcher || node.hidden) return false;
-      var label = [node.getAttribute("aria-label"),node.getAttribute("title"),node.innerText||node.textContent].filter(Boolean).join(" ").replace(/\s+/g," ").trim();
-      if (!/\b(?:wa|whatsapp)\b/i.test(label)) return false;
-      var style=window.getComputedStyle(node),rect=node.getBoundingClientRect();
-      return rect.width>24&&rect.height>24&&style.display!=="none"&&style.visibility!=="hidden"&&Number(style.opacity)!==0&&
-        (style.position==="fixed"||style.position==="sticky"||rect.bottom>=window.innerHeight-180);
-    }).sort(function(a,b){return b.getBoundingClientRect().bottom-a.getBoundingClientRect().bottom;})[0];
-    var pushRect=pushControl&&pushControl.getBoundingClientRect(),waRect=waControl&&waControl.getBoundingClientRect();
-    if (pushRect&&waRect&&pushRect.width>24&&waRect.width>24) {
-      var dockX=Math.round((pushRect.left+pushRect.right+waRect.left+waRect.right)/4);
-      var dockY=Math.round((pushRect.top+pushRect.bottom+waRect.top+waRect.bottom)/4);
-      launcher.style.setProperty("left",dockX+"px","important");
-      launcher.style.setProperty("right","auto","important");
-      launcher.style.setProperty("top",dockY+"px","important");
-      launcher.style.setProperty("bottom","auto","important");
-      launcher.style.setProperty("transform","translate(-50%,-50%)","important");
-    } else {
-      launcher.style.setProperty("left","50%","important");
-      launcher.style.setProperty("right","auto","important");
-      launcher.style.setProperty("top","auto","important");
-      launcher.style.setProperty("bottom","calc(env(safe-area-inset-bottom) + 132px)","important");
-      launcher.style.setProperty("transform","translateX(-50%)","important");
-    }
+    // Place Saathi within the bottom white action bar. Its fixed bottom edge is
+    // intentionally aligned with the bell and WA controls, without a Y transform.
+    launcher.style.setProperty("left","50%","important");
+    launcher.style.setProperty("right","auto","important");
+    launcher.style.setProperty("top","auto","important");
+    launcher.style.setProperty("bottom","14px","important");
+    launcher.style.setProperty("transform","translateX(-50%)","important");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
