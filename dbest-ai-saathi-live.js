@@ -8,7 +8,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-16";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-17";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -196,7 +196,7 @@
     launcher.style.setProperty("right", "auto", "important");
     launcher.style.setProperty("top", "auto", "important");
     launcher.style.setProperty("bottom", "14px", "important");
-    launcher.style.setProperty("transform", "translateX(-50%)", "important");
+    launcher.style.setProperty("transform", "translate(-50%, 60px)", "important");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
