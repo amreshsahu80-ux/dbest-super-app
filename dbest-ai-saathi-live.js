@@ -292,26 +292,33 @@
     return pickup.length >= 2 && pickup.length <= 100 && drop.length >= 2 && drop.length <= 100 ? { pickup: pickup, drop: drop } : null;
   }
   function parseMarketItems(text) {
-    var parts = String(text || "").split(/[,;+&]|\\b(?:and|or|aur|evam)\\b|और|तथा/giu);
-    var stop = /\\b(?:i|we|please|mujhe|main|mere|ghar|ke|liye|want|need|to|order|buy|purchase|get|deliver|send|the|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|item|items|product|products|thoda|kuch)\\b/giu;
+    var parts = String(text || "")
+      .replace(/\bchawal\b|चावल/giu,"rice").replace(/\bchini\b|चीनी/giu,"sugar")
+      .replace(/\bdoodh\b|दूध/giu,"milk").replace(/\baata\b|आटा/giu,"atta")
+      .replace(/\btel\b|तेल/giu,"oil").replace(/\bsabun\b|साबुन/giu,"soap")
+      .split(/[,;+&]|\b(?:and|or|aur|evam)\b|और|तथा/giu);
     return parts.map(function (part) {
       var s = String(part || "").trim(), qty = 1, m;
-      m = s.match(/^\\s*(\\d+)\\s*(?:x|×)\\s*/i);
+      m = s.match(/^\s*(\d+)\s*(?:x|×)\s*/i);
       if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
       else {
-        m = s.match(/^\\s*(\\d+)\\s+(?:kg|kgs|l|ltr|litre|liter)\\b\\s*/i);
+        m = s.match(/^\s*(\d+)\s*(?:kg|kgs|l|ltr|litre|liter)\b\s*/i);
         if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
         else {
-          m = s.match(/^\\s*(\\d+)\\s+/);
+          m = s.match(/^\s*(\d+)\s+/);
           if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
+          else {
+            m = s.match(/\s+(\d+)\s*(?:kg|kgs|l|ltr|litre|liter)?\s*$/i);
+            if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(0, m.index); }
+          }
         }
       }
       s = s
-        .replace(/\\b(?:i|we|please|mujhe|main|mere|ghar|ke|liye|want|need|to|order|buy|purchase|get|deliver|send|the|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|item|items|product|products|thoda|kuch)\\b/giu, " ")
+        .replace(/\b(?:i|we|please|mujhe|main|mere|ghar|ke|liye|want|need|to|order|buy|purchase|get|deliver|send|the|some|my|home|grocery|groceries|marketplace|of|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|item|items|product|products|thoda|kuch)\b/giu, " ")
         .replace(/(?:किराना|दवा|दवाइयाँ|दवाइयां|ऑर्डर|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)/gu, " ")
-        .replace(/\\b\\d+(?:\\.\\d+)?\\s*(?:g|gm|gram|grams|ml|pcs?|pieces?|packs?|packets?|boxes?)\\b/giu, " ")
-        .replace(/\\b(?:kg|kgs|g|gm|gram|grams|l|ltr|litre|liter|ml|pcs?|pieces?|packs?|packets?|boxes?)\\b/giu, " ")
-        .replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+        .replace(/\b\d+(?:\.\d+)?\s*(?:g|gm|gram|grams|ml|pcs?|pieces?|packs?|packets?|boxes?)\b/giu, " ")
+        .replace(/\b(?:kg|kgs|g|gm|gram|grams|l|ltr|litre|liter|ml|pcs?|pieces?|packs?|packets?|boxes?)\b/giu, " ")
+        .replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
       if (!s || s.length < 2 || /^(?:please|items?|products?)$/i.test(s)) return null;
       return { query: s.slice(0, 80), qty: qty };
     }).filter(Boolean).slice(0, 10);
