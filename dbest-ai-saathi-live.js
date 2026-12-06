@@ -7,7 +7,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-10";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-11";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -156,35 +156,32 @@
       launcher.style.removeProperty("bottom");
       return;
     }
-    var matches = Array.from(document.querySelectorAll("button,a,[role='button']")).filter(function (node) {
-      if (node === launcher || node.hidden || node.getAttribute("data-saathi-wa-duplicate") === "1") return false;
-      var label = [node.getAttribute("aria-label"), node.getAttribute("title"), node.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-      if (!/^(?:wa|whatsapp(?:\s+(?:on|off|enabled|disabled|alerts|support))?|enable whatsapp)$/i.test(label)) return false;
-      var rect = node.getBoundingClientRect(), style = window.getComputedStyle(node);
-      return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
-    }).map(function (node) { return { node: node, bottom: node.getBoundingClientRect().bottom }; });
-    if (matches.length > 1) {
-      matches.sort(function (a, b) { return b.bottom - a.bottom; });
-      matches.slice(1).forEach(function (entry) {
-        entry.node.setAttribute("data-saathi-wa-duplicate", "1");
-        entry.node.setAttribute("aria-hidden", "true");
-        entry.node.style.setProperty("display", "none", "important");
-      });
-    }
-    // The notification button is a stable anchor in the visible white bottom dock.
-    // Align Saathi to its center; the floating WhatsApp shortcut can be at a different height.
-    var dockAnchor = document.getElementById("dbestPushEnable");
-    if (dockAnchor) {
-      var rect = dockAnchor.getBoundingClientRect();
-      if (rect.height >= 20 && rect.width >= 20) {
-        var top = Math.round(rect.top + (rect.height - launcher.offsetHeight) / 2);
-        launcher.style.setProperty("top", top + "px", "important");
-        launcher.style.setProperty("bottom", "auto", "important");
-        return;
-      }
-    }
     launcher.style.removeProperty("top");
     launcher.style.removeProperty("bottom");
+    var candidates = Array.from(document.querySelectorAll("button,a,[role='button'],[onclick],[tabindex],div")).filter(function (node) {
+      if (node === launcher || node.hidden || node.getAttribute("data-saathi-wa-duplicate") === "1") return false;
+      var style = window.getComputedStyle(node);
+      var label = [node.getAttribute("aria-label"), node.getAttribute("title"), node.innerText || node.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      if (!/^(?:wa|whatsapp(?:\s+(?:on|off|enabled|disabled|alerts|support))?|enable whatsapp)$/i.test(label)) return false;
+      if (!node.matches("button,a,[role='button'],[onclick],[tabindex]") && style.cursor !== "pointer") return false;
+      var rect = node.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+    });
+    candidates = candidates.filter(function (node) {
+      var parent = node.parentElement;
+      while (parent && parent !== document.body) {
+        if (candidates.includes(parent)) return false;
+        parent = parent.parentElement;
+      }
+      return true;
+    });
+    if (candidates.length < 2) return;
+    candidates.sort(function (a, b) { return b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom; });
+    candidates.slice(1).forEach(function (node) {
+      node.setAttribute("data-saathi-wa-duplicate", "1");
+      node.setAttribute("aria-hidden", "true");
+      node.style.setProperty("display", "none", "important");
+    });
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
