@@ -57,7 +57,7 @@ async function refresh(){
   b.onclick=on?disable:enable;
   b.title=on?'Transactional WhatsApp alerts enabled':'Enable important DBest transactional WhatsApp alerts';
 }
-function isEligibleScreen(){const id=ident();if(!id)return false;if(id.type==='Member'){const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}return true}
+function isEligibleScreen(){const id=ident();if(!id||(path!=='/'&&path!=='/index.html'))return false;if(id.type==='Member'){const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}return true}
 function removeFloating(){document.getElementById('dbestWhatsAppEnable')?.remove();document.getElementById('dbestWaToast')?.remove()}
 function install(){
   if(!isEligibleScreen()){removeFloating();return}
@@ -74,5 +74,5 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 const waObs=new MutationObserver(queueWaSync);waObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queueWaSync);window.addEventListener('popstate',queueWaSync);window.addEventListener('pageshow',queueWaSync);
 setInterval(syncFloating,3000);
-window.DBEST_WHATSAPP={enable,disable,status,refresh,version:'1.1.2-mobile-dock-restored'};
+window.DBEST_WHATSAPP={enable,disable,status,refresh,version:'home-only-v3'};
 })();
