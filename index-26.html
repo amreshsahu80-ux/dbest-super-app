@@ -4024,7 +4024,7 @@ window.DBEST_SAATHI_PREPARE_CHECKOUT=async function(type,requests){
  if(!Array.isArray(requests)||!requests.length)return false;
  for(let n=0;n<36;n++){
   const state=window.DBEST_SAATHI_VENDOR_OFFER_STATE;
-  if(state&&state.type===type&&!state.loading)break;
+  if(state&&state.type===type&&!state.loading&&state.error!=='gps_required')break;
   await new Promise(resolve=>setTimeout(resolve,350));
  }
  const state=window.DBEST_SAATHI_VENDOR_OFFER_STATE;
