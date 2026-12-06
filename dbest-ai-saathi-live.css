@@ -61,3 +61,6 @@
 .dbest-saathi-brandtagline{font:600 10px/1.05 system-ui,-apple-system,Segoe UI,sans-serif;color:#647c9b;white-space:nowrap}
 .dbest-saathi-thumbsup{display:inline-flex;align-items:center;justify-content:center;flex:none;margin-left:1px;width:24px;height:24px;border-radius:50%;background:#eaf4ff;color:#145bb5;font:16px/1 system-ui,-apple-system,Segoe UI,sans-serif}
 @media(max-width:380px){.dbest-saathi-launcher{min-height:48px;padding:4px 9px 4px 6px;gap:5px}.dbest-saathi-brandmark{width:33px;height:29px}.dbest-saathi-brandmark-image{height:37px!important}.dbest-saathi-brandname{font-size:13px}.dbest-saathi-brandtagline{font-size:9px}.dbest-saathi-thumbsup{width:21px;height:21px;font-size:14px}}
+
+/* Move Saathi from the WebView tile viewport into the visible bottom white action dock. */
+@media(max-width:700px){.dbest-saathi-launcher{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 10px)!important;transform:translate(-50%,107px)!important}}
