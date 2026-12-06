@@ -76,3 +76,6 @@
 
 /* Align Saathi beside notification and WhatsApp within their shared fixed footer row. */
 @media(max-width:700px){.dbest-saathi-launcher{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:14px!important;transform:translateX(-50%)!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}}
+
+/* Place the launcher inside the visible mobile action dock. */
+@media(max-width:700px){.dbest-saathi-launcher{transform:translate(-50%,60px)!important}}
