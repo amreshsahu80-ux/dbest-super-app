@@ -4,7 +4,7 @@
   if (window.__dbestSaathiInstalled) return;
   window.__dbestSaathiInstalled = true;
 
-  var pendingRide = null;
+  var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
   styles.href = "/dbest-ai-saathi-live.css?v=20261206-6";
@@ -291,12 +291,44 @@
     var drop = match[2].trim().replace(/[,.!?।]+$/, "");
     return pickup.length >= 2 && pickup.length <= 100 && drop.length >= 2 && drop.length <= 100 ? { pickup: pickup, drop: drop } : null;
   }
+  function parseMarketItems(text) {
+    var s = String(text || "")
+      .replace(/\b(?:i|we|please|mujhe|main|mere|ghar|ke|liye|want|need|to|order|buy|purchase|get|deliver|send|the|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao)\b/giu, " ")
+      .replace(/(?:किराना|दवा|दवाइयाँ|दवाइयां|ऑर्डर|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)/gu, " ")
+      .replace(/\b\d+(?:\.\d+)?\s*(?:kg|kgs|g|gm|gram|grams|l|ltr|litre|liter|ml|pcs?|pieces?|packs?|packets?|boxes?)\b/giu, " ")
+      .replace(/\b\d+(?:\.\d+)?\b/g, " ")
+      .replace(/\b(?:kg|kgs|g|gm|gram|grams|l|ltr|litre|liter|ml|pcs?|pieces?|packs?|packets?|boxes?)\b/giu, " ")
+      .replace(/[^\p{L}\p{N},;+&\s-]/gu, " ");
+    var parts = s.split(/[,;+&]|\b(?:and|or|aur|evam)\b|और|तथा/giu);
+    return parts.map(function (part) {
+      var q = String(part || "").trim().replace(/\s+/g, " ");
+      if (!q || q.length < 2 || /^(?:please|thoda|kuch|items?|products?)$/i.test(q)) return null;
+      return { query: q.slice(0, 80), qty: 1 };
+    }).filter(Boolean).slice(0, 10);
+  }
+  function marketOrderAction(type, items) {
+    var queries = items.map(function (item) { return item.query; });
+    var total = items.map(function (item) { return (item.qty > 1 ? item.qty + " × " : "") + item.query; }).join(", ");
+    return {
+      reply: "I’ll look for " + total + " from eligible nearby sellers and prepare the DBest checkout. Review the matched items, quantities, address, delivery charge, and total; then continue to secure payment yourself.",
+      action: { label: "Find items & prepare checkout", url: makeUrl("store", {
+        saathiMarketType: type,
+        saathiSearch: queries.join(" "),
+        saathiItems: JSON.stringify(items),
+        saathiCheckout: "1"
+      }) }
+    };
+  }
   function isCab(text) { return /\b(cab|taxi|ride|book\s+(?:me\s+)?(?:a\s+)?car)\b|कैब|टैक्सी|ସାଥୀ|ক্যাব|டாக்ஸி|క్యాబ్/iu.test(text); }
   function handoff(text, context) {
     var lower = text.toLowerCase();
+    if ((context.role === "customer" || context.role === "visitor") && pendingMarket) {
+      var followupItems = parseMarketItems(text);
+      if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems); }
+    }
     if (context.role === "customer" || context.role === "visitor") {
       if (/\b(hotel|hotels|accommodation|stay|room booking|flight|air ticket|tour package|holiday package|travel package|book.{0,18}flight)\b|होटल|उड़ान|हवाई जहाज़|टूर पैकेज|छुट्टी पैकेज|விமானம்|ஹோட்டல்|విమాన|హోటల్|ଭ୍ରମଣ/u.test(lower)) {
-        return { reply: "I’ll open DBestfly, DBest’s travel booking portal. Search your hotel, flight, or package there, review the live availability and total price, then complete payment on DBestfly to confirm the booking.", action: { label: "Open DBestfly", url: "https://dbestfly.com/" } };
+        return { reply: "I’ll open DBestfly, DBest’s travel booking portal. Review the requested itinerary, live options, passenger details, and final price there, then continue to DBestfly’s secure payment page to confirm. Saathi will not submit payment.", action: { label: "Continue to DBestfly", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (isCab(text) || pendingRide) {
         var route = routeFrom(text) || pendingRide;
@@ -306,15 +338,19 @@
         if (!time) { pendingRide = { pickup: route.pickup, drop: route.drop, date: date }; return { reply: "What pickup time should I use?" }; }
         if (!date) { pendingRide = { pickup: route.pickup, drop: route.drop, time: time }; return { reply: "What date should I schedule it for? You can say today, tomorrow, or give a date." }; }
         pendingRide = null;
-        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time }) } };
+        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time, saathiFindRides: "1" }) } };
       }
       if (/\b(mutual\s+fund|sip|investment|invest)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return { reply: "I’ll open your configured DBest Mutual Funds partner portal. Review the available products and official documents there; I can’t recommend a fund or place an investment. Complete KYC and any investment only in the partner’s official flow.", action: { label: "Continue to Mutual Funds partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("mf"); else location.href = makeUrl("mf"); } } };
       if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open your configured DBest Insurance partner portal. Compare the live options and review policy wording, exclusions, waiting periods, and premium there before deciding.", action: { label: "Continue to Insurance partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("insurance"); else location.href = makeUrl("insurance"); } } };
       if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
-        var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
-        var term = lower.match(/\b(rice|atta|milk|bread|crocin|dolo|iphone(?:\s+[0-9a-z]+)?|laptop)\b/i);
-        var query = term ? term[0] : "";
-        return { reply: "I’ll open DBest Marketplace" + (query ? " with " + query + " ready to search" : "") + ". Choose an eligible seller, review your cart and delivery charge, then confirm and pay in DBest.", action: { label: /\b(checkout|cart|payment)\b/i.test(lower) ? "Open Marketplace cart" : "Open Marketplace", url: makeUrl("store", { saathiMarketType: type, saathiSearch: query, saathiCheckout: /\b(checkout|cart|payment)\b/i.test(lower) ? "1" : "" }) } };
+        var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
+        var items = parseMarketItems(text);
+        if (!items.length) {
+          pendingMarket = { type: type };
+          return { reply: "Which exact items and quantities should I find? For example: “2 kg rice, 1 kg sugar, and 1 litre milk.” I’ll match available nearby sellers and take you to checkout for review." };
+        }
+        pendingMarket = null;
+        return marketOrderAction(type, items);
       }
       return { reply: "I can prepare a cab booking or take you to Marketplace, Mutual Funds, or Insurance. Tell me what you want to do, and I’ll open the right DBest section." };
     }
