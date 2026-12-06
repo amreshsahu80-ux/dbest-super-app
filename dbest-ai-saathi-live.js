@@ -508,6 +508,114 @@
     };
   }
   function isCab(text) { return /\b(cab|taxi|ride|book\s+(?:me\s+)?(?:a\s+)?car)\b|कैब|टैक्सी|ସାଥୀ|ক্যাব|டாக்ஸி|క్యాబ్/iu.test(text); }
+  function partnerHomeUrl(id) {
+    try {
+      var link = window.DBEST_UNIVERSAL_DEEPLINKS && window.DBEST_UNIVERSAL_DEEPLINKS.linkFor
+        ? window.DBEST_UNIVERSAL_DEEPLINKS.linkFor(id, 0) : null;
+      if (!link || !link.url) return "";
+      var url = new URL(link.url, location.origin);
+      url.pathname = "/";
+      url.hash = "";
+      return url.toString();
+    } catch (_) { return ""; }
+  }
+  function openPartnerHomepage(id) {
+    var url = partnerHomeUrl(id);
+    if (url) window.open(url, "_blank", "noopener");
+  }
+  function prefillServiceForm(values) {
+    var form = document.querySelector(".serviceFormPage form.serviceFormCard");
+    if (!form || !values) return;
+    Object.keys(values).forEach(function (name) {
+      var field = form.elements.namedItem(name), value = values[name];
+      if (!field || field.type === "file" || value === undefined || value === null || value === "") return;
+      if (field.tagName === "SELECT") {
+        var wanted = String(value).toLowerCase();
+        var option = Array.from(field.options).find(function (item) {
+          return String(item.value || item.textContent || "").trim().toLowerCase() === wanted ||
+            String(item.textContent || "").trim().toLowerCase() === wanted;
+        });
+        if (option) field.value = option.value;
+      } else field.value = String(value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+  function serviceFormHandoff(id, index, title, values) {
+    return {
+      reply: "I’ve opened the " + title + " form in DBest. Add any required details and documents, review the displayed fee and application, then submit to reach secure payment. You decide whether to pay.",
+      action: {
+        label: "Review " + title + " form",
+        run: function () {
+          shut();
+          if (typeof window.openContentForm === "function") {
+            window.openContentForm(id, index);
+            setTimeout(function () { prefillServiceForm(values || {}); }, 40);
+          } else if (typeof window.openService === "function") {
+            window.openService(id);
+            setTimeout(function () {
+              if (typeof window.openContentForm === "function") {
+                window.openContentForm(id, index);
+                setTimeout(function () { prefillServiceForm(values || {}); }, 40);
+              }
+            }, 300);
+          }
+        }
+      }
+    };
+  }
+  function homeServiceMatch(text) {
+    var s = String(text || "").toLowerCase();
+    if (/\b(maid|house ?help|cleaner|cleaning|cook|cooking help)\b|कामवाली|सफाई/u.test(s)) return { index: 0, request: /regular|daily|रोज/u.test(s) ? "Regular House Help" : /utensil|बर्तन/u.test(s) ? "Utensils / Cleaning" : /cook|cooking|रसोइ/u.test(s) ? "Cooking Assistance" : /clean|सफाई/u.test(s) ? "One-time House Cleaning" : "Other" };
+    if (/\b(electrician|electrical work|wiring|mcb|socket|switch|fan repair)\b|इलेक्ट्रीशियन|बिजली/u.test(s)) return { index: 1, request: /power|mcb|बिजली/u.test(s) ? "Power / MCB Issue" : /switch|socket/u.test(s) ? "Switch / Socket Repair" : /fan|light/u.test(s) ? "Fan / Light Repair" : /wiring/u.test(s) ? "New Wiring" : /install/u.test(s) ? "Installation Work" : "Other" };
+    if (/\b(plumber|plumbing|pipe leak|tap repair|drain)\b|प्लंबर|नल|पाइप/u.test(s)) return { index: 2, request: /leak|leaking|लीक/u.test(s) ? "Water Leakage" : /tap|shower/u.test(s) ? "Tap / Shower Repair" : /toilet/u.test(s) ? "Toilet Repair" : /drain|block/u.test(s) ? "Drain Blockage" : /tank|motor/u.test(s) ? "Water Tank / Motor Line" : /install|fitting/u.test(s) ? "Pipe Fitting" : "Other" };
+    if (/\b(refrigerator|fridge)\b|फ्रिज|रेफ्रिजरेटर/u.test(s)) return { index: 3, request: /not cooling|cooling issue|ठंडा/u.test(s) ? "Not Cooling" : /ice|frost/u.test(s) ? "Excess Ice / Frost" : /leak/u.test(s) ? "Water Leakage" : /compressor|noise/u.test(s) ? "Compressor / Noise Issue" : /gas/u.test(s) ? "Gas / Cooling Check" : "General Service" };
+    if (/\b(ac service|ac repair|air conditioner|ac mechanic|air conditioning)\b|एसी|एयर कंडीशन/u.test(s)) return { index: 4, request: /install/u.test(s) ? "Installation" : /uninstall/u.test(s) ? "Uninstallation" : /not cooling|cooling issue|ठंडा/u.test(s) ? "Not Cooling" : /leak/u.test(s) ? "Water Leakage" : /gas/u.test(s) ? "Gas / Cooling Check" : /noise|electrical/u.test(s) ? "Noise / Electrical Issue" : "AC General Service" };
+    return null;
+  }
+  function homeServiceHandoff(match) {
+    var titles = ["Maid / House Help", "Electrician", "Plumber", "Refrigerator Mechanic", "AC Mechanic"];
+    return {
+      reply: "I’ve opened the " + titles[match.index] + " request. The form has no upfront service charge; DBest confirms the professional, visit timing, and applicable charge before work begins. Complete and review the address, date, time, and issue, then submit the request.",
+      action: {
+        label: "Open " + titles[match.index] + " request",
+        run: function () {
+          shut();
+          var openForm = function () {
+            var controller = window.DBEST_HYPERLOCAL_HOME;
+            if (controller && typeof controller.open === "function") {
+              controller.open(match.index);
+              setTimeout(function () {
+                var serviceForm = document.querySelector(".serviceFormPage form.serviceFormCard");
+                var request = serviceForm && serviceForm.elements.namedItem("requestType");
+                if (request) {
+                  request.value = match.request;
+                  request.dispatchEvent(new Event("change", { bubbles: true }));
+                }
+              }, 40);
+            }
+          };
+          openForm();
+        }
+      }
+    };
+  }
+  function internalFormMatch(text) {
+    var s = String(text || "").toLowerCase();
+    if (/\b(pan)\b|पैन/u.test(s)) return { id: "govt", index: 0, title: "PAN Application", values: { applicationType: /correct|update|correction/u.test(s) ? "Correction / Update" : /reprint/u.test(s) ? "Reprint" : "New PAN" } };
+    if (/\b(driving licen[cs]e|learner.?s? licen[cs]e|dl application)\b|ड्राइविंग लाइसेंस|लर्नर लाइसेंस/u.test(s)) return { id: "govt", index: 1, title: "Driving Licence", values: { serviceType: /renew/u.test(s) ? "Renewal" : /duplicate/u.test(s) ? "Duplicate" : /address change/u.test(s) ? "Address Change" : /learner/u.test(s) ? "Learner Licence" : "New Permanent DL" } };
+    if (/\b(itr|income tax return|tax return)\b|आईटीआर/u.test(s)) return { id: "govt", index: 2, title: "ITR Filing", values: {} };
+    if (/\b(certificate|caste certificate|income certificate|residence certificate|ews certificate)\b|प्रमाणपत्र/u.test(s)) return { id: "govt", index: 3, title: "Certificates", values: { certificateType: /caste/u.test(s) ? "Caste" : /income/u.test(s) ? "Income" : /residence/u.test(s) ? "Residence" : /ews/u.test(s) ? "EWS" : "Other" } };
+    if (/\b(personal loan|business loan|home loan|loan application|loan)\b|लोन/u.test(s)) return { id: "loans", index: /business/u.test(s) ? 1 : /home/u.test(s) ? 2 : 0, title: /business/u.test(s) ? "Business Loan" : /home/u.test(s) ? "Home Loan" : "Personal Loan", values: {} };
+    if (/\b(job application|apply for a job|apply for job)\b|नौकरी के लिए आवेदन/u.test(s)) return { id: "jobs", index: 1, title: "Job Application", values: {} };
+    if (/\b(job search|find (?:me )?a job|looking for (?:a )?job)\b|नौकरी ढूंढ/u.test(s)) return { id: "jobs", index: 0, title: "Job Search", values: {} };
+    if (/\b(pnr|train booking|book (?:me )?(?:a )?train|rail booking|rail ticket)\b|पीएनआर|ट्रेन टिकट/u.test(s)) return { id: "rail", index: /pnr/u.test(s) ? 1 : 0, title: /pnr/u.test(s) ? "PNR Assistance" : "Rail Booking", values: {} };
+    if (/\b(mobile repair|phone repair|repair my phone)\b|मोबाइल रिपेयर|फोन रिपेयर/u.test(s)) return { id: "repair", index: 0, title: "Mobile Repair", values: {} };
+    if (/\b(appliance repair|washing machine repair|repair my washing machine)\b|वॉशिंग मशीन/u.test(s)) return { id: "repair", index: 2, title: "Appliance Repair", values: {} };
+    if (/\b(ac repair|ac service)\b|एसी सर्विस/u.test(s)) return { id: "repair", index: 1, title: "AC Service", values: {} };
+    if (/\b(forms?|applications?)\b|फॉर्म/u.test(s)) return { id: "govt", index: null, title: "DBest Forms", values: null };
+    return null;
+  }
   function handoff(text, context) {
     var lower = text.toLowerCase();
     if ((context.role === "customer" || context.role === "visitor") && pendingMarket) {
@@ -516,13 +624,13 @@
     }
     if (context.role === "customer" || context.role === "visitor") {
       if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/hotel"); else window.open("https://www.dbestfly.com/hotel", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (/\b(tour package|holiday package|travel package|holiday)\b|टूर पैकेज|छुट्टी पैकेज/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/holiday"); else window.open("https://www.dbestfly.com/holiday", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (/\b(flight|air ticket|book.{0,18}flight)\b|उड़ान|हवाई जहाज़|விமானம்|విమాన/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/flight"); else window.open("https://www.dbestfly.com/flight", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (isCab(text) || pendingRide) {
         var route = routeFrom(text) || pendingRide;
@@ -534,8 +642,20 @@
         pendingRide = null;
         return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time, saathiFindRides: "1" }) } };
       }
-      if (/\b(mutual\s+fund|sip|investment|invest)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return { reply: "I’ll open your configured DBest Mutual Funds partner portal. Review the available products and official documents there; I can’t recommend a fund or place an investment. Complete KYC and any investment only in the partner’s official flow.", action: { label: "Continue to Mutual Funds partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("mf"); else location.href = makeUrl("mf"); } } };
-      if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open your configured DBest Insurance partner portal. Compare the live options and review policy wording, exclusions, waiting periods, and premium there before deciding.", action: { label: "Continue to Insurance partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("insurance"); else location.href = makeUrl("insurance"); } } };
+      var homeTask = homeServiceMatch(text);
+      if (homeTask) return homeServiceHandoff(homeTask);
+      var formTask = internalFormMatch(text);
+      if (formTask && formTask.index !== null) return serviceFormHandoff(formTask.id, formTask.index, formTask.title, formTask.values);
+      if (formTask && formTask.index === null) return {
+        reply: "Which DBest form do you need? I can open PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair, or Job forms.",
+        action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } }
+      };
+      if (/\b(mutual\s+fund|sip|investment|invest)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return { reply: "I’ll open your configured DBest Mutual Funds partner portal. Review the available products and official documents there; I can’t recommend a fund or place an investment. Complete KYC and any investment only in the partner’s official flow.", action: { label: "Continue to Mutual Funds partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("mf","/"); else openPartnerHomepage("mf"); } } };
+      if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open your configured DBest Insurance partner portal. Compare the live options and review policy wording, exclusions, waiting periods, and premium there before deciding.", action: { label: "Continue to Insurance partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("insurance","/"); else openPartnerHomepage("insurance"); } } };
+      if (/\b(home job|home service|local service|electrician|plumber|maid|house help|refrigerator repair|ac repair)\b|बिजली|प्लंबर|कामवाली/u.test(lower)) return {
+        reply: "Which local service do you need—electrician, plumber, maid / house help, refrigerator mechanic, or AC mechanic?",
+        action: { label: "Browse Home Jobs & Local Services", run: function () { shut(); if (typeof window.openService === "function") window.openService("jobs"); } }
+      };
       if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
         var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
         var items = parseMarketItems(text);
@@ -546,7 +666,7 @@
         pendingMarket = null;
         return marketOrderAction(type, items);
       }
-      return { reply: "I can prepare a cab booking or take you to Marketplace, Mutual Funds, or Insurance. Tell me what you want to do, and I’ll open the right DBest section." };
+      return { reply: "I can help with Cab, Marketplace orders, DBest Forms, or Home Jobs. For Insurance, Mutual Funds, Flights, Hotels, or Holiday Packages, I’ll open the partner home page. Tell me the task you want to start." };
     }
     if (context.role === "partner") {
       var kinds = Array.isArray(context.partnerKind) ? context.partnerKind.map(function (x) { return String(x).toLowerCase(); }) : [String(context.partnerKind || "").toLowerCase()];
