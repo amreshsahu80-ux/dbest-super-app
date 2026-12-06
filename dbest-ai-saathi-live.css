@@ -25,3 +25,7 @@
 .dbest-saathi-speech-status{display:block;min-height:0;padding:0 14px 8px;color:#526982;font-size:12px}
 .dbest-saathi-speech-status:empty{display:none}
 @keyframes dbest-saathi-pulse{50%{box-shadow:0 0 0 5px #e5525220}}
+
+/* Keep Saathi visible as the centered third control beside notification and WhatsApp. */
+.dbest-saathi-launcher{left:50%!important;right:auto!important;bottom:calc(env(safe-area-inset-bottom) + 14px)!important;transform:translateX(-50%)}
+@media(max-width:380px){.dbest-saathi-launcher{padding:10px 13px;font-size:13px}}
