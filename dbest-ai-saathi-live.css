@@ -43,3 +43,11 @@
 .dbest-saathi-brandmark{display:block;width:32px;height:30px;flex:none;object-fit:cover;object-position:left center;border-radius:7px}
 .dbest-saathi-launcher span{line-height:1}
 @media(max-width:380px){.dbest-saathi-launcher{gap:5px;padding:5px 11px 5px 6px;font-size:13px}.dbest-saathi-brandmark{width:28px;height:27px}}
+
+/* Friendly, compact brand lockup that aligns with the mobile notification row. */
+.dbest-saathi-launcher{min-height:50px;padding:5px 13px 5px 7px;gap:8px;border-radius:17px}
+.dbest-saathi-brandmark{width:34px;height:34px;border-radius:8px}
+.dbest-saathi-brandcopy{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.dbest-saathi-brandname{font:850 14px/1.05 system-ui,-apple-system,Segoe UI,sans-serif;color:#143f7c;white-space:nowrap}
+.dbest-saathi-brandtagline{font:600 10px/1.05 system-ui,-apple-system,Segoe UI,sans-serif;color:#647c9b;white-space:nowrap}
+@media(max-width:380px){.dbest-saathi-launcher{min-height:48px;padding:4px 10px 4px 6px;gap:6px}.dbest-saathi-brandmark{width:30px;height:30px}.dbest-saathi-brandname{font-size:13px}.dbest-saathi-brandtagline{font-size:9px}}
