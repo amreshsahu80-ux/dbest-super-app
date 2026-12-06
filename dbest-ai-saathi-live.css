@@ -62,20 +62,12 @@
 .dbest-saathi-thumbsup{display:inline-flex;align-items:center;justify-content:center;flex:none;margin-left:1px;width:24px;height:24px;border-radius:50%;background:#eaf4ff;color:#145bb5;font:16px/1 system-ui,-apple-system,Segoe UI,sans-serif}
 @media(max-width:380px){.dbest-saathi-launcher{min-height:48px;padding:4px 9px 4px 6px;gap:5px}.dbest-saathi-brandmark{width:33px;height:29px}.dbest-saathi-brandmark-image{height:37px!important}.dbest-saathi-brandname{font-size:13px}.dbest-saathi-brandtagline{font-size:9px}.dbest-saathi-thumbsup{width:21px;height:21px;font-size:14px}}
 
-/* Move Saathi from the WebView tile viewport into the visible bottom white action dock. */
-@media(max-width:700px){.dbest-saathi-launcher{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 10px)!important;transform:translate(-50%,107px)!important}}
-
-/* Keep Saathi above the white dock layer while centered between its end controls. */
-@media(max-width:700px){.dbest-saathi-launcher{z-index:2147483647!important;transform:translate(-50%,107px)!important;pointer-events:auto!important}}
-
-/* Mobile dock correction: keep Saathi inside the visible viewport, over the clear footer strip. */
-@media(max-width:700px){.dbest-saathi-launcher{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 48px)!important;transform:translateX(-50%)!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}}
-
-/* Follow the mobile dock position computed from the notification control. */
-@media(max-width:700px){.dbest-saathi-launcher{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 48px)!important;transform:translateX(-50%)!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}}
-
-/* Align Saathi beside notification and WhatsApp within their shared fixed footer row. */
-@media(max-width:700px){.dbest-saathi-launcher{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:14px!important;transform:translateX(-50%)!important;z-index:2147483647!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}}
-
-/* Place the launcher inside the visible mobile action dock. */
-@media(max-width:700px){.dbest-saathi-launcher{transform:translate(-50%,60px)!important}}
+/* Keep the mobile Saathi launcher fully visible in the bottom action dock. */
+@media(max-width:700px){
+  .dbest-saathi-launcher{
+    position:fixed!important;left:50%!important;right:auto!important;top:auto!important;
+    bottom:14px!important;transform:translateX(-50%)!important;
+    z-index:2147483647!important;visibility:visible!important;opacity:1!important;
+    pointer-events:auto!important
+  }
+}
