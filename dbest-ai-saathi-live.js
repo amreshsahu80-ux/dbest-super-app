@@ -85,7 +85,7 @@
   send.type = "submit";
   send.textContent = "Send";
   form.append(input, microphone, send);
-  var recognition = null, dictationPrefix = "";
+  var recognition = null, dictationPrefix = "", mediaRecorder = null, recorderStream = null, recorderChunks = [];
   var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SpeechRecognition) {
     recognition = new SpeechRecognition();
@@ -108,6 +108,11 @@
     };
     recognition.onerror = function (event) {
       var hi = (localStorage.getItem("d2_lang") || "en").toLowerCase() === "hi";
+      if (consent.checked && ["network","service-not-allowed","language-not-supported"].indexOf(event.error)>=0) {
+        speechStatus.textContent="Switching to secure voice transcription…";
+        setTimeout(startRecorder,250);
+        return;
+      }
       speechStatus.textContent = event.error === "not-allowed" ? (hi ? "माइक की अनुमति दें, फिर दोबारा बोलें।" : "Allow microphone access in your browser, then try again.")
         : event.error === "no-speech" ? (hi ? "आवाज़ नहीं सुनी गई। माइक दबाकर फिर बोलें।" : "I didn’t hear anything. Tap the microphone and try again.")
         : event.error === "audio-capture" ? "Your microphone is unavailable. Check browser microphone access."
@@ -119,22 +124,65 @@
       if (!speechStatus.textContent || speechStatus.textContent === "Listening… speak your request." || speechStatus.textContent === "सुन रहे हैं… बोलें।") speechStatus.textContent = input.value ? (hi ? "आपकी बात लिख दी गई है। जाँचकर भेजें।" : "Speech added to your message. Review it, then tap Send.") : "";
     };
     microphone.addEventListener("click", function () {
+      if (mediaRecorder && mediaRecorder.state === "recording") { mediaRecorder.stop(); return; }
+      if (/Android|;\s*wv\b/i.test(navigator.userAgent) || !recognition) { startRecorder(); return; }
       if (microphone.classList.contains("listening")) { recognition.stop(); return; }
       recognition.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[(localStorage.getItem("d2_lang") || "en").toLowerCase()] || "en-IN";
       dictationPrefix = input.value ? input.value.trimEnd() + " " : "";
       speechStatus.textContent = "";
-      try { recognition.start(); } catch (_) { speechStatus.textContent = "Voice input is starting. Tap the microphone again in a moment."; }
+      try { recognition.start(); } catch (_) { startRecorder(); }
     });
   } else {
-    microphone.title = "Use voice typing";
-    microphone.addEventListener("click", function () {
-      input.focus();
-      speechStatus.textContent = "Voice input isn’t supported in this browser. Tap the microphone on your phone keyboard.";
+    microphone.title = "Speak your request";
+    microphone.addEventListener("click", startRecorder);
+  }
+  function startRecorder() {
+    if (!consent.checked) { speechStatus.textContent = "Turn on “Use AI replies & voice” to enable Saathi microphone input."; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      speechStatus.textContent = "Microphone recording isn’t available here. Allow microphone access or use your phone keyboard microphone.";
+      return;
+    }
+    dictationPrefix = input.value ? input.value.trimEnd() + " " : "";
+    speechStatus.textContent = "Requesting microphone…";
+    navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}).then(function(stream) {
+      recorderStream = stream; recorderChunks = [];
+      var candidates = ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"], mime = "";
+      for (var i=0;i<candidates.length;i++) if (MediaRecorder.isTypeSupported(candidates[i])) { mime=candidates[i]; break; }
+      try { mediaRecorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined); }
+      catch (_) { mediaRecorder = new MediaRecorder(stream); }
+      mediaRecorder.ondataavailable = function(e) { if (e.data && e.data.size) recorderChunks.push(e.data); };
+      mediaRecorder.onerror = function() { stopRecorderTracks(); microphone.classList.remove("listening"); updateMicLabel(); speechStatus.textContent="Recording failed. Check microphone permission and try again."; };
+      mediaRecorder.onstop = function() {
+        var blob = new Blob(recorderChunks, {type:mediaRecorder.mimeType || "audio/webm"});
+        stopRecorderTracks(); microphone.classList.remove("listening"); updateMicLabel();
+        if (!blob.size) { speechStatus.textContent="I didn’t hear anything. Tap the microphone and try again."; return; }
+        if (blob.size > 2000000) { speechStatus.textContent="That recording is too long. Please speak for up to 20 seconds."; return; }
+        speechStatus.textContent="Transcribing voice…";
+        var reader = new FileReader();
+        reader.onload = function() {
+          var encoded=String(reader.result||"").split(",").pop();
+          requestTranscription(encoded, blob.type).then(function(transcript) {
+            if (!transcript) throw Error("empty_transcript");
+            input.value=(dictationPrefix + transcript).trim();
+            speechStatus.textContent="Speech added to your message. Review it, then tap Send.";
+            input.focus();
+          }).catch(function() { speechStatus.textContent="Voice transcription failed. Check your connection and microphone permission, then try again."; });
+        };
+        reader.onerror = function() { speechStatus.textContent="Could not read the voice recording. Please try again."; };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorder.start(250);
+      microphone.classList.add("listening"); microphone.textContent="⏹ Stop"; microphone.setAttribute("aria-label","Stop recording");
+      speechStatus.textContent="Recording… tap the microphone to finish (20 seconds max).";
+      setTimeout(function(){ if(mediaRecorder && mediaRecorder.state==="recording") mediaRecorder.stop(); },20000);
+    }).catch(function(err) {
+      speechStatus.textContent = err && err.name==="NotAllowedError" ? "Allow microphone access in your browser, then try again." : "Could not start the microphone. Check its permission and try again.";
     });
   }
+  function stopRecorderTracks() { if (recorderStream) { recorderStream.getTracks().forEach(function(track){track.stop();}); recorderStream=null; } }
   var consentRow = document.createElement("label"); consentRow.className = "dbest-saathi-consent";
   var consent = document.createElement("input"); consent.type = "checkbox";
-  consentRow.append(consent, document.createTextNode("Use AI replies & voice (sends this message to AI Gateway)"));
+  consentRow.append(consent, document.createTextNode("Use AI replies, microphone transcription & voice playback (sends this request/audio to AI Gateway)"));
   var conversationHistory = [];
   var quick = document.createElement("nav");
   quick.className = "dbest-saathi-quick";
@@ -241,7 +289,7 @@
             audio.addEventListener("ended", function () { speechStatus.textContent = "Voice finished. Use the player to replay."; });
             audio.addEventListener("error", function () { speak.textContent="Use device voice"; fallbackToDeviceVoice(); });
             row.appendChild(audio); speak.textContent="▶ Play voice";
-            playGeneratedAudio(audio);
+            speechStatus.textContent="Voice is ready. Tap Play voice or the audio player to hear the reply.";
           }).catch(function () {
             speechFailed=true; speak.textContent = "🔊 Listen again";
             fallbackToDeviceVoice();
@@ -269,6 +317,13 @@
       synth.speak(utterance);
       return true;
     }
+  function requestTranscription(audio, mediaType) {
+    var auth=currentSessionToken(); if(!auth)return Promise.reject(Error("session_required"));
+    var headers={"Content-Type":"application/json"}; headers[auth[0]]=auth[1];
+    var locale=(localStorage.getItem("d2_lang")||"en").toLowerCase();
+    return fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(30000),body:JSON.stringify({action:"transcribe",audio:audio,mediaType:mediaType,language:locale,aiConsent:true})})
+      .then(function(res){return res.json().then(function(data){if(!res.ok||typeof data.text!=="string")throw Error(data.error||"transcription_failed");return data.text.trim();});});
+  }
   function requestSpeech(text) {
     var auth = currentSessionToken(); if (!auth) return Promise.reject(Error("session_required"));
     var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
@@ -427,8 +482,14 @@
       if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems); }
     }
     if (context.role === "customer" || context.role === "visitor") {
-      if (/\b(hotel|hotels|accommodation|stay|room booking|flight|air ticket|tour package|holiday package|travel package|book.{0,18}flight)\b|होटल|उड़ान|हवाई जहाज़|टूर पैकेज|छुट्टी पैकेज|விமானம்|ஹோட்டல்|విమాన|హోటల్|ଭ୍ରମଣ/u.test(lower)) {
-        return { reply: "I’ll open DBestfly, DBest’s travel booking portal. Review the requested itinerary, live options, passenger details, and final price there, then continue to DBestfly’s secure payment page to confirm. Saathi will not submit payment.", action: { label: "Continue to DBestfly", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+      if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
+        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/hotel"); else window.open("https://www.dbestfly.com/hotel", "_blank", "noopener"); } } };
+      }
+      if (/\b(tour package|holiday package|travel package|holiday)\b|टूर पैकेज|छुट्टी पैकेज/u.test(lower)) {
+        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/holiday"); else window.open("https://www.dbestfly.com/holiday", "_blank", "noopener"); } } };
+      }
+      if (/\b(flight|air ticket|book.{0,18}flight)\b|उड़ान|हवाई जहाज़|விமானம்|విమాన/u.test(lower)) {
+        return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/flight"); else window.open("https://www.dbestfly.com/flight", "_blank", "noopener"); } } };
       }
       if (isCab(text) || pendingRide) {
         var route = routeFrom(text) || pendingRide;
