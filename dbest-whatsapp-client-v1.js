@@ -57,7 +57,7 @@ async function refresh(){
   b.onclick=on?disable:enable;
   b.title=on?'Transactional WhatsApp alerts enabled':'Enable important DBest transactional WhatsApp alerts';
 }
-function isEligibleScreen(){const id=ident();if(!id)return false;if(id.type==='Member'){const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}return true}
+function isEligibleScreen(){const id=ident();if(!id)return false;if(id.type==='Member'){if(window.innerWidth<=700&&(path==='/'||path==='/index.html'))return false;const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}return true}
 function removeFloating(){document.getElementById('dbestWhatsAppEnable')?.remove();document.getElementById('dbestWaToast')?.remove()}
 function install(){
   if(!isEligibleScreen()){removeFloating();return}
