@@ -293,9 +293,9 @@
   }
   function parseMarketItems(text) {
     var parts = String(text || "")
-      .replace(/\bchawal\b|चावल/giu,"rice").replace(/\bchini\b|चीनी/giu,"sugar")
-      .replace(/\bdoodh\b|दूध/giu,"milk").replace(/\baata\b|आटा/giu,"atta")
-      .replace(/\btel\b|तेल/giu,"oil").replace(/\bsabun\b|साबुन/giu,"soap")
+      .replace(/\bchawal\b|चावल/giu, "rice").replace(/\bchini\b|चीनी/giu, "sugar")
+      .replace(/\bdoodh\b|दूध/giu, "milk").replace(/\baata\b|आटा/giu, "atta")
+      .replace(/\btel\b|तेल/giu, "oil").replace(/\bsabun\b|साबुन/giu, "soap")
       .split(/[,;+&]|\b(?:and|or|aur|evam)\b|और|तथा/giu);
     return parts.map(function (part) {
       var s = String(part || "").trim(), qty = 1, m;
