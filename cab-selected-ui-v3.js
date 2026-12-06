@@ -215,6 +215,7 @@ function open(restore=false){
   hint.textContent=handoffMessage;
   const searchPage=$('cab6P')?.closest('.cab6Search');
   if(searchPage)searchPage.insertBefore(hint,searchPage.querySelector('.cab6EntryHandle')||searchPage.firstChild);
+  if(pickup&&drop)setTimeout(()=>{const searchButton=$('cab6Go');if(searchButton)searchButton.click()},450);
  }
  const noteInput=$('cab6PickupNote');
  if(noteInput){noteInput.value=S.pickupNote||'';noteInput.oninput=()=>{S.pickupNote=noteInput.value.slice(0,160)}}
