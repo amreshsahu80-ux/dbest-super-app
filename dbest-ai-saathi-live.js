@@ -7,7 +7,7 @@
   var pendingRide = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-4";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-5";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -15,7 +15,7 @@
   launcher.className = "dbest-saathi-launcher";
   launcher.textContent = "✦ Saathi";
   launcher.setAttribute("aria-label", "Open Saathi");
-  launcher.style.bottom = location.pathname.toLowerCase() === "/owner" ? "260px" : "calc(env(safe-area-inset-bottom) + 92px)";
+  launcher.style.bottom = location.pathname.toLowerCase() === "/owner" ? "260px" : "calc(env(safe-area-inset-bottom) + 14px)";
   launcher.setAttribute("aria-expanded", "false");
 
   var panel = document.createElement("section");
