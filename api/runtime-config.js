@@ -56,7 +56,7 @@ function saathiSystemPrompt(role){return [
 async function saathiSpeech(req,res,body){
  if(typeof body.text!=='string'||!body.text.trim()||body.text.length>1500||body.message!==undefined||body.history!==undefined||! /^(en|hi|or|od|bn|ta|te)$/i.test(String(body.language||'en')))return res.status(400).json({error:'invalid_speech_request'});
  const {generateSpeech,createGateway}=await import('ai'),gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY});
- const out=await generateSpeech({model:gateway.speechModel('fish-audio/s3-pro'),text:body.text.trim(),voice:'933563129e564b19a115bedd57b7406a',outputFormat:'mp3',maxRetries:0,abortSignal:AbortSignal.timeout(20000)});
+ const out=await generateSpeech({model:gateway.speechModel('fish-audio/s3-pro'),text:body.text.trim(),voice:'933563129e564b19a115bedd57b7406a',outputFormat:'mp3',maxRetries:0,abortSignal:AbortSignal.timeout(28000)});
  const audio=out?.audio?.uint8Array;if(!(audio instanceof Uint8Array)||audio.byteLength===0||audio.byteLength>8000000)throw Error('invalid_audio');
  res.setHeader('Content-Type',out.audio.mediaType||'audio/mpeg');res.setHeader('Cache-Control','private, no-store, max-age=0');res.setHeader('Content-Length',String(audio.byteLength));return res.status(200).send(Buffer.from(audio));
 }
