@@ -183,11 +183,40 @@ function goCabHome(){
  open(true);
 }
 function open(restore=false){
+ const saathiParams=new URLSearchParams(location.search);
+ const saathiDraft=!restore&&saathiParams.get('saathiFindRides')==='1'?(window.rideDraft||{}):null;
  S.route=null;
  // Closing/reopening the Cab screen invalidates old GPS callbacks.
  pickupGpsSeq++;
  screen(`<div class="cab6EntryMapWrap"><div id="cab6EntryMap" class="cab6EntryMap"><div class="cab6EntryMapFallback"><div class="cab6EntryMapPin"></div></div></div><div class="cab6EntryMapBadge">Live pickup map</div><button type="button" id="cab6EntryLocate" class="cab6EntryLocate" aria-label="Use current location">◎</button></div><div class="cab6Search cab6EntrySheet"><div class="cab6Spark">✦</div><h1 class="cab6Title">Enter Your Destination</h1><p class="cab6Sub">Choose pickup, destination and ride preference.</p><div class="cab6EntryHandle"></div><div class="cab6EntryHeading"><b>Book Your Ride</b><small>DBest Cab</small></div><div class="cab6Field pick"><input id="cab6P" autocomplete="off" placeholder="My Location / Pickup"><div id="cab6PS" class="cab6Suggest"></div><small id="cab6PickupGpsStatus" role="status" aria-live="polite" style="display:block;padding:6px 4px 0;color:#27664e;font-size:11px">Locating pickup with phone GPS…</small><div class="cab6PickupNoteRow"><input type="text" id="cab6PickupNote" maxlength="160" autocomplete="off" placeholder="Add building, house number or landmark (optional)" aria-label="Additional pickup address details"></div></div><div id="cab6DropWrap" class="cab6Field drop"><input id="cab6D" autocomplete="off" placeholder="Enter destination"><div id="cab6DS" class="cab6Suggest"></div><div class="cab6DestSearchMode"><span id="cab6DestScopeLabel">Nearby destinations · within 500 km of pickup</span><button type="button" id="cab6DestScope" aria-label="Change destination search area">Search all India</button></div></div><div id="cab6Stops" class="cab6Stops"></div><div class="cab6StopBar"><button type="button" id="cab6AddStop" class="cab6AddStop">＋ Add Stop</button></div><div class="cab6TripType"><button type="button" class="on" data-trip="oneway">One Way</button><button type="button" data-trip="roundtrip">2 Way</button><button type="button" data-trip="carpool">Car Pool</button></div><div id="cab6RoundNote" class="cab6RoundNote"><b>Same vehicle for onward + return</b><br>Sedan ₹15/km • SUV ₹18/km • Tolls extra<br><label><input type="checkbox" id="cab6NightHalt"> Night halt: Sedan ₹1,000 / SUV ₹1,500</label></div><div id="cab6PoolBox" class="cab6PoolBox"><div class="cab6PoolNote"><b>Scheduled shared ride</b><br>Request seats on the same route. Co-passenger mobile numbers stay private.</div><div class="cab6PoolGrid"><div class="cab6Field"><select id="cab6PoolSeats"><option value="1">1 Seat</option><option value="2">2 Seats</option><option value="3">3 Seats</option><option value="4">4 Seats</option><option value="5">5 Seats</option></select></div><div class="cab6Field"><select id="cab6PoolVehicle"><option value="Any">Sedan / SUV</option><option value="Sedan">Sedan</option><option value="SUV">SUV</option></select></div></div><div class="cab6Field"><input id="cab6PoolName" placeholder="Passenger name"></div><div class="cab6Field"><input id="cab6PoolMobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div class="cab6Tools"><button type="button" class="gps" id="cab6Gps">◎ Current location</button><button type="button" id="cab6Swap">⇅</button></div><div id="cab6Nearby" class="cab6Nearby"><div class="cab6NearbyHead"><b>Popular near you</b><small>Based on your pickup area</small></div><div id="cab6NearbyRail" class="cab6NearbyRail"><div class="cab6Place loading">Finding nearby places…</div></div></div><div class="cab6Quick"><button type="button" data-q="schedule"><span>🗓</span>Schedule Later</button><button type="button" data-q="other"><span>👥</span>Book for Someone Else</button></div><div id="cab6Schedule" class="cab6Extra"><div class="cab6Field"><input id="cab6At" type="datetime-local" min="${minLocal()}" max="${maxLocal()}"></div></div><div id="cab6Other" class="cab6Extra"><div class="cab6Field"><input id="cab6Name" placeholder="Rider name"></div><div class="cab6Field"><input id="cab6Mobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div id="cab6Rental" class="cab6Extra"><div class="cab6Field"><select id="cab6RentalPkg"><option value="1|10">1 Hour / 10 km</option><option value="2|20" selected>2 Hours / 20 km</option><option value="4|40">4 Hours / 40 km</option><option value="8|80">8 Hours / 80 km</option><option value="12|120">12 Hours / 120 km</option></select></div></div><button type="button" id="cab6Go" class="cab6Go">Search Cabs</button></div>`);
  bindSearchPage();
+ if(saathiDraft){
+  const pickup=String(saathiParams.get('saathiPickup')||saathiDraft.pickup||'').trim();
+  const drop=String(saathiParams.get('saathiDrop')||saathiDraft.drop||'').trim();
+  if(pickup)$('cab6P').value=pickup;
+  if(drop)$('cab6D').value=drop;
+  S.p=null;S.d=null;S.stops=[];
+  const date=String(saathiParams.get('saathiDate')||saathiDraft.scheduledDate||'').trim();
+  const time=String(saathiParams.get('saathiTime')||saathiDraft.scheduledTime||'').trim();
+  let handoffMessage='Saathi added your route. Review pickup and destination, then tap Search Cabs to see available rides.';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&/^\d{2}:\d{2}$/.test(time)){
+   const scheduled=date+'T'+time;
+   if(validCabSchedule(scheduled)){
+    S.schedule='later';S.scheduledAt=scheduled;
+    q('[data-q="schedule"]')?.classList.add('on');
+    $('cab6Schedule')?.classList.add('show');
+    if($('cab6At'))$('cab6At').value=scheduled;
+    handoffMessage='Saathi added your route and pickup time. Review everything, then tap Search Cabs to see live options.';
+   }else handoffMessage='Saathi added your route, but that pickup time has passed or is too soon. Choose a new time before searching.';
+  }
+  const hint=document.createElement('div');
+  hint.setAttribute('role','status');
+  hint.style.cssText='margin:8px 2px;padding:10px 12px;border:1px solid #d8e4ff;border-radius:14px;background:#f5f8ff;color:#31547e;font-size:12px;line-height:1.45';
+  hint.textContent=handoffMessage;
+  const searchPage=$('cab6P')?.closest('.cab6Search');
+  if(searchPage)searchPage.insertBefore(hint,searchPage.querySelector('.cab6EntryHandle')||searchPage.firstChild);
+  if(pickup&&drop)setTimeout(()=>{const searchButton=$('cab6Go');if(searchButton)searchButton.click()},450);
+ }
  const noteInput=$('cab6PickupNote');
  if(noteInput){noteInput.value=S.pickupNote||'';noteInput.oninput=()=>{S.pickupNote=noteInput.value.slice(0,160)}}
  if(restore){
@@ -229,7 +258,7 @@ function open(restore=false){
   pickupStatus(S.p?'Pickup retained from previous step. Tap ◎ to refresh GPS.':'Choose a pickup or tap ◎ for GPS.');
   if(S.p&&Number.isFinite(S.p.lat)&&Number.isFinite(S.p.lng))
    loadNearbyPlaces(S.p.lat,S.p.lng).catch(()=>{});
- }else useGps(false);
+ }else if(!saathiDraft)useGps(false);else pickupStatus('Saathi filled your route. Tap ◎ if you want to use your current GPS pickup instead.');
  nearbyWatchdog();initSearchProvider().catch(()=>{});$('cab6EntryLocate').onclick=()=>useGps(true);renderEntryMap();
 }
 function bindSearchPage(){
