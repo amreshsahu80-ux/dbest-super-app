@@ -294,8 +294,8 @@
             audio.addEventListener("ended", function () { speechStatus.textContent = "Voice finished. Use the player to replay."; });
             audio.addEventListener("error", function () { speak.textContent="Use device voice"; fallbackToDeviceVoice(); });
             row.appendChild(audio); speak.textContent="▶ Play voice";
-            speechStatus.textContent="Starting spoken reply…";
-            playGeneratedAudio(audio);
+            speechStatus.textContent="Natural voice ready. Tap ▶ Play voice to start playback.";
+            speak.textContent="▶ Play voice";
           }).catch(function () {
             speechFailed=true; speak.textContent = "🔊 Listen again";
             fallbackToDeviceVoice();
@@ -308,19 +308,46 @@
     }
     function deviceSpeak(value) {
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
-        speechStatus.textContent = "Voice playback isn’t supported here. Try opening Saathi in Chrome.";
+        speechStatus.textContent = "Voice playback isn’t supported here. Open Saathi in Chrome or enable Natural voice.";
         return false;
       }
-      var synth = window.speechSynthesis;
+      var synth = window.speechSynthesis, locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+      var targetLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
       synth.cancel();
       var utterance = new SpeechSynthesisUtterance(value);
-      var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
-      utterance.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
-      utterance.rate = 0.94; utterance.volume = 1;
+      utterance.lang = targetLang; utterance.rate = 0.94; utterance.volume = 1;
+      var started = false;
+      function chooseVoice() {
+        var voices = synth.getVoices ? synth.getVoices() : [];
+        var prefix = targetLang.split("-")[0].toLowerCase();
+        var matches = voices.filter(function (voice) { return String(voice.lang || "").toLowerCase().indexOf(prefix) === 0; });
+        matches.sort(function (x, y) {
+          function score(v) { var n=String(v.name||"").toLowerCase(); return (/natural|enhanced|premium/.test(n)?4:0)+(/google/.test(n)?2:0)+(/network/.test(n)?1:0); }
+          return score(y)-score(x);
+        });
+        if (matches.length) utterance.voice = matches[0];
+      }
+      function startSpeech() {
+        if (started) return; started = true;
+        try { chooseVoice(); synth.resume(); synth.speak(utterance); }
+        catch (_) { speechStatus.textContent = "Your phone could not start voice playback. Check media volume and try Listen again."; }
+      }
       utterance.onstart = function () { speechStatus.textContent = "Speaking reply…"; };
       utterance.onend = function () { speechStatus.textContent = "Voice finished. Tap Listen to replay."; };
-      utterance.onerror = function () { speechStatus.textContent = "Your phone could not play this voice. Check media volume and try Listen again."; };
-      synth.speak(utterance);
+      utterance.onerror = function (event) {
+        var reason = event && event.error ? String(event.error) : "";
+        speechStatus.textContent = reason === "not-allowed"
+          ? "Allow audio playback in your browser, then tap Listen again."
+          : "Your phone could not play this voice. Check media volume or enable Natural voice.";
+      };
+      var loaded = synth.getVoices ? synth.getVoices() : [];
+      if (loaded.length) { startSpeech(); return true; }
+      speechStatus.textContent = "Loading your phone’s voice…";
+      var timer = setTimeout(startSpeech, 900);
+      if (typeof synth.addEventListener === "function") {
+        var onVoices = function () { clearTimeout(timer); synth.removeEventListener("voiceschanged", onVoices); startSpeech(); };
+        synth.addEventListener("voiceschanged", onVoices);
+      } else startSpeech();
       return true;
     }
   function requestTranscription(audio, mediaType) {
