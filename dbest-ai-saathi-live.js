@@ -7,7 +7,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-6";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-7";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -124,6 +124,36 @@
   privacy.textContent = "Never share passwords, OTPs, card, Aadhaar, PAN, or medical details. Saathi does not confirm bookings or payments.";
   panel.append(head, messages, quick, form, speechStatus, consentRow, privacy);
   document.body.append(launcher, panel);
+
+  // Keep the home-page Saathi launcher in the center of the bottom action row.
+  // If an older WhatsApp floater coexists with the footer WhatsApp control,
+  // keep only the lowest visible control on mobile.
+  function cleanMobileHomeActions() {
+    if (window.innerWidth > 700 || !/^\/(?:index\.html)?$/.test(location.pathname)) return;
+    var matches = Array.from(document.querySelectorAll("button,a,[role='button']")).filter(function (node) {
+      if (node === launcher || node.hidden || node.getAttribute("data-saathi-wa-duplicate") === "1") return false;
+      var label = [node.getAttribute("aria-label"), node.getAttribute("title"), node.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      if (!/^(?:wa|whatsapp(?:\s+(?:on|off|enabled|disabled|alerts|support))?|enable whatsapp)$/i.test(label)) return false;
+      var rect = node.getBoundingClientRect(), style = window.getComputedStyle(node);
+      return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+    }).map(function (node) { return { node: node, bottom: node.getBoundingClientRect().bottom }; });
+    if (matches.length < 2) return;
+    matches.sort(function (a, b) { return b.bottom - a.bottom; });
+    matches.slice(1).forEach(function (entry) {
+      entry.node.setAttribute("data-saathi-wa-duplicate", "1");
+      entry.node.setAttribute("aria-hidden", "true");
+      entry.node.style.setProperty("display", "none", "important");
+    });
+  }
+  var actionCleanupQueued = false;
+  function queueHomeActionCleanup() {
+    if (actionCleanupQueued) return;
+    actionCleanupQueued = true;
+    requestAnimationFrame(function () { actionCleanupQueued = false; cleanMobileHomeActions(); });
+  }
+  queueHomeActionCleanup();
+  new MutationObserver(queueHomeActionCleanup).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("resize", queueHomeActionCleanup, { passive: true });
 
   function addMessage(text, type, action) {
     var row = document.createElement("div");
