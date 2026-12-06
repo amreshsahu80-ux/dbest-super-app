@@ -8,7 +8,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261206-17";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-18";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -38,7 +38,7 @@
   brandThumbsUp.textContent = "👍";
   launcher.append(brandMark, brandCopy, brandThumbsUp);
   launcher.setAttribute("aria-label", "Saathi — Here to help");
-  launcher.style.bottom = location.pathname.toLowerCase() === "/owner" ? "260px" : "calc(env(safe-area-inset-bottom) + 14px)";
+  launcher.style.bottom = "14px";
   launcher.setAttribute("aria-expanded", "false");
 
   var panel = document.createElement("section");
@@ -244,7 +244,7 @@
     launcher.style.setProperty("right", "auto", "important");
     launcher.style.setProperty("top", "auto", "important");
     launcher.style.setProperty("bottom", "14px", "important");
-    launcher.style.setProperty("transform", "translate(-50%, 60px)", "important");
+    launcher.style.setProperty("transform", "translateX(-50%)", "important");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
