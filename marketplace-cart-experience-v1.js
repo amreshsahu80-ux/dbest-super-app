@@ -51,6 +51,24 @@ const style=document.createElement('style');style.textContent=`
 .dbestCheckoutRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #dfe7f4}
 .dbestCheckoutRow:last-child{border:0}.dbestCheckoutRow b{font-size:13px}.dbestCheckoutRow small{display:block;color:#637188}
 .dbestCheckoutRow .qtyControl{flex-shrink:0}.dbestCartBusy{opacity:.72;pointer-events:none}.dbestSpin{display:inline-block;width:14px;height:14px;border:2px solid #7c9fd3;border-top-color:#174b9e;border-radius:50%;animation:dbestSpin .55s linear infinite;vertical-align:middle;margin-right:6px}@keyframes dbestSpin{to{transform:rotate(360deg)}}
+
+.shopPage .marketCategoryCarousel{height:190px;margin:0 0 16px;position:relative;border-radius:24px;overflow:hidden;box-shadow:0 16px 34px rgba(19,45,95,.19)}
+.shopPage .marketCategoryCarousel .marketPromoTrack{height:100%;display:flex;overflow:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.shopPage .marketCategoryCarousel .marketPromoTrack::-webkit-scrollbar{display:none}
+.shopPage .marketCategoryCarousel .marketPromoSlide{flex:0 0 100%;height:100%;padding:24px 22px 29px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;scroll-snap-align:start;color:#fff;position:relative;overflow:hidden;background:linear-gradient(115deg,#123b88,#2065e7 64%,#7160e9)}
+.shopPage .marketCategoryCarousel .marketPromoSlide:after{content:"";position:absolute;width:205px;height:205px;border-radius:50%;right:-38px;top:-65px;background:rgba(255,255,255,.12);box-shadow:0 0 0 34px rgba(255,255,255,.06)}
+.shopPage .marketCategoryCarousel .marketPromoSlideFresh{background:linear-gradient(115deg,#087861,#19a582 64%,#6ac98c)}
+.shopPage .marketCategoryCarousel .marketPromoSlideFood{background:linear-gradient(115deg,#963b26,#e07a32 64%,#edae48)}
+.shopPage .marketCategoryCarousel .marketPromoSlide small,.shopPage .marketCategoryCarousel .marketPromoSlide b,.shopPage .marketCategoryCarousel .marketPromoSlide span,.shopPage .marketCategoryCarousel .marketPromoSlide button{position:relative;z-index:1}
+.shopPage .marketCategoryCarousel .marketPromoSlide small{font-size:10px;letter-spacing:1.1px;font-weight:900;opacity:.88}
+.shopPage .marketCategoryCarousel .marketPromoSlide b{font-size:24px;line-height:1.16}
+.shopPage .marketCategoryCarousel .marketPromoSlide span{font-size:13px;line-height:1.35;max-width:84%;opacity:.94}
+.shopPage .marketCategoryCarousel .marketPromoSlide button{margin-top:3px;border:1px solid rgba(255,255,255,.5);border-radius:999px;background:rgba(255,255,255,.17);color:#fff;padding:8px 13px;font-size:11px;font-weight:850}
+.shopPage .marketCategoryCarousel .marketPromoDots{position:absolute;right:14px;bottom:12px;display:flex;gap:6px;z-index:2}
+.shopPage .marketCategoryCarousel .marketPromoDots button{width:8px;height:8px;padding:0;border:0;border-radius:9px;background:#ffffff80}
+.shopPage .marketCategoryCarousel .marketPromoDots button.on{width:21px;background:#fff}
+@media(max-width:600px){.shopPage .marketCategoryCarousel{height:184px}}
+@media(max-width:420px){.shopPage .marketCategoryCarousel{height:176px}.shopPage .marketCategoryCarousel .marketPromoSlide{padding:18px 17px 27px}.shopPage .marketCategoryCarousel .marketPromoSlide b{font-size:21px}.shopPage .marketCategoryCarousel .marketPromoSlide span{font-size:12px;max-width:91%}}
 `;document.head.appendChild(style);
 function getType(){try{return marketState.type||'restaurant'}catch(_){return 'restaurant'}}
 function cart(type){try{return marketCart(type)||[]}catch(_){return []}}
