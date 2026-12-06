@@ -1,6 +1,33 @@
 (function(){
 'use strict';
 const style=document.createElement('style');style.textContent=`
+.marketHubPage .marketPromoCarousel{height:146px;margin:0 0 12px;position:relative;border-radius:22px;overflow:hidden;box-shadow:0 12px 28px rgba(19,45,95,.16)}
+.marketHubPage .marketPromoTrack{height:100%;display:flex;overflow:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.marketHubPage .marketPromoTrack::-webkit-scrollbar{display:none}
+.marketHubPage .marketPromoSlide{flex:0 0 100%;height:100%;padding:16px 18px 22px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;scroll-snap-align:start;color:#fff;background:linear-gradient(115deg,#123b88,#2065e7 64%,#7160e9);position:relative;overflow:hidden}
+.marketHubPage .marketPromoSlide:after{content:"";position:absolute;width:165px;height:165px;border-radius:50%;right:-35px;top:-50px;background:rgba(255,255,255,.12);box-shadow:0 0 0 28px rgba(255,255,255,.06)}
+.marketHubPage .marketPromoSlideFresh{background:linear-gradient(115deg,#087861,#19a582 64%,#6ac98c)}
+.marketHubPage .marketPromoSlideFood{background:linear-gradient(115deg,#963b26,#e07a32 64%,#edae48)}
+.marketHubPage .marketPromoSlide small,.marketHubPage .marketPromoSlide b,.marketHubPage .marketPromoSlide span,.marketHubPage .marketPromoSlide button{position:relative;z-index:1}
+.marketHubPage .marketPromoSlide small{font-size:9px;letter-spacing:1px;font-weight:900;opacity:.86}
+.marketHubPage .marketPromoSlide b{font-size:20px;line-height:1.15}
+.marketHubPage .marketPromoSlide span{font-size:11px;line-height:1.3;max-width:84%;opacity:.92}
+.marketHubPage .marketPromoSlide button{margin-top:4px;border:1px solid rgba(255,255,255,.48);border-radius:999px;background:rgba(255,255,255,.16);color:white;padding:6px 11px;font-size:10px;font-weight:850}
+.marketHubPage .marketPromoDots{position:absolute;right:12px;bottom:9px;display:flex;gap:5px;z-index:2}
+.marketHubPage .marketPromoDots button{width:7px;height:7px;padding:0;border:0;border-radius:9px;background:#ffffff80}
+.marketHubPage .marketPromoDots button.on{width:19px;background:#fff}
+.marketHubPage .marketHubTabs{display:flex;gap:8px;margin:0 0 10px;padding:4px;border-radius:14px;background:#eaf0fb}
+.marketHubPage .marketHubTabs button{flex:1;min-height:39px;border:0;border-radius:11px;background:transparent;color:#49607d;font-size:12px;font-weight:850}
+.marketHubPage .marketHubTabs button.on{background:#fff;color:#174da7;box-shadow:0 3px 10px #17315b17}
+.marketHubPage #marketHubSearchPanel[hidden],.marketHubPage #marketHubStorePanel[hidden]{display:none!important}
+.marketHubPage .marketHubSearchPanel{padding:12px;margin:0 0 12px;border:1px solid #dce5f2;border-radius:17px;background:#fff}
+.marketHubPage .marketHubSearchPanel form{display:flex;gap:8px}
+.marketHubPage .marketHubSearchPanel input{flex:1;min-width:0;height:46px;border:1px solid #d8e1ef;border-radius:13px;padding:0 12px;color:#19324f;font-size:14px}
+.marketHubPage .marketHubSearchPanel form button{border:0;border-radius:13px;background:#1762e9;color:#fff;padding:0 16px;font-weight:850}
+.marketHubPage .marketHubSearchPanel>small{display:block;margin:7px 2px 0;color:#6b7890;font-size:10px}
+.marketHubPage .marketHubGrid{margin-top:0!important}
+@media(max-width:420px){.marketHubPage .marketPromoCarousel{height:132px}.marketHubPage .marketPromoSlide{padding:12px 14px 20px}.marketHubPage .marketPromoSlide b{font-size:18px}.marketHubPage .marketPromoSlide span{max-width:90%;font-size:10px}}
+
 .marketHubGrid{gap:12px!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch!important}
 .marketHubCard{height:148px!important;min-height:148px!important;max-height:148px!important;position:relative!important;padding:14px!important;justify-content:flex-end!important;overflow:hidden!important;background:linear-gradient(135deg,#ffffff,#edf4ff)!important;color:#19385e!important;border:1px solid #dce6f5!important;box-shadow:0 5px 16px #153c7020!important}
 .marketHubCard:nth-child(2){background:linear-gradient(135deg,#fff,#fff0e8)!important}
