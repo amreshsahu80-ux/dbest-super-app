@@ -294,7 +294,8 @@
             audio.addEventListener("ended", function () { speechStatus.textContent = "Voice finished. Use the player to replay."; });
             audio.addEventListener("error", function () { speak.textContent="Use device voice"; fallbackToDeviceVoice(); });
             row.appendChild(audio); speak.textContent="▶ Play voice";
-            speechStatus.textContent="Voice is ready. Tap Play voice or the audio player to hear the reply.";
+            speechStatus.textContent="Starting spoken reply…";
+            playGeneratedAudio(audio);
           }).catch(function () {
             speechFailed=true; speak.textContent = "🔊 Listen again";
             fallbackToDeviceVoice();
@@ -333,7 +334,7 @@
     var auth = currentSessionToken(); if (!auth) return Promise.reject(Error("session_required"));
     var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
     var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
-    return fetch("/api/runtime-config?mode=saathi-assist", { method:"POST", headers:headers, credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(25000), body:JSON.stringify({ action:"speech", text:text, language:locale, aiConsent:true }) })
+    return fetch("/api/runtime-config?mode=saathi-assist", { method:"POST", headers:headers, credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(33000), body:JSON.stringify({ action:"speech", text:text, language:locale, aiConsent:true }) })
       .then(function (res) { if (!res.ok || !/^audio\//i.test(res.headers.get("content-type") || "")) throw Error("voice_unavailable"); return res.blob(); })
       .then(function (blob) { if (!blob.size) throw Error("empty_audio"); var audio=document.createElement("audio"); audio.src=URL.createObjectURL(blob); return audio; });
   }
