@@ -39,3 +39,20 @@ assert 'new LinearLayout.LayoutParams(0, dp(48), 1.5f)' in role_card, "Workspace
 assert 'new LinearLayout.LayoutParams(0, dp(48), 0.72f)' in role_card, "Join button minimum touch height changed"
 assert 'card.setOnClickListener(v -> openPortal(title, loginPath));' in role_card, "Card tap must open workspace, not onboarding"
 print("PASS: role-card accessibility, narrow-screen text, and independent 48dp actions")
+
+# Notification consent and role changes must remain guarded across Home navigation.
+assert 'partnerTestPush.setHomeVisible(true);' in source
+assert 'partnerTestPush.setHomeVisible(false);' in source
+assert 'partnerTestPush.onWorkspaceSelected(canonicalRole);' in source
+assert 'cancelPendingFileChooser();' in source
+assert 'cancelPendingLocationPrompt();' in source
+push_target = source.split('private void openTrustedPushTarget(Intent intent) {', 1)[1].split('@Override protected void onNewIntent', 1)[0]
+assert 'getBoolean("enabled", false)' in push_target
+assert 'getBoolean("bound", false)' in push_target
+assert 'role.equals(account.getString("bound_role", ""))' in push_target
+assert 'openPortal("Vendor", "/Vendor")' in push_target
+assert 'openPortal("Vaahak", "/vaahak")' in push_target
+assert 'openPortal("Service Partner", "/ServicePartnerDashboard")' in push_target
+print("PASS: notification consent, role binding and workspace lifecycle safeguards")
+
+
