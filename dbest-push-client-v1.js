@@ -44,7 +44,7 @@ function isMemberHome(){if(!isMemberApp())return false;const overlay=document.qu
 function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path==='/'||path==='/index.html'))}
 function removeFloating(){
   document.getElementById('dbestPushEnable')?.remove();document.getElementById('dbestPushToast')?.remove();
-  if(!isMemberHome())return;
+  if(!isMemberApp())return;
   const seen=new Set(),targets=[];
   const nodes=Array.from(document.querySelectorAll('*'));
   for(const node of nodes){
