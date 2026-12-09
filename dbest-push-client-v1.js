@@ -45,6 +45,23 @@ function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path=
 function removeFloating(){
   document.getElementById('dbestPushEnable')?.remove();
   document.getElementById('dbestPushToast')?.remove();
+  // Hide only a bottom-of-screen notification control identified by its own
+  // label or bell icon. Keep its box measurable so the home assistant can use
+  // the same action row; never infer controls from tile position alone.
+  const nodes=Array.from(document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex]'));
+  for(const n of nodes){
+    if(n.id==='dbestPushEnable'||n.id==='dbestPushToast')continue;
+    const r=n.getBoundingClientRect(),s=getComputedStyle(n);
+    if(!r.width||!r.height||r.bottom<innerHeight*.68||s.display==='none'||s.visibility==='hidden')continue;
+    const label=[n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('data-tooltip'),n.innerText||n.textContent].filter(Boolean).join(' ').replace(/\\s+/g,' ').trim();
+    const exactBell=/^(?:🔔|🔔\\s*(?:notifications?|push|alerts?)|notifications?|push notifications?|enable push|alerts?)$/i.test(label);
+    if(!exactBell)continue;
+    window.__DBEST_HOME_NOTIFICATION_ROW={top:r.top,height:r.height,bottom:r.bottom};
+    n.style.setProperty('visibility','hidden','important');
+    n.style.setProperty('pointer-events','none','important');
+    n.setAttribute('aria-hidden','true');
+    window.dispatchEvent(new CustomEvent('dbest-home-action-row'));
+  }
 }
 async function autoSetup(){
   const id=ident();
