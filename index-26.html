@@ -2135,20 +2135,24 @@ function serviceArt(id,icon){
 }
 function renderTile(s){
   let media=serviceMedia(s[0]), vids=(media.videos||[]), posters=(media.posters||[]), labels=(media.labels||[]);
-  return `<button class="tile service-${s[0]}" onclick="openService('${s[0]}')">
+  const safeHtml=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  const safeJson=value=>safeHtml(JSON.stringify(value));
+  const poster=posters[0]||"";
+  return `<button class="tile service-${safeHtml(s[0])}" onclick="openService('${safeHtml(s[0])}')">
     <div class="tileIn">
-      <div class="tileVisual singleVideo" data-clips='${JSON.stringify(vids)}' data-posters='${JSON.stringify(posters)}' data-labels='${JSON.stringify(labels)}'>
-        <span class="tileTag">${serviceTag(s[0])}</span>
-        <video class="tileVideo show" muted playsinline preload="none" poster="${posters[0]||''}"></video>
-        <video class="tileVideo" muted playsinline preload="none" poster="${posters[1]||posters[0]||''}"></video>
+      <div class="tileVisual singleVideo" data-clips='${safeJson(vids)}' data-posters='${safeJson(posters)}' data-labels='${safeJson(labels)}'>
+        <span class="tileTag">${safeHtml(serviceTag(s[0]))}</span>
+        <img class="tilePosterFallback" src="${safeHtml(poster)}" alt="" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0" onerror="this.style.display='none'">
+        <video class="tileVideo show" muted playsinline preload="none" poster="${safeHtml(poster)}" style="background:transparent!important;z-index:1"></video>
+        <video class="tileVideo" muted playsinline preload="none" poster="${safeHtml(posters[1]||poster)}" style="background:transparent!important;z-index:1"></video>
         <span class="tileMediaShade"></span>
-        <span class="tileCurrent">${labels[0]||""}</span>
-        <span class="tileHd">${media.badge||"HD VIDEO FLOW"}</span>
+        <span class="tileCurrent">${safeHtml(labels[0]||"")}</span>
+        <span class="tileHd">${safeHtml(media.badge||"HD VIDEO FLOW")}</span>
         <span class="tileSeq">1 / ${vids.length||1}</span>
       </div>
       <div class="tileBody">
-        <b>${s[1]}</b>
-        <small>${s[4]}</small>
+        <b>${safeHtml(s[1])}</b>
+        <small>${safeHtml(s[4])}</small>
       </div>
       <div class="tileCta">Open Section →</div>
     </div>
