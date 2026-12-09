@@ -54,9 +54,12 @@ function removeFloating(){
     const r=n.getBoundingClientRect(),s=getComputedStyle(n);
     if(!r.width||!r.height||r.bottom<innerHeight*.68||s.display==='none'||s.visibility==='hidden')continue;
     const label=[n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('data-tooltip'),n.innerText||n.textContent].filter(Boolean).join(' ').replace(/\\s+/g,' ').trim();
-    const exactBell=/^(?:🔔|🔔\\s*(?:notifications?|push|alerts?)|notifications?|push notifications?|enable push|alerts?)$/i.test(label);
-    if(!exactBell)continue;
+    const labelledNotification=/\\b(?:notifications?|push|alerts?)\\b/i.test(label);
+    const bellOnly=label.includes('🔔')&&label.length<80;
+    if(!labelledNotification&&!bellOnly)continue;
     window.__DBEST_HOME_NOTIFICATION_ROW={top:r.top,height:r.height,bottom:r.bottom};
+    if(n.getAttribute('data-dbest-home-notification-hidden')==='1')continue;
+    n.setAttribute('data-dbest-home-notification-hidden','1');
     n.style.setProperty('visibility','hidden','important');
     n.style.setProperty('pointer-events','none','important');
     n.setAttribute('aria-hidden','true');
