@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),KEY=String(cfg.supabasePublishableKey||'');
-if(!BASE||!KEY||!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))return;
+const supportsPush=!!(BASE&&KEY&&('serviceWorker'in navigator)&&('PushManager'in window)&&('Notification'in window));
 const API=BASE+'/functions/v1/push-notification-live';
 const path=location.pathname.toLowerCase();
 function ident(){
@@ -40,7 +40,7 @@ async function disable(){
 }
 function notice(t,ok=true){let n=document.getElementById('dbestPushToast');if(!n){n=document.createElement('div');n.id='dbestPushToast';n.style.cssText='position:fixed;left:14px;right:14px;bottom:76px;max-width:520px;margin:auto;z-index:2147483647;padding:12px 14px;border-radius:14px;font:800 13px system-ui;box-shadow:0 12px 35px #0003';document.body.appendChild(n)}n.textContent=t;n.style.background=ok?'#eafff3':'#fff0f0';n.style.color=ok?'#146b43':'#9b2525';n.style.display='block';clearTimeout(n._t);n._t=setTimeout(()=>n.style.display='none',3500)}
 async function update(){const b=document.getElementById('dbestPushEnable');if(!b)return;let on=false;try{const reg=await navigator.serviceWorker.getRegistration('/');on=Notification.permission==='granted'&&!!(await reg?.pushManager.getSubscription())}catch(_){}b.textContent=on?'🔔 Push ON':'🔔 Enable Push';b.style.background=on?'#176b42':'#175cff';b.onclick=on?disable:enable}
-function isMemberHome(){const id=ident();if(!id||id.type!=='Member'||(path!=='/'&&path!=='/index.html'))return false;const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}
+function isMemberHome(){if(path!=='/'&&path!=='/index.html')return false;const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}
 function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path==='/'||path==='/index.html'))}
 function removeFloating(){
   document.getElementById('dbestPushEnable')?.remove();document.getElementById('dbestPushToast')?.remove();
@@ -75,7 +75,7 @@ let autoSetupStarted=false;
 async function autoSetup(){
   const id=ident();
   const supportedPortal=!!(id&&['Vendor','Vaahak','Service Partner'].includes(id.type));
-  if(autoSetupStarted||(!isMemberApp()&&!supportedPortal)||Notification.permission!=='granted')return;
+  if(!supportsPush||autoSetupStarted||(!isMemberApp()&&!supportedPortal)||Notification.permission!=='granted')return;
   if(!id)return;
   autoSetupStarted=true;
   try{
@@ -91,5 +91,5 @@ function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAni
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
 const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
-window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v5'};
+window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v6'};
 })();
