@@ -44,15 +44,31 @@ function isMemberHome(){const id=ident();if(!id||id.type!=='Member'||(path!=='/'
 function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path==='/'||path==='/index.html'))}
 function removeFloating(){
   document.getElementById('dbestPushEnable')?.remove();document.getElementById('dbestPushToast')?.remove();
-  if(path!=='/'&&path!=='/index.html'||ident()?.type!=='Member')return;
-  document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex],div').forEach(node=>{
-    if(node.id==='dbestSaathiLauncher'||node.closest('#dbestSaathiLauncher'))return;
-    const label=[node.getAttribute('aria-label'),node.getAttribute('title'),node.innerText||node.textContent].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
-    if(!/(?:notification|app alerts|whatsapp|whats app|🔔)/i.test(label))return;
-    const style=getComputedStyle(node),rect=node.getBoundingClientRect(),hasActionChild=!!node.querySelector('button,a,[role="button"],[onclick],[tabindex]'),interactive=node.matches('button,a,[role="button"],[onclick],[tabindex]')||(node.tagName==='DIV'&&style.cursor==='pointer'&&!hasActionChild);
-    if(!interactive)return;
-    if(rect.width<20||rect.height<20||style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)return;
-    if(style.position==='fixed'||style.position==='sticky'||rect.bottom>=innerHeight-180)node.remove();
+  if(!isMemberHome())return;
+  const nodes=Array.from(document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex],div'));
+  const matches=[];
+  for(const node of nodes){
+    if(node.id==='dbestSaathiLauncher'||node.closest('#dbestSaathiLauncher')||node.closest('#dbestSaathiPanel'))continue;
+    const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
+    if(rect.width<20||rect.height<20||style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)continue;
+    const fixed=style.position==='fixed'||style.position==='sticky'||rect.bottom>=innerHeight-180;
+    if(!fixed||rect.bottom<innerHeight-210)continue;
+    const imageLabel=Array.from(node.querySelectorAll('img')).map(img=>[img.alt,img.title,img.src].join(' ')).join(' ');
+    const label=[node.getAttribute('aria-label'),node.getAttribute('title'),node.innerText||node.textContent,imageLabel].filter(Boolean).join(' ').replace(/\\s+/g,' ').trim();
+    const named=/(?:notification|app alerts|whatsapp|whats app|🔔|bell|push alert)/i.test(label);
+    const bottomLeftIcon=rect.left<130&&rect.width<=140&&rect.height<=140;
+    const actionable=node.matches('button,a,[role="button"],[onclick],[tabindex]')||(node.tagName==='DIV'&&style.cursor==='pointer');
+    if(actionable&&(named||bottomLeftIcon))matches.push(node);
+  }
+  matches.forEach(node=>{
+    if(!node.isConnected)return;
+    const rect=node.getBoundingClientRect();
+    const wrapper=node.parentElement;
+    node.remove();
+    if(wrapper&&wrapper!==document.body){
+      const wr=wrapper.getBoundingClientRect(),ws=getComputedStyle(wrapper);
+      if((ws.position==='fixed'||ws.position==='sticky')&&wr.bottom>=innerHeight-180&&wr.width>innerWidth*.7&&!wrapper.querySelector('#dbestSaathiLauncher')&&!wrapper.querySelector('button,a,[role="button"],[onclick],[tabindex]'))wrapper.remove();
+    }
   });
 }
 let autoSetupStarted=false;
@@ -75,5 +91,5 @@ function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAni
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
 const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
-window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v4'};
+window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v5'};
 })();
