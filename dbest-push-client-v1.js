@@ -40,7 +40,7 @@ async function disable(){
 }
 function notice(t,ok=true){let n=document.getElementById('dbestPushToast');if(!n){n=document.createElement('div');n.id='dbestPushToast';n.style.cssText='position:fixed;left:14px;right:14px;bottom:76px;max-width:520px;margin:auto;z-index:2147483647;padding:12px 14px;border-radius:14px;font:800 13px system-ui;box-shadow:0 12px 35px #0003';document.body.appendChild(n)}n.textContent=t;n.style.background=ok?'#eafff3':'#fff0f0';n.style.color=ok?'#146b43':'#9b2525';n.style.display='block';clearTimeout(n._t);n._t=setTimeout(()=>n.style.display='none',3500)}
 async function update(){const b=document.getElementById('dbestPushEnable');if(!b)return;let on=false;try{const reg=await navigator.serviceWorker.getRegistration('/');on=Notification.permission==='granted'&&!!(await reg?.pushManager.getSubscription())}catch(_){}b.textContent=on?'🔔 Push ON':'🔔 Enable Push';b.style.background=on?'#176b42':'#175cff';b.onclick=on?disable:enable}
-function isMemberHome(){if(path!=='/'&&path!=='/index.html')return false;const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}
+function isMemberHome(){if(!isMemberApp())return false;const overlay=document.querySelector("#m > .sectionOverlay");if(!overlay)return true;const r=overlay.getBoundingClientRect();return getComputedStyle(overlay).display==="none"||r.width<innerWidth*.8||r.height<innerHeight*.8}
 function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path==='/'||path==='/index.html'))}
 function removeFloating(){
   document.getElementById('dbestPushEnable')?.remove();document.getElementById('dbestPushToast')?.remove();
@@ -48,7 +48,7 @@ function removeFloating(){
   const seen=new Set(),targets=[];
   const nodes=Array.from(document.querySelectorAll('*'));
   for(const node of nodes){
-    if(node.id==='dbestSaathiLauncher'||node.closest('#dbestSaathiLauncher')||node.closest('#dbestSaathiPanel'))continue;
+    if(node.matches('.dbest-saathi-launcher,.dbest-saathi-panel')||node.closest('.dbest-saathi-launcher,.dbest-saathi-panel,#dbestSaathiLauncher,#dbestSaathiPanel'))continue;
     const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
     if(rect.width<18||rect.height<18||style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)continue;
     if(rect.bottom<innerHeight-220)continue;
