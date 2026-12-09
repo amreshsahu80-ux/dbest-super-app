@@ -245,19 +245,20 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Center Saathi in the measured bottom action row when its notification
-    // control exists. On shells without that control, place it in the bottom
-    // reserved action strip instead of over the last service tiles.
-    launcher.style.setProperty("left","50%","important");
+    // Keep Saathi in the home document flow, immediately after the service
+    // grid. This keeps it reachable near the bottom without covering tiles or
+    // relying on the app shell's clipped fixed-action strip.
+    var grid=document.getElementById("grid");
+    if(grid&&launcher.parentElement!==grid.parentElement)grid.insertAdjacentElement("afterend",launcher);
+    launcher.style.setProperty("position","relative","important");
+    launcher.style.setProperty("left","auto","important");
     launcher.style.setProperty("right","auto","important");
+    launcher.style.setProperty("top","auto","important");
     launcher.style.setProperty("bottom","auto","important");
-    launcher.style.setProperty("transform","translate(-50%,-50%)","important");
-    var row=window.__DBEST_HOME_NOTIFICATION_ROW;
-    if(row&&Number.isFinite(row.top)&&row.height>0){
-      launcher.style.setProperty("top",(row.top+row.height/2)+"px","important");
-    }else{
-      launcher.style.setProperty("top","calc(100% + 110px)","important");
-    }
+    launcher.style.setProperty("transform","none","important");
+    launcher.style.setProperty("display","flex","important");
+    launcher.style.setProperty("width","fit-content","important");
+    launcher.style.setProperty("margin","16px auto 20px","important");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
