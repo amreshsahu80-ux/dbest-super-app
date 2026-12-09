@@ -245,20 +245,20 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Keep Saathi in the home document flow, immediately after the service
-    // grid. This keeps it reachable near the bottom without covering tiles or
-    // relying on the app shell's clipped fixed-action strip.
-    var grid=document.getElementById("grid");
-    if(grid&&launcher.parentElement!==grid.parentElement)grid.insertAdjacentElement("afterend",launcher);
-    launcher.style.setProperty("position","relative","important");
-    launcher.style.setProperty("left","auto","important");
+    // Pin Saathi into the app's fixed bottom action area. Mount directly
+    // under <html> so transforms on the scrolling page cannot clip the launcher.
+    var root=document.documentElement;
+    if(root&&launcher.parentElement!==root)root.appendChild(launcher);
+    launcher.style.setProperty("position","fixed","important");
+    launcher.style.setProperty("left","50%","important");
     launcher.style.setProperty("right","auto","important");
     launcher.style.setProperty("top","auto","important");
-    launcher.style.setProperty("bottom","auto","important");
-    launcher.style.setProperty("transform","none","important");
+    launcher.style.setProperty("bottom","calc(env(safe-area-inset-bottom) + 20px)","important");
+    launcher.style.setProperty("transform","translateX(-50%)","important");
     launcher.style.setProperty("display","flex","important");
-    launcher.style.setProperty("width","fit-content","important");
-    launcher.style.setProperty("margin","16px auto 20px","important");
+    launcher.style.setProperty("z-index","2147483647","important");
+    launcher.style.removeProperty("margin");
+    launcher.style.removeProperty("width");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
