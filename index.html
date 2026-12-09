@@ -17,10 +17,13 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261206-mobile-performance-v24';
+        const BUILD='20261209-edge-swipe-guard-v25';
         const r=await fetch('./index-26.html?v='+BUILD,{cache:'no-store'});
         if(!r.ok)throw new Error('Unable to load application');
         let html=await r.text();
+        // Keep edge swipes from chaining into browser back/forward navigation.
+        // Horizontal carousels keep their own scrolling behavior.
+        html=html.replace('</head>','<style id="dbest-edge-swipe-guard">html,body{overscroll-behavior-x:none}#m,.sectionOverlay,.sectionPage,.sectionContent{overscroll-behavior-x:contain}</style></head>');
         // Expose read-only live master catalogue within the existing Marketplace hub.
         // This does not modify the vendor checkout, pricing or stock workflows.
         // Customer Marketplace must not inject vendor portal controls into the loaded app.
