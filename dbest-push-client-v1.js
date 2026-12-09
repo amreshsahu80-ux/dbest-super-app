@@ -45,31 +45,28 @@ function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path=
 function removeFloating(){
   document.getElementById('dbestPushEnable')?.remove();document.getElementById('dbestPushToast')?.remove();
   if(!isMemberHome())return;
-  const nodes=Array.from(document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex],div'));
-  const matches=[];
+  const seen=new Set(),targets=[];
+  const nodes=Array.from(document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex],div,img,svg'));
   for(const node of nodes){
     if(node.id==='dbestSaathiLauncher'||node.closest('#dbestSaathiLauncher')||node.closest('#dbestSaathiPanel'))continue;
     const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
-    if(rect.width<20||rect.height<20||style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)continue;
-    const fixed=style.position==='fixed'||style.position==='sticky'||rect.bottom>=innerHeight-180;
-    if(!fixed||rect.bottom<innerHeight-210)continue;
-    const imageLabel=Array.from(node.querySelectorAll('img')).map(img=>[img.alt,img.title,img.src].join(' ')).join(' ');
+    if(rect.width<18||rect.height<18||style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)continue;
+    if(rect.bottom<innerHeight-220)continue;
+    const imageLabel=node.matches('img,svg')?[node.getAttribute('alt'),node.getAttribute('title'),node.getAttribute('src'),node.getAttribute('aria-label')].filter(Boolean).join(' '):Array.from(node.querySelectorAll('img')).map(img=>[img.alt,img.title,img.src].join(' ')).join(' ');
     const label=[node.getAttribute('aria-label'),node.getAttribute('title'),node.innerText||node.textContent,imageLabel].filter(Boolean).join(' ').replace(/\\s+/g,' ').trim();
     const named=/(?:notification|app alerts|whatsapp|whats app|🔔|bell|push alert)/i.test(label);
-    const bottomLeftIcon=rect.left<130&&rect.width<=140&&rect.height<=140;
-    const actionable=node.matches('button,a,[role="button"],[onclick],[tabindex]')||(node.tagName==='DIV'&&style.cursor==='pointer');
-    if(actionable&&(named||bottomLeftIcon))matches.push(node);
-  }
-  matches.forEach(node=>{
-    if(!node.isConnected)return;
-    const rect=node.getBoundingClientRect();
-    const wrapper=node.parentElement;
-    node.remove();
-    if(wrapper&&wrapper!==document.body){
-      const wr=wrapper.getBoundingClientRect(),ws=getComputedStyle(wrapper);
-      if((ws.position==='fixed'||ws.position==='sticky')&&wr.bottom>=innerHeight-180&&wr.width>innerWidth*.7&&!wrapper.querySelector('#dbestSaathiLauncher')&&!wrapper.querySelector('button,a,[role="button"],[onclick],[tabindex]'))wrapper.remove();
+    const bottomLeftIcon=rect.left<150&&rect.width<=145&&rect.height<=145;
+    if(!named&&!bottomLeftIcon)continue;
+    let target=node;
+    if(node.matches('img,svg'))target=node.closest('button,a,[role="button"],[onclick],[tabindex]')||node.parentElement||node;
+    if(bottomLeftIcon&&target.parentElement&&target.parentElement!==document.body){
+      const pr=target.parentElement.getBoundingClientRect();
+      if(pr.left<150&&pr.bottom>=innerHeight-220&&pr.width<=160&&pr.height<=160)target=target.parentElement;
     }
-  });
+    if(!seen.has(target)){seen.add(target);targets.push(target)}
+  }
+  targets.sort((a,b)=>{const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return (y.width*y.height)-(x.width*x.height)});
+  targets.forEach(node=>{if(node.isConnected)node.remove()});
 }
 let autoSetupStarted=false;
 async function autoSetup(){
@@ -91,5 +88,5 @@ function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAni
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
 const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
-window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v6'};
+window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v7'};
 })();
