@@ -43,34 +43,9 @@ async function update(){const b=document.getElementById('dbestPushEnable');if(!b
 function isMemberHome(){if(!isMemberApp())return false;const overlay=document.querySelector("#m > .sectionOverlay");if(!overlay)return true;const r=overlay.getBoundingClientRect();return getComputedStyle(overlay).display==="none"||r.width<innerWidth*.8||r.height<innerHeight*.8}
 function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path==='/'||path==='/index.html'))}
 function removeFloating(){
-  document.getElementById('dbestPushEnable')?.remove();document.getElementById('dbestPushToast')?.remove();
-  if(!isMemberApp())return;
-  const seen=new Set(),targets=[];
-  const nodes=Array.from(document.querySelectorAll('*'));
-  for(const node of nodes){
-    if(node.matches('.dbest-saathi-launcher,.dbest-saathi-panel')||node.closest('.dbest-saathi-launcher,.dbest-saathi-panel,#dbestSaathiLauncher,#dbestSaathiPanel'))continue;
-    const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
-    if(rect.width<18||rect.height<18||style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)continue;
-    if(rect.bottom<innerHeight-220)continue;
-    const imageLabel=node.matches('img,svg')?[node.getAttribute('alt'),node.getAttribute('title'),node.getAttribute('src'),node.getAttribute('aria-label')].filter(Boolean).join(' '):Array.from(node.querySelectorAll('img')).map(img=>[img.alt,img.title,img.src].join(' ')).join(' ');
-    const label=[node.getAttribute('aria-label'),node.getAttribute('title'),node.innerText||node.textContent,imageLabel].filter(Boolean).join(' ').replace(/\\s+/g,' ').trim();
-    const named=/(?:notification|app alerts|whatsapp|whats app|🔔|bell|push alert)/i.test(label);
-    const bottomLeftIcon=rect.left<150&&rect.width<=160&&rect.height<=160;
-    const bottomStripFrame=node.tagName==='IFRAME'&&rect.height<=190&&rect.width>=innerWidth*.65;
-    const bottomBar=(style.position==='fixed'||style.position==='sticky')&&rect.top>=innerHeight-220&&rect.height<=190&&rect.width>=innerWidth*.65;
-    if(!named&&!bottomLeftIcon&&!bottomStripFrame&&!bottomBar)continue;
-    let target=node;
-    if(node.matches('img,svg'))target=node.closest('button,a,[role="button"],[onclick],[tabindex]')||node.parentElement||node;
-    if((bottomLeftIcon||bottomStripFrame||bottomBar)&&target.parentElement&&target.parentElement!==document.body){
-      const pr=target.parentElement.getBoundingClientRect();
-      if(pr.left<150&&pr.bottom>=innerHeight-220&&pr.width<=180&&pr.height<=180)target=target.parentElement;
-    }
-    if(!seen.has(target)){seen.add(target);targets.push(target)}
-  }
-  targets.sort((a,b)=>{const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return (y.width*y.height)-(x.width*x.height)});
-  targets.forEach(node=>{if(node.isConnected)node.remove()});
+  document.getElementById('dbestPushEnable')?.remove();
+  document.getElementById('dbestPushToast')?.remove();
 }
-let autoSetupStarted=false;
 async function autoSetup(){
   const id=ident();
   const supportedPortal=!!(id&&['Vendor','Vaahak','Service Partner'].includes(id.type));
