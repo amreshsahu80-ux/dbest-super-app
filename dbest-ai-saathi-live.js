@@ -209,7 +209,9 @@
       launcher.style.removeProperty("transform");
       return;
     }
-    var insideSection = document.body.classList.contains("sectionOpen") || !!document.querySelector(".sectionOverlay");
+    var activeOverlay = document.querySelector("#m > .sectionOverlay");
+    var overlayRect = activeOverlay && activeOverlay.getBoundingClientRect();
+    var insideSection = !!(activeOverlay && overlayRect && getComputedStyle(activeOverlay).display !== "none" && overlayRect.width >= innerWidth * 0.8 && overlayRect.height >= innerHeight * 0.8);
     launcher.hidden = insideSection;
 
     // Recheck previously hidden controls when another WhatsApp button is injected.
