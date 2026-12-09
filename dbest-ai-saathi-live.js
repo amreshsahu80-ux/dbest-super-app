@@ -245,13 +245,19 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Place Saathi within the bottom white action bar. Its fixed bottom edge is
-    // intentionally aligned with the bell and WA controls, without a Y transform.
+    // Center Saathi in the measured bottom action row when its notification
+    // control exists. On shells without that control, place it in the bottom
+    // reserved action strip instead of over the last service tiles.
     launcher.style.setProperty("left","50%","important");
     launcher.style.setProperty("right","auto","important");
-    launcher.style.setProperty("top","auto","important");
-    launcher.style.setProperty("bottom","14px","important");
-    launcher.style.setProperty("transform","translateX(-50%)","important");
+    launcher.style.setProperty("bottom","auto","important");
+    launcher.style.setProperty("transform","translate(-50%,-50%)","important");
+    var row=window.__DBEST_HOME_NOTIFICATION_ROW;
+    if(row&&Number.isFinite(row.top)&&row.height>0){
+      launcher.style.setProperty("top",(row.top+row.height/2)+"px","important");
+    }else{
+      launcher.style.setProperty("top","calc(100% - 58px)","important");
+    }
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
