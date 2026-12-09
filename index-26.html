@@ -1429,7 +1429,7 @@ body.sectionOpen{overflow:hidden}
 <section id="services"><div class="head"><div><h2 id="all">All Services</h2><small id="sub">Browse freely. Login is required only when you transact.</small></div><div class="toggle"><button id="tv" class="on" onclick="setView('tile')">▦ Tile</button><button id="sv" onclick="setView('side')">☷ Side</button></div></div><div id="grid" class="grid"></div></section></main>
 <div class="foot"><div class="w"><b style="color:#fff">DBest</b><p>Sarwashresth Services OPC Pvt. Ltd. — travel, insurance, finance, government applications and everyday services.</p></div></div><div id="m"></div><div id="payTransition" class="paymentTransition"><div class="paymentTransitionCard"><div class="paymentTransitionSpinner"></div><h3 style="margin:0 0 6px">Preparing Payment</h3><small id="payTransitionText" style="color:#687386">Saving application and preparing the PayU review page…</small></div></div>
 <script>
-window.__DBEST_BUILD__="5.3.1-member-tiles-recovery";
+window.__DBEST_BUILD__="5.3.2-member-tiles-render-guard";
 const $=id=>document.getElementById(id), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tiers={starter:{name:"Starter",price:0,badge:"✨"},leader:{name:"Leader Promoter",price:999,badge:"👑"},prime:{name:"Prime Promoter",price:599,badge:"💎"},promoter:{name:"Promoter",price:299,badge:"🤝"},guest:{name:"Guest User",price:49,badge:"👤"}};
 let membershipPlanConfig=JSON.parse(localStorage.getItem("d2_membership_plan_config")||"null")||{
@@ -2175,7 +2175,7 @@ if(u&&["starter","guest","promoter","prime","leader"].includes(session.role)){
 }else{
   ms.classList.remove("show");
   mw.textContent="";
-}let a=services.filter(s=>serviceVisible(s[0])).filter(s=>(String(s[1]||"")+" "+String(s[4]||"")+" "+(Array.isArray(s[5])?s[5].join(" "):"")).toLowerCase().includes(q));let ph=$("publicHero");
+}const __alwaysShowMemberTiles=["govt","loans","repair","jobs","wallet","mf"];let a=services.filter(s=>__alwaysShowMemberTiles.includes(s[0])||serviceVisible(s[0])).filter(s=>__alwaysShowMemberTiles.includes(s[0])||(String(s[1]||"")+" "+String(s[4]||"")+" "+(Array.isArray(s[5])?s[5].join(" "):"")).toLowerCase().includes(q));let ph=$("publicHero");
 if(ph) ph.style.display = session.role==="visitor" ? "" : "none";
 $("grid").className="grid "+(view==="side"?"side":"");$("grid").innerHTML=a.length?a.map(s=>{try{return renderTile(s)}catch(err){console.warn("Service media fallback",s[0],err);return `<button class="tile" onclick="openService(\'${String(s[0]).replace(/[^a-z0-9_-]/gi,"")}\')" style="padding:20px;min-height:140px"><b>${esc(s[2]||"🧩")} ${esc(s[1]||"Service")}</b><p>${esc(s[4]||"")}</p></button>`}}).join(""):`<div class="notice" style="grid-column:1/-1">No services are currently visible. Please check Owner section visibility settings.</div>`;try{initTileVideos()}catch(mediaError){console.warn("DBest tile media initialization failed",mediaError)}$("tv").classList.toggle("on",view==="tile");$("sv").classList.toggle("on",view==="side")}
 function account(){
