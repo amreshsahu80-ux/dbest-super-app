@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const V='20261005-local-smart-search-v9';
+const V='20261209-cab-syntax-fix-v26';
 if(window.DBEST_CAB_ENTRY_CAPTURE?.version===V)return;
-const ASSET_V='20261005-local-smart-search-v9';
+const ASSET_V='20261209-cab-syntax-fix-v26';
 let opening=false,ensurePromise=null;
 
 function preload(src){
