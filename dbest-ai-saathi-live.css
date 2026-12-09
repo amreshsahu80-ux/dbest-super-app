@@ -27,7 +27,7 @@
 @keyframes dbest-saathi-pulse{50%{box-shadow:0 0 0 5px #e5525220}}
 
 /* Keep Saathi visible as the centered third control beside notification and WhatsApp. */
-.dbest-saathi-launcher{left:50%!important;right:auto!important;bottom:calc(env(safe-area-inset-bottom) + 10px)!important;transform:translateX(-50%);min-height:44px}
+.dbest-saathi-launcher{left:50%!important;right:auto!important;bottom:16px!important;transform:translateX(-50%);min-height:44px}
 @media(max-width:380px){.dbest-saathi-launcher{padding:10px 13px;font-size:13px}}
 
 /* Keep replies in their own scroll area so controls never cover the chat. */
