@@ -41,19 +41,36 @@ async function disable(){
 function notice(t,ok=true){let n=document.getElementById('dbestPushToast');if(!n){n=document.createElement('div');n.id='dbestPushToast';n.style.cssText='position:fixed;left:14px;right:14px;bottom:76px;max-width:520px;margin:auto;z-index:2147483647;padding:12px 14px;border-radius:14px;font:800 13px system-ui;box-shadow:0 12px 35px #0003';document.body.appendChild(n)}n.textContent=t;n.style.background=ok?'#eafff3':'#fff0f0';n.style.color=ok?'#146b43':'#9b2525';n.style.display='block';clearTimeout(n._t);n._t=setTimeout(()=>n.style.display='none',3500)}
 async function update(){const b=document.getElementById('dbestPushEnable');if(!b)return;let on=false;try{const reg=await navigator.serviceWorker.getRegistration('/');on=Notification.permission==='granted'&&!!(await reg?.pushManager.getSubscription())}catch(_){}b.textContent=on?'🔔 Push ON':'🔔 Enable Push';b.style.background=on?'#176b42':'#175cff';b.onclick=on?disable:enable}
 function isMemberHome(){const id=ident();if(!id||id.type!=='Member'||(path!=='/'&&path!=='/index.html'))return false;const m=document.getElementById('m');const open=!!(document.body.classList.contains('sectionOpen')||m?.querySelector('.sectionOverlay,.overlay'));return !open}
-function removeFloating(){document.getElementById('dbestPushEnable')?.remove();document.getElementById('dbestPushToast')?.remove()}
-function install(){
-  if(!isMemberHome()){removeFloating();return}
-  if(document.getElementById('dbestPushEnable'))return;
-  const b=document.createElement('button');b.id='dbestPushEnable';b.type='button';b.style.cssText='position:fixed;left:12px;bottom:14px;z-index:2147483644;border:0;border-radius:999px;padding:11px 14px;color:#fff;font:900 12px system-ui;box-shadow:0 9px 28px rgba(0,0,0,.22);cursor:pointer';document.body.appendChild(b);update();
-  if(Notification.permission==='granted')ensure().then(update).catch(()=>{});
+function removeFloating(){
+  document.getElementById('dbestPushEnable')?.remove();document.getElementById('dbestPushToast')?.remove();
+  if(path!=='/'&&path!=='/index.html'||ident()?.type!=='Member')return;
+  document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex],div').forEach(node=>{
+    if(node.id==='dbestSaathiLauncher'||node.closest('#dbestSaathiLauncher'))return;
+    const label=[node.getAttribute('aria-label'),node.getAttribute('title'),node.innerText||node.textContent].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+    if(!/(?:notification|app alerts|whatsapp|whats app|🔔)/i.test(label))return;
+    const style=getComputedStyle(node),rect=node.getBoundingClientRect(),hasActionChild=!!node.querySelector('button,a,[role="button"],[onclick],[tabindex]'),interactive=node.matches('button,a,[role="button"],[onclick],[tabindex]')||(node.tagName==='DIV'&&style.cursor==='pointer'&&!hasActionChild);
+    if(!interactive)return;
+    if(rect.width<20||rect.height<20||style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0)return;
+    if(style.position==='fixed'||style.position==='sticky'||rect.bottom>=innerHeight-180)node.remove();
+  });
 }
-function syncFloating(){if(isMemberHome())install();else removeFloating()}
+let autoSetupStarted=false;
+async function autoSetup(){
+  if(autoSetupStarted||!isMemberHome()||Notification.permission!=='granted')return;
+  const id=ident();if(!id)return;
+  autoSetupStarted=true;
+  try{
+    const s=await call({action:'status'},id),p=s?.preferences;
+    const optedIn=!!(p&&(p.transactional||p.orders||p.rides||p.jobs||p.payments||p.wallet||p.interventions||p.announcements));
+    if(!optedIn)return;
+    if(!(s.devices||[]).some(d=>d.active&&d.permission_status==='granted'))await ensure();
+  }catch(e){console.warn('DBest push setup',e);autoSetupStarted=false}
+}
+function syncFloating(){removeFloating();autoSetup()}
 let pushSyncQueued=false;
 function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAnimationFrame(()=>{pushSyncQueued=false;syncFloating()})}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
 const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
-setInterval(syncFloating,3000);
-window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'home-only-v2'};
+window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v3'};
 })();
