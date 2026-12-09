@@ -1779,11 +1779,6 @@ function serviceTag(id){
 let liveOwnerConfig=null;
 let liveMediaMap={};
 function serviceMedia(id){
-  if(Object.prototype.hasOwnProperty.call(liveMediaMap,id)){
-    const m=liveMediaMap[id];
-    if(m&&m.enabled===false)return {badge:"MEDIA DISABLED",labels:[],videos:[],posters:[]};
-    if(m)return {badge:m.badge||"HD VIDEO FLOW",labels:Array.isArray(m.labels)?m.labels:[],videos:Array.isArray(m.videos)?m.videos:[],posters:Array.isArray(m.posters)?m.posters:[]};
-  }
   const media = {
     join:{
       badge:"MEMBERSHIP • TEAM • EARNINGS",
@@ -2011,13 +2006,23 @@ function serviceMedia(id){
     }
   };
   let base = JSON.parse(JSON.stringify(media[id]||media.other));
+  const live=liveMediaMap[id];
+  const safeList=(value,urlsOnly)=>Array.isArray(value)?value.filter(x=>typeof x==="string"&&x.trim()&&(!urlsOnly||/^https?:\/\//i.test(x.trim()))):[];
+  if(live&&live.enabled!==false){
+    if(live.badge)base.badge=live.badge;
+    const liveLabels=safeList(live.labels,false),liveVideos=safeList(live.videos,true),livePosters=safeList(live.posters,true);
+    if(liveLabels.length)base.labels=liveLabels;
+    if(liveVideos.length)base.videos=liveVideos;
+    if(livePosters.length)base.posters=livePosters;
+  }
   let store={};
   try{store=JSON.parse(localStorage.getItem('d2_tile_media')||'{}')||{}}catch(e){store={}}
   let ov = store[id]||{};
   if(ov.badge) base.badge = ov.badge;
-  if(Array.isArray(ov.labels) && ov.labels.length) base.labels = ov.labels;
-  if(Array.isArray(ov.videos) && ov.videos.length) base.videos = ov.videos;
-  if(Array.isArray(ov.posters) && ov.posters.length) base.posters = ov.posters;
+  const savedLabels=safeList(ov.labels,false),savedVideos=safeList(ov.videos,true),savedPosters=safeList(ov.posters,true);
+  if(savedLabels.length) base.labels=savedLabels;
+  if(savedVideos.length) base.videos=savedVideos;
+  if(savedPosters.length) base.posters=savedPosters;
   return base;
 }
 function initTileVideos(){
