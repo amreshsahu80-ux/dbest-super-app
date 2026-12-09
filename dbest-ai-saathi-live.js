@@ -256,7 +256,7 @@
     if(row&&Number.isFinite(row.top)&&row.height>0){
       launcher.style.setProperty("top",(row.top+row.height/2)+"px","important");
     }else{
-      launcher.style.setProperty("top","calc(100% - 58px)","important");
+      launcher.style.setProperty("top","calc(100% + 110px)","important");
     }
   }
   var actionCleanupQueued = false;
