@@ -48,15 +48,17 @@ function removeFloating(){
   // Hide only a bottom-of-screen notification control identified by its own
   // label or bell icon. Keep its box measurable so the home assistant can use
   // the same action row; never infer controls from tile position alone.
-  const nodes=Array.from(document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex]'));
+  const nodes=Array.from(document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex],div,img,svg'));
   for(const n of nodes){
     if(n.id==='dbestPushEnable'||n.id==='dbestPushToast')continue;
     const r=n.getBoundingClientRect(),s=getComputedStyle(n);
-    if(!r.width||!r.height||r.bottom<innerHeight*.68||s.display==='none'||s.visibility==='hidden')continue;
-    const label=[n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('data-tooltip'),n.innerText||n.textContent].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+    if(!r.width||!r.height||s.display==='none'||s.visibility==='hidden')continue;
+    const label=[n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('data-tooltip'),n.getAttribute('alt'),n.innerText||n.textContent].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
     const labelledNotification=/\b(?:notifications?|push|alerts?)\b/i.test(label);
     const bellOnly=label.includes('🔔')&&label.length<80;
-    if(!labelledNotification&&!bellOnly)continue;
+    const green=/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(s.backgroundColor||'');
+    const visualBell=!!(green&&Number(green[2])>Number(green[1])*1.25&&Number(green[2])>Number(green[3])*.9&&r.width>=42&&r.width<=112&&r.height>=42&&r.height<=112&&r.width/r.height>.72&&r.width/r.height<1.3&&r.left<innerWidth*.24&&r.top>innerHeight*.78&&r.bottom<=innerHeight+24);
+    if(!labelledNotification&&!bellOnly&&!visualBell)continue;
     window.__DBEST_HOME_NOTIFICATION_ROW={top:r.top,height:r.height,bottom:r.bottom};
     if(n.getAttribute('data-dbest-home-notification-hidden')==='1')continue;
     n.setAttribute('data-dbest-home-notification-hidden','1');
