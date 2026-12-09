@@ -248,7 +248,7 @@
     launcher.style.setProperty("left","50%","important");
     launcher.style.setProperty("right","auto","important");
     launcher.style.setProperty("top","auto","important");
-    launcher.style.setProperty("bottom","-68px","important");
+    launcher.style.setProperty("bottom","14px","important");
     launcher.style.setProperty("transform","translateX(-50%)","important");
   }
   var actionCleanupQueued = false;
