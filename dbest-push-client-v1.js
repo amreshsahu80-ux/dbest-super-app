@@ -57,8 +57,10 @@ function removeFloating(){
 }
 let autoSetupStarted=false;
 async function autoSetup(){
-  if(autoSetupStarted||!isMemberApp()||Notification.permission!=='granted')return;
-  const id=ident();if(!id)return;
+  const id=ident();
+  const supportedPortal=!!(id&&['Vendor','Vaahak','Service Partner'].includes(id.type));
+  if(autoSetupStarted||(!isMemberApp()&&!supportedPortal)||Notification.permission!=='granted')return;
+  if(!id)return;
   autoSetupStarted=true;
   try{
     const s=await call({action:'status'},id),p=s?.preferences;
@@ -73,5 +75,5 @@ function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAni
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
 const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
-window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v3'};
+window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v4'};
 })();
