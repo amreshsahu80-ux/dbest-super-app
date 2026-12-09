@@ -17,7 +17,7 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261210-remove-customer-vaahak-fab-v1';
+        const BUILD='20261210-registration-notifications-v27';
         const r=await fetch('./index-26.html?v='+BUILD,{cache:'no-store'});
         if(!r.ok)throw new Error('Unable to load application');
         let html=await r.text();
@@ -35,7 +35,7 @@
         html=html.replace('Registration, KYC, manual payment verification and DBest ID card workflow.','Starter is free with no KYC. Paid memberships keep their existing verified onboarding flow.');
         html=html.replace('function openService(id){','function openService(id){if(id==="join"&&session.role==="visitor"){'+joinExpr+'}');
         html=html.replace('function registerChoice(){','function registerChoice(){'+joinExpr);
-        html=html.replace('function reg(tier){','function reg(tier){location.href="/join-v2.html?tier="+encodeURIComponent(tier);return;');
+        html=html.replace('function reg(tier){','function reg(tier){location.href="/join-v2.html?v=20261210-registration-notifications&tier="+encodeURIComponent(tier);return;');
         html=html.replace('function loginChoice(){','function loginChoice(){var __l=localStorage.getItem("d2_lang")||"en";location.href="/preview-member-login-v2.html?return=%2F&lang="+encodeURIComponent(__l);return;');
         html=html.replace('function vendorLoginScreen(){','function vendorLoginScreen(){location.href="/Vendor";return;');
         html=html.split('onclick="loginChoice()"').join('onclick="location.href=\'/preview-member-login-v2.html?return=%2F\';return false"');
