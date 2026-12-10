@@ -2,6 +2,7 @@ package com.dbest4u.app;
 
 import android.Manifest;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Environment;
@@ -112,6 +113,7 @@ public class MainActivity extends ComponentActivity {
                         Intent camera = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
                         cameraOutputUri = createCameraOutputUri();
                         camera.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraOutputUri);
+                        camera.setClipData(ClipData.newRawUri("DBest product photo", cameraOutputUri));
                         camera.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                         Intent chooser = Intent.createChooser(intent, "Choose product photo");
                         chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
