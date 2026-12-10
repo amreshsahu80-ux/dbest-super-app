@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 12781)
+Total output lines: 724
+
 (function () {
   "use strict";
 
@@ -8,7 +11,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261210-19";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261206-18";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -201,7 +204,20 @@
   // If an older WhatsApp floater coexists with the footer WhatsApp control,
   // keep only the lowest visible control on mobile.
   function cleanMobileHomeActions() {
-    if (window.innerWidth > 700 || !/^\/(?:index\.html)?$/.test(location.pathname)) {
+    var insideSection = document.body.classList.contains("sectionOpen") || !!document.querySelector(".sectionOverlay");
+    var onHomePage = /^\/(?:index\.html)?$/.test(location.pathname) && !insideSection;
+    launcher.hidden = !onHomePage;
+    if (!onHomePage) {
+      // The stylesheet sets display on the launcher, which can override the
+      // browser's default [hidden] rule. Hide explicitly on every inner page.
+      launcher.style.setProperty("display", "none", "important");
+      panel.hidden = true;
+      panel.style.setProperty("display", "none", "important");
+      return;
+    }
+    launcher.style.removeProperty("display");
+    panel.style.removeProperty("display");
+    if (window.innerWidth > 700) {
       launcher.style.removeProperty("top");
       launcher.style.removeProperty("bottom");
       launcher.style.removeProperty("left");
@@ -209,10 +225,6 @@
       launcher.style.removeProperty("transform");
       return;
     }
-    var activeOverlay = document.querySelector("#m > .sectionOverlay");
-    var overlayRect = activeOverlay && activeOverlay.getBoundingClientRect();
-    var insideSection = !!(activeOverlay && overlayRect && getComputedStyle(activeOverlay).display !== "none" && overlayRect.width >= innerWidth * 0.8 && overlayRect.height >= innerHeight * 0.8);
-    launcher.hidden = insideSection;
 
     // Recheck previously hidden controls when another WhatsApp button is injected.
     document.querySelectorAll("[data-saathi-wa-duplicate='1']").forEach(function (node) {
@@ -245,20 +257,13 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Pin Saathi into the app's fixed bottom action area. Mount directly
-    // under <html> so transforms on the scrolling page cannot clip the launcher.
-    var root=document.documentElement;
-    if(root&&launcher.parentElement!==root)root.appendChild(launcher);
-    launcher.style.setProperty("position","fixed","important");
+    // Place Saathi within the bottom white action bar. Its fixed bottom edge is
+    // intentionally aligned with the bell and WA controls, without a Y transform.
     launcher.style.setProperty("left","50%","important");
     launcher.style.setProperty("right","auto","important");
     launcher.style.setProperty("top","auto","important");
-    launcher.style.setProperty("bottom","16px","important");
-    launcher.style.setProperty("transform","translate(-50%, 0)","important");
-    launcher.style.setProperty("display","flex","important");
-    launcher.style.setProperty("z-index","2147483647","important");
-    launcher.style.removeProperty("margin");
-    launcher.style.removeProperty("width");
+    launcher.style.setProperty("bottom","14px","important");
+    launcher.style.setProperty("transform","translateX(-50%)","important");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
@@ -398,61 +403,7 @@
   }
   function shut() {
     panel.hidden = true;
-    launcher.hidden = false;
-    launcher.setAttribute("aria-expanded", "false");
-    launcher.focus();
-  }
-  launcher.addEventListener("click", open);
-  close.addEventListener("click", shut);
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && !panel.hidden) shut();
-  });
-
-  function currentSessionToken() {
-    var liveSession = window.session || {};
-    try { if (!liveSession.role) liveSession = JSON.parse(localStorage.getItem("d2_session") || "{}"); } catch (_) {}
-    var role = String(liveSession && liveSession.role || "").toLowerCase();
-    function stored(key, storage) { try { return (storage || localStorage).getItem(key) || ""; } catch (_) { return ""; } }
-    if (role === "owner") {
-      var owner = "";
-      try { owner = window.DBEST_OWNER_AUTH_BRIDGE && window.DBEST_OWNER_AUTH_BRIDGE.getOwnerToken ? window.DBEST_OWNER_AUTH_BRIDGE.getOwnerToken() : stored("dbest_owner_session_token", sessionStorage); } catch (_) {}
-      return owner ? ["x-dbest-owner-token", owner, "owner"] : null;
-    }
-    if (role === "vendor") return stored("dbest_vendor_live_token") ? ["x-vendor-token", stored("dbest_vendor_live_token"), "vendor"] : null;
-    if (role === "vaahak") return stored("dbest_vaahak_live_token") ? ["x-vaahak-token", stored("dbest_vaahak_live_token"), "vaahak"] : null;
-    if (role === "partner" || role === "service_partner") return stored("dbest_partner_live_token") ? ["x-dbest-partner-token", stored("dbest_partner_live_token"), "partner"] : null;
-    if (["member", "customer", "guest", "starter", "promoter", "prime", "leader"].indexOf(role) >= 0) return stored("dbest_member_live_token") ? ["x-dbest-member-token", stored("dbest_member_live_token"), "customer"] : null;
-    return null;
-  }
-
-  async function verifiedContext() {
-    var auth = currentSessionToken();
-    if (!auth) return { role: "visitor", partnerKind: null };
-    var headers = { "Content-Type": "application/json" };
-    headers[auth[0]] = auth[1];
-    var response = await fetch("/api/runtime-config?mode=saathi-session", {
-      method: "POST", headers: headers, body: JSON.stringify({ action: "context" }),
-      cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(8000)
-    });
-    var data = await response.json().catch(function () { return {}; });
-    if (!response.ok || data.ok !== true || !["customer", "partner", "owner"].includes(data.role)) throw Error("session_unverified");
-    return data;
-  }
-
-  function makeUrl(service, params) {
-    var query = new URLSearchParams({ openService: service });
-    Object.keys(params || {}).forEach(function (key) { if (params[key]) query.set(key, params[key]); });
-    return "/?" + query.toString();
-  }
-  function parseTime(text) {
-    var m = String(text).match(/\b(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b/i);
-    if (!m) return "";
-    var h = Number(m[1]), min = Number(m[2] || 0);
-    if (h < 1 || h > 12 || min > 59) return "";
-    h = h % 12 + (m[3].toLowerCase().charAt(0) === "p" ? 12 : 0);
-    return String(h).padStart(2, "0") + ":" + String(min).padStart(2, "0");
-  }
-  function parseDate(text) {
+    launc…781 tokens truncated…eDate(text) {
     var s = String(text).toLowerCase();
     var exact = s.match(/\b\d{4}-\d{2}-\d{2}\b/);
     if (exact) return exact[0];
