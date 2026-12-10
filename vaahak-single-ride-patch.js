@@ -7,7 +7,6 @@
   const token=()=>{try{return localStorage.getItem('dbest_vaahak_live_token')||''}catch(e){return''}};
   const note2=(m,ok=true)=>{try{typeof note==='function'?note(m,ok):alert(m)}catch(e){alert(m)}};
   async function cancelAssigned(jobId){
-    if(!confirm('Cancel this ride before it starts?'))return;
     const reason=await window.DBEST_PROFESSIONAL_DIALOGS.reason({title:'Cancel accepted ride?',message:'The ride will be released back to dispatch. Add a reason to help with the ride record.',label:'Cancellation reason',placeholder:'For example: passenger did not arrive',required:false,confirmText:'Confirm cancellation',cancelText:'Keep ride',danger:true});if(reason===null)return;
     const r=await fetch(cancelApi,{method:'POST',headers:{'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json','x-vaahak-token':token()},body:JSON.stringify({action:'vaahak_cancel',jobId,reason})});
     const d=await r.json().catch(()=>({}));
