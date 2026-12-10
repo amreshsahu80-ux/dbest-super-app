@@ -4,9 +4,9 @@ import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Environment;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -15,21 +15,26 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.File;
+import java.io.IOException;
 import androidx.activity.BackEventCompat;
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://dbest4u.com/";
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
+    private static final int CAMERA_FILE_REQUEST = 1004;
     private static final int AUDIO_REQUEST = 1003;
     private WebView webView;
     private boolean edgeBackGestureActive = false;
     private ValueCallback<Uri[]> fileCallback;
+    private Uri cameraOutputUri;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private PermissionRequest audioPermissionRequest;
@@ -103,10 +108,25 @@ public class MainActivity extends ComponentActivity {
                 fileCallback = callback;
                 try {
                     Intent intent = params.createIntent();
+                    if (params.isCaptureEnabled() && acceptsImage(params.getAcceptTypes())) {
+                        Intent camera = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                        cameraOutputUri = createCameraOutputUri();
+                        camera.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraOutputUri);
+                        camera.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        Intent chooser = Intent.createChooser(intent, "Choose product photo");
+                        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+                        startActivityForResult(chooser, CAMERA_FILE_REQUEST);
+                        return true;
+                    }
                     startActivityForResult(intent, FILE_REQUEST);
                     return true;
                 } catch (ActivityNotFoundException e) {
                     fileCallback = null;
+                    cameraOutputUri = null;
+                    return false;
+                } catch (IOException e) {
+                    fileCallback = null;
+                    cameraOutputUri = null;
                     return false;
                 }
             }
@@ -156,6 +176,21 @@ public class MainActivity extends ComponentActivity {
         return h != null && (h.equalsIgnoreCase("dbest4u.com") || h.equalsIgnoreCase("www.dbest4u.com"));
     }
 
+    private boolean acceptsImage(String[] acceptTypes) {
+        if (acceptTypes == null || acceptTypes.length == 0) return true;
+        for (String type : acceptTypes) {
+            if (type != null && (type.startsWith("image/") || type.equals("*/*"))) return true;
+        }
+        return false;
+    }
+
+    private Uri createCameraOutputUri() throws IOException {
+        File directory = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+        if (directory == null) throw new IOException("Picture storage is unavailable");
+        File photo = File.createTempFile("dbest_vendor_photo_", ".jpg", directory);
+        return FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", photo);
+    }
+
     private void openExternal(Uri uri) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
         catch (ActivityNotFoundException ignored) { }
@@ -182,10 +217,15 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == FILE_REQUEST && fileCallback != null) {
+        if ((requestCode == FILE_REQUEST || requestCode == CAMERA_FILE_REQUEST) && fileCallback != null) {
             Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if ((result == null || result.length == 0) && resultCode == RESULT_OK
+                && requestCode == CAMERA_FILE_REQUEST && cameraOutputUri != null) {
+                result = new Uri[]{cameraOutputUri};
+            }
             fileCallback.onReceiveValue(result);
             fileCallback = null;
+            cameraOutputUri = null;
         }
     }
 
