@@ -201,20 +201,24 @@
   // If an older WhatsApp floater coexists with the footer WhatsApp control,
   // keep only the lowest visible control on mobile.
   function cleanMobileHomeActions() {
-    var insideSection = document.body.classList.contains("sectionOpen") || !!document.querySelector(".sectionOverlay");
-    var onHomePage = /^\/(?:index\.html)?$/.test(location.pathname) && !insideSection;
+    var homeRoute = /^\/(?:index\.html)?$/.test(location.pathname);
+    var activeOverlay = homeRoute ? document.querySelector("#m > .sectionOverlay") : null;
+    var overlayRect = activeOverlay && activeOverlay.getBoundingClientRect();
+    var insideSection = document.body.classList.contains("sectionOpen") || !!(activeOverlay && overlayRect &&
+      getComputedStyle(activeOverlay).display !== "none" &&
+      overlayRect.width >= innerWidth * 0.8 && overlayRect.height >= innerHeight * 0.8);
+    var onHomePage = homeRoute && !insideSection;
     launcher.hidden = !onHomePage;
     if (!onHomePage) {
-      // The stylesheet sets display on the launcher, which can override the
-      // browser's default [hidden] rule. Hide explicitly on every inner page.
+      // The stylesheet's display rule overrides the browser default for [hidden].
       launcher.style.setProperty("display", "none", "important");
       panel.hidden = true;
       panel.style.setProperty("display", "none", "important");
-      return;
+    } else {
+      launcher.style.removeProperty("display");
+      panel.style.removeProperty("display");
     }
-    launcher.style.removeProperty("display");
-    panel.style.removeProperty("display");
-    if (window.innerWidth > 700) {
+    if (window.innerWidth > 700 || !homeRoute) {
       launcher.style.removeProperty("top");
       launcher.style.removeProperty("bottom");
       launcher.style.removeProperty("left");
