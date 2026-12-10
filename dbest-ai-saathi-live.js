@@ -218,6 +218,9 @@
       launcher.style.removeProperty("display");
       panel.style.removeProperty("display");
     }
+    // The mobile home-positioning block below sets display:flex!important.
+    // Exit first on inner SPA pages so it cannot override the hide above.
+    if (!onHomePage) return;
     if (window.innerWidth > 700 || !homeRoute) {
       launcher.style.removeProperty("top");
       launcher.style.removeProperty("bottom");
