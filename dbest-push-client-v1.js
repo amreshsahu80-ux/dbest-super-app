@@ -77,7 +77,7 @@ async function autoSetup(){
   try{
     const s=await call({action:'status'},id),p=s?.preferences;
     const optedIn=!!(p&&(p.transactional||p.orders||p.rides||p.jobs||p.payments||p.wallet||p.interventions||p.announcements));
-    if(!optedIn)return;
+    if(!optedIn&&!supportedPortal)return;
     if(!(s.devices||[]).some(d=>d.active&&d.permission_status==='granted'))await ensure();
   }catch(e){console.warn('DBest push setup',e);autoSetupStarted=false}
 }
@@ -87,5 +87,5 @@ function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAni
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
 const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
-window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v9'};
+window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v10-vaahak-auto'};
 })();
