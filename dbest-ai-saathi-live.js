@@ -254,7 +254,7 @@
     launcher.style.setProperty("right","auto","important");
     launcher.style.setProperty("top","auto","important");
     launcher.style.setProperty("bottom","16px","important");
-    launcher.style.setProperty("transform","translate(-50%, 80px)","important");
+    launcher.style.setProperty("transform","translate(-50%, 0)","important");
     launcher.style.setProperty("display","flex","important");
     launcher.style.setProperty("z-index","2147483647","important");
     launcher.style.removeProperty("margin");
