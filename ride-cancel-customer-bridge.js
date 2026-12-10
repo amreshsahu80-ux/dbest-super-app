@@ -10,8 +10,8 @@
   async function cancelCustomer(jobId,txId){
     const token=window.DBEST_VAAHAK_SECURITY?.getCustomerToken?.(txId)||'';
     if(!token)return notify('Ride session not found. Please reopen the booking status page.');
-    if(!confirm('Cancel this ride?'))return;
-    const reason=prompt('Optional cancellation reason')||'';
+    const reason=await window.DBEST_PROFESSIONAL_DIALOGS.reason({title:'Cancel this ride?',message:'This will end the active ride request before the trip starts.',label:'Cancellation reason (optional)',placeholder:'For example: customer unavailable or incorrect pickup',cancelText:'Keep ride',confirmText:'Confirm cancellation',danger:true});
+    if(reason===null)return;
     const r=await fetch(cancelApi,{method:'POST',headers:{'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({action:'customer_cancel',jobId,txId,customerToken:token,reason})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok){return notify(d.error==='ride_already_started'?'Ride has already started and can no longer be cancelled.':'Unable to cancel ride: '+(d.error||'Please try again.'));}
