@@ -201,7 +201,24 @@
   // If an older WhatsApp floater coexists with the footer WhatsApp control,
   // keep only the lowest visible control on mobile.
   function cleanMobileHomeActions() {
-    if (window.innerWidth > 700 || !/^\/(?:index\.html)?$/.test(location.pathname)) {
+    var homeRoute = /^\/(?:index\.html)?$/.test(location.pathname);
+    var activeOverlay = homeRoute ? document.querySelector("#m > .sectionOverlay") : null;
+    var overlayRect = activeOverlay && activeOverlay.getBoundingClientRect();
+    var insideSection = document.body.classList.contains("sectionOpen") || !!(activeOverlay && overlayRect &&
+      getComputedStyle(activeOverlay).display !== "none" &&
+      overlayRect.width >= innerWidth * 0.8 && overlayRect.height >= innerHeight * 0.8);
+    var onHomePage = homeRoute && !insideSection;
+    launcher.hidden = !onHomePage;
+    if (!onHomePage) {
+      // The stylesheet's display rule overrides the browser default for [hidden].
+      launcher.style.setProperty("display", "none", "important");
+      panel.hidden = true;
+      panel.style.setProperty("display", "none", "important");
+    } else {
+      launcher.style.removeProperty("display");
+      panel.style.removeProperty("display");
+    }
+    if (window.innerWidth > 700 || !homeRoute) {
       launcher.style.removeProperty("top");
       launcher.style.removeProperty("bottom");
       launcher.style.removeProperty("left");
@@ -209,10 +226,6 @@
       launcher.style.removeProperty("transform");
       return;
     }
-    var activeOverlay = document.querySelector("#m > .sectionOverlay");
-    var overlayRect = activeOverlay && activeOverlay.getBoundingClientRect();
-    var insideSection = !!(activeOverlay && overlayRect && getComputedStyle(activeOverlay).display !== "none" && overlayRect.width >= innerWidth * 0.8 && overlayRect.height >= innerHeight * 0.8);
-    launcher.hidden = insideSection;
 
     // Recheck previously hidden controls when another WhatsApp button is injected.
     document.querySelectorAll("[data-saathi-wa-duplicate='1']").forEach(function (node) {
