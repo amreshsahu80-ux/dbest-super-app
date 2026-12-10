@@ -7,6 +7,8 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>DBest Vaahak Partner</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="/runtime-config.js?v=20261001-vaahak-runtime-v5"></script>
 
 <style>
@@ -120,20 +122,23 @@ function renderJob(j){
  currentJob=j||null;hostJobSig='';const host=el('jobs');if(!host)return;
  if(!j){host.className='empty';host.textContent=current?.available?'You are online. Nearby requests will appear here.':'You are offline. Go online to receive nearby requests.';return}
  const assigned=!!(current&&String(j.assigned_partner_id)===String(current.id));const delivery=j.kind==='delivery';
- host.className='';host.innerHTML='<div class="job"><div class="jobTitle">'+(delivery?'📦 Marketplace Delivery':'🚕 Ride Request')+'</div><div class="route">'+esc(j.pickup||'Pickup')+' → '+esc(j.dropoff||'Drop')+'</div><div class="chips"><span class="chip">'+esc(j.status||'Active')+'</span></div><div class="row" id="safeJobActions"></div></div>';
+ host.className='';const showRideMap=assigned&&['Accepted','Trip Started'].includes(String(j.status||''));host.innerHTML='<div class="job"><div class="jobTitle">'+(delivery?'📦 Marketplace Delivery':'🚕 Ride Request')+'</div><div class="route">'+esc(j.pickup||'Pickup')+' → '+esc(j.dropoff||'Drop')+'</div><div class="chips"><span class="chip">'+esc(j.status||'Active')+'</span></div>'+(showRideMap?'<div id="rideMap" class="rideMap" aria-label="Live trip map"></div>':'')+'<div class="row" id="safeJobActions"></div></div>';if(showRideMap)renderMap(j);
  const a=el('safeJobActions');if(!a)return;
  if(j.status==='Open'&&String(j.offered_partner_id||'')===String(current?.id||'')){const yes=document.createElement('button');yes.className='btn wide';yes.type='button';yes.textContent=delivery?'Accept Delivery':'Accept Ride';yes.onclick=()=>jobAction(j.id,'accept');a.appendChild(yes);const no=document.createElement('button');no.className='btn secondary wide';no.type='button';no.textContent='Skip';no.onclick=()=>jobAction(j.id,'reject');a.appendChild(no)}
  else if(assigned&&j.status==='Accepted'&&delivery){const b=document.createElement('button');b.className='btn wide';b.type='button';b.textContent='Check Vendor Handover';b.onclick=()=>checkVendorHandover(j.id);a.appendChild(b)}
  else if(assigned&&j.status==='Accepted'){const b=document.createElement('button');b.className='btn wide';b.type='button';b.textContent='Enter Ride PIN';b.onclick=()=>openRidePin(j.id);a.appendChild(b);const c=document.createElement('button');c.className='btn danger wide';c.type='button';c.textContent='Cancel Ride';c.onclick=()=>cancelJob(j.id);a.appendChild(c)}
- if(assigned&&j.status==='Trip Started'&&delivery){const payment=document.createElement('div');payment.innerHTML=paymentHtml(j);host.querySelector('.job').appendChild(payment)}
+ if(assigned&&j.status==='Trip Started'){const payment=document.createElement('div');payment.innerHTML=paymentHtml(j);host.querySelector('.job').appendChild(payment)}
 }
-function renderMap(j){const x=el('rideMap');if(x)x.style.display='none'}
+let rideMapInstance=null,rideMapJobId='',pickupMarker=null,dropMarker=null,driverMarker=null;
+function renderMap(j){if(typeof L==='undefined')return;const x=el('rideMap');if(!x)return;const jid=String(j.id||'');if(rideMapInstance&&(rideMapJobId!==jid||rideMapInstance.getContainer()!==x)){try{rideMapInstance.remove()}catch(_){}rideMapInstance=null;pickupMarker=dropMarker=driverMarker=null}if(!rideMapInstance){rideMapInstance=L.map(x,{zoomControl:true,scrollWheelZoom:false});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(rideMapInstance);rideMapJobId=jid}const pts=[];if(Number.isFinite(Number(j.pickup_lat))&&Number.isFinite(Number(j.pickup_lng))){const p=[Number(j.pickup_lat),Number(j.pickup_lng)];if(pickupMarker)pickupMarker.setLatLng(p);else pickupMarker=L.marker(p).addTo(rideMapInstance).bindPopup('Pickup');pts.push(p)}if(Number.isFinite(Number(j.drop_lat))&&Number.isFinite(Number(j.drop_lng))){const p=[Number(j.drop_lat),Number(j.drop_lng)];if(dropMarker)dropMarker.setLatLng(p);else dropMarker=L.marker(p).addTo(rideMapInstance).bindPopup('Destination');pts.push(p)}if(Number.isFinite(Number(j.driver_lat))&&Number.isFinite(Number(j.driver_lng))){const p=[Number(j.driver_lat),Number(j.driver_lng)];if(driverMarker)driverMarker.setLatLng(p);else driverMarker=L.circleMarker(p,{radius:9,color:'#1456d8',fillColor:'#2878ff',fillOpacity:1,weight:3}).addTo(rideMapInstance).bindPopup('Vaahak live location');pts.push(p)}if(pts.length)rideMapInstance.fitBounds(pts,{padding:[24,24],maxZoom:16});else rideMapInstance.setView([22.5,85.8],7);setTimeout(()=>rideMapInstance&&rideMapInstance.invalidateSize(),100)}
+function updateDriverMap(lat,lng){if(!rideMapInstance||!Number.isFinite(Number(lat))||!Number.isFinite(Number(lng)))return;const p=[Number(lat),Number(lng)];if(driverMarker)driverMarker.setLatLng(p);else driverMarker=L.circleMarker(p,{radius:9,color:'#1456d8',fillColor:'#2878ff',fillOpacity:1,weight:3}).addTo(rideMapInstance).bindPopup('Vaahak live location')}
 async function refreshDispatchLocation(){if(!navigator.geolocation)return false;return await new Promise(resolve=>{let done=false;const finish=v=>{if(done)return;done=true;resolve(v)};const to=setTimeout(()=>finish(false),4500);navigator.geolocation.getCurrentPosition(async p=>{clearTimeout(to);try{const r=await fetch(LOC,{method:'POST',cache:'no-store',headers:headers(true),body:JSON.stringify({action:'update_location',lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,heading:p.coords.heading,speed:p.coords.speed})});finish(r.ok)}catch(_){finish(false)}},()=>{clearTimeout(to);finish(false)},{enableHighAccuracy:false,maximumAge:30000,timeout:3500})})}
 function ensureGps(){
  if(gpsWatch!=null||!navigator.geolocation)return;
  gpsWatch=navigator.geolocation.watchPosition(async pos=>{
    if(!current?.available)return;
    const now=Date.now();
+   if(currentJob&&String(currentJob.assigned_partner_id||'')===String(current.id||'')){currentJob.driver_lat=pos.coords.latitude;currentJob.driver_lng=pos.coords.longitude;updateDriverMap(pos.coords.latitude,pos.coords.longitude)}
    if(now-lastSend<12000)return;
    lastSend=now;
    try{
