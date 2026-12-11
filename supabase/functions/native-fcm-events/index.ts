@@ -162,14 +162,18 @@ Deno.serve(async req => {
         db.from("native_fcm_devices").select("id",{count:"exact",head:true}).eq("enabled",true),
       ]);
       const senderRaw=Deno.env.get("DBEST_FCM_SERVICE_ACCOUNT_JSON")||"";
-      let senderConfigured=false,senderProjectMatches=false;
+      let senderConfigured=false,senderProjectMatches=false,senderAuthValid=false;
       try {
         const account=JSON.parse(senderRaw);
         senderConfigured=!!account?.client_email&&!!account?.private_key&&!!account?.project_id;
         senderProjectMatches=account?.project_id==="dbest-mobile-notifications";
+        if(senderConfigured&&senderProjectMatches) {
+          try { await accessToken(account); senderAuthValid=true; } catch {}
+        }
       } catch {}
+      const {data:gate,error:gateError}=await db.rpc("native_fcm_sending_enabled");
       return json({ok:true,pending:pending||0,registered:registered||0,
-        sendingEnabled:Deno.env.get("DBEST_FCM_SEND_ENABLED")==="true",senderConfigured,senderProjectMatches});
+        sendingEnabled:!gateError&&gate===true,senderConfigured,senderProjectMatches,senderAuthValid});
     }
     if (action==="enqueue" || action==="preview") {
       const type=clean(b.eventType,80),recordId=clean(b.recordId,180);
@@ -184,7 +188,9 @@ Deno.serve(async req => {
       return json({ok:true,queued:!!data,duplicate:!data,eventKey:notice.event_key});
     }
     if(action!=="process")return json({error:"unknown_action"},400);
-    if(Deno.env.get("DBEST_FCM_SEND_ENABLED")!=="true")
+    const {data:sendGate,error:sendGateError}=await db.rpc("native_fcm_sending_enabled");
+    if(sendGateError)return json({error:"sending_gate_unavailable"},503);
+    if(sendGate!==true)
       return json({ok:true,processing:false,reason:"sending_disabled"});
     const accountStr=Deno.env.get("DBEST_FCM_SERVICE_ACCOUNT_JSON")||"";
     if(!accountStr)return json({error:"fcm_sender_not_configured"},503);
