@@ -49,6 +49,7 @@ import java.util.Locale;
 import java.util.UUID;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 public final class MainActivity extends ComponentActivity {
@@ -92,6 +93,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(BG);
 
@@ -100,11 +102,12 @@ public final class MainActivity extends ComponentActivity {
             Insets area = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             view.setPadding(area.left, area.top, area.right, area.bottom);
-            return windowInsets;
+            return WindowInsetsCompat.CONSUMED;
         });
         screenHost = new FrameLayout(this);
         root.addView(screenHost, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        ViewCompat.requestApplyInsets(root);
 
         homeScreen = makeHome();
         browserShell = makeBrowser();
@@ -585,15 +588,16 @@ public final class MainActivity extends ComponentActivity {
 
     /** Leftward page swipe returns within the current workspace without stealing form, map or carousel gestures. */
     private void installLeftSwipeBack(WebView view) {
-        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V1)return;window.__DBEST_LEFT_SWIPE_BACK_V1=true;"
+        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V2)return;window.__DBEST_LEFT_SWIPE_BACK_V2=true;"
             + "var start=null,suppress=0;function blocked(t){if(!t||!t.closest)return true;"
-            + "if(t.closest('input,textarea,select,button,a,[role=button],[contenteditable=true],canvas,iframe,video,[data-no-swipe]'))return true;"
+            + "if(t.closest('input,textarea,select,[contenteditable=true],canvas,iframe,video,[data-no-swipe]'))return true;"
             + "for(var e=t;e&&e!==document.body;e=e.parentElement){var s=getComputedStyle(e);"
             + "if((s.overflowX==='auto'||s.overflowX==='scroll')&&e.scrollWidth>e.clientWidth+8)return true;}return false;}"
             + "document.addEventListener('touchstart',function(e){if(e.touches.length!==1||blocked(e.target)){start=null;return;}"
             + "var t=e.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};},{capture:true,passive:true});"
             + "document.addEventListener('touchend',function(e){if(!start||!e.changedTouches.length)return;var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,dt=Date.now()-start.time;start=null;"
-            + "if(dx<-Math.max(100,innerWidth*.22)&&Math.abs(dy)<Math.max(56,innerHeight*.1)&&dt<1000&&history.length>1){suppress=Date.now()+450;history.back();}}, {capture:true,passive:true});"
+            + "if(dx<-Math.max(64,innerWidth*.18)&&Math.abs(dy)<Math.max(72,innerHeight*.1)&&dt<1200){suppress=Date.now()+500;"
+            + "if(window.DBEST_GLOBAL_BACK_NAV&&typeof window.DBEST_GLOBAL_BACK_NAV.back==='function')window.DBEST_GLOBAL_BACK_NAV.back();else if(history.length>1)history.back();}}, {capture:true,passive:true});"
             + "document.addEventListener('click',function(e){if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);})();";
         view.evaluateJavascript(script, null);
     }
