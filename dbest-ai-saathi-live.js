@@ -86,6 +86,26 @@
   send.textContent = "Send";
   form.append(input, microphone, send);
   var recognition = null, dictationPrefix = "", mediaRecorder = null, recorderStream = null, recorderChunks = [];
+  window.DBEST_SAATHI_NATIVE_VOICE = function (transcript) {
+    microphone.classList.remove("listening"); updateMicLabel();
+    if (transcript) {
+      input.value = (dictationPrefix + transcript).trim();
+      speechStatus.textContent = "Speech added to your message. Review it, then tap Send.";
+      input.focus();
+    } else speechStatus.textContent = "I didn’t hear anything. Tap the microphone and try again.";
+  };
+  window.DBEST_SAATHI_NATIVE_ERROR = function (reason) {
+    microphone.classList.remove("listening"); updateMicLabel();
+    speechStatus.textContent = reason === "microphone_denied" ? "Allow microphone access in Android settings, then try again."
+      : reason === "no_recognizer" ? "No Android speech input service is available. Use the microphone on your phone keyboard."
+      : reason === "cancelled" ? "Voice input cancelled. Tap the microphone to try again."
+      : "Voice input could not start. Check microphone access and try again.";
+  };
+  window.DBEST_SAATHI_NATIVE_SPEECH_STATUS = function (state) {
+    if (state === "started") speechStatus.textContent = "Speaking reply…";
+    else if (state === "finished") speechStatus.textContent = "Voice finished. Tap Listen to replay.";
+    else if (state === "failed") speechStatus.textContent = "Your phone could not play this voice. Check media volume and try Listen again.";
+  };
   var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SpeechRecognition) {
     recognition = new SpeechRecognition();
@@ -126,6 +146,16 @@
     };
     microphone.addEventListener("click", function () {
       if (mediaRecorder && mediaRecorder.state === "recording") { mediaRecorder.stop(); return; }
+      if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.startVoice === "function") {
+        var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+        var nativeLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
+        dictationPrefix = input.value ? input.value.trimEnd() + " " : "";
+        microphone.classList.add("listening");
+        speechStatus.textContent = "Opening Android voice input…";
+        try { window.DBestNativeSaathi.startVoice(nativeLang); }
+        catch (_) { microphone.classList.remove("listening"); updateMicLabel(); startRecorder(); }
+        return;
+      }
       if (!recognition || (/Android|;\s*wv\b/i.test(navigator.userAgent) && consent.checked)) { startRecorder(); return; }
       if (microphone.classList.contains("listening")) { recognition.stop(); return; }
       recognition.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[(localStorage.getItem("d2_lang") || "en").toLowerCase()] || "en-IN";
@@ -332,12 +362,18 @@
       row.appendChild(speak);
     }
     function deviceSpeak(value) {
+      var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+      var targetLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
+      if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.speak === "function") {
+        speechStatus.textContent = "Speaking reply…";
+        try { window.DBestNativeSaathi.speak(value, targetLang); return true; }
+        catch (_) { speechStatus.textContent = "Your phone could not start voice playback. Check media volume and try Listen again."; return false; }
+      }
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
         speechStatus.textContent = "Voice playback isn’t supported here. Open Saathi in Chrome or enable Natural voice.";
         return false;
       }
-      var synth = window.speechSynthesis, locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
-      var targetLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
+      var synth = window.speechSynthesis;
       synth.cancel();
       var utterance = new SpeechSynthesisUtterance(value);
       utterance.lang = targetLang; utterance.rate = 0.94; utterance.volume = 1;
