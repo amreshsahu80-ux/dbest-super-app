@@ -26,6 +26,9 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import org.json.JSONObject;
@@ -56,6 +59,12 @@ public class MainActivity extends ComponentActivity {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
         FrameLayout root = new FrameLayout(this);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
+            Insets safeArea = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom);
+            return windowInsets;
+        });
         root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         Button notifications = new Button(this);
         notifications.setText("🔔");
