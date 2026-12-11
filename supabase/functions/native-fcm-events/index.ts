@@ -161,7 +161,15 @@ Deno.serve(async req => {
         db.from("native_fcm_outbox").select("id",{count:"exact",head:true}).eq("state","pending"),
         db.from("native_fcm_devices").select("id",{count:"exact",head:true}).eq("enabled",true),
       ]);
-      return json({ok:true,pending:pending||0,registered:registered||0,sendingEnabled:Deno.env.get("DBEST_FCM_SEND_ENABLED")==="true"});
+      const senderRaw=Deno.env.get("DBEST_FCM_SERVICE_ACCOUNT_JSON")||"";
+      let senderConfigured=false,senderProjectMatches=false;
+      try {
+        const account=JSON.parse(senderRaw);
+        senderConfigured=!!account?.client_email&&!!account?.private_key&&!!account?.project_id;
+        senderProjectMatches=account?.project_id==="dbest-mobile-notifications";
+      } catch {}
+      return json({ok:true,pending:pending||0,registered:registered||0,
+        sendingEnabled:Deno.env.get("DBEST_FCM_SEND_ENABLED")==="true",senderConfigured,senderProjectMatches});
     }
     if (action==="enqueue" || action==="preview") {
       const type=clean(b.eventType,80),recordId=clean(b.recordId,180);
