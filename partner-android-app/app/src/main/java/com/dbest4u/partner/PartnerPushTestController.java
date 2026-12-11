@@ -13,8 +13,11 @@ import android.graphics.Color;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.webkit.WebView;
 import java.util.function.Supplier;
 import android.widget.Toast;
@@ -47,13 +50,18 @@ public final class PartnerPushTestController {
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,dp(48),Gravity.BOTTOM|Gravity.LEFT);
         lp.setMargins(dp(12),0,dp(12),dp(12));
-        // Keep native notification toggle bottom-left, away from the portal's bottom-right WhatsApp floater.
+        // Keep a native notification control available; MainActivity moves it into the Home action row.
         root.addView(control,lp);
         control.setOnClickListener(v->tap());
         refresh();
     }
     public void setHomeVisible(boolean show) {
         control.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+    public void attachToHome(LinearLayout homeActions) {
+        ViewParent parent = control.getParent();
+        if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(control);
+        homeActions.addView(control, new LinearLayout.LayoutParams(0, dp(48), 1));
     }
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
     private boolean init(){

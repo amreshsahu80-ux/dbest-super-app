@@ -69,6 +69,7 @@ public final class MainActivity extends ComponentActivity {
     private FrameLayout screenHost;
     private PartnerPushTestController partnerTestPush;
     private View homeScreen;
+    private LinearLayout homeActions;
     private LinearLayout browserShell;
     private WebView webView;
     private TextView browserTitle;
@@ -120,6 +121,7 @@ public final class MainActivity extends ComponentActivity {
         // Production-identity canary candidate. Explicit consent and login are
         // required before registration. Sender activation is a separate server release.
         partnerTestPush = new PartnerPushTestController(this, screenHost, webView, () -> currentRole);
+        partnerTestPush.attachToHome(homeActions);
         openTrustedPushTarget(getIntent());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -140,9 +142,7 @@ public final class MainActivity extends ComponentActivity {
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         LinearLayout page = column();
-        // Reserve space for the 48dp notification control and its 12dp bottom margin.
-        // Scrolling to the bottom must never put legal/footer text under the overlay.
-        page.setPadding(dp(16), dp(8), dp(16), dp(84));
+        page.setPadding(dp(18), dp(12), dp(18), dp(24));
         scroll.addView(page);
 
         // Genuine DBest logo, bundled locally so the first screen never waits for network images.
@@ -151,10 +151,10 @@ public final class MainActivity extends ComponentActivity {
         logo.setImageResource(R.drawable.dbest_brand);
         logo.setAdjustViewBounds(true);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        brand.addView(logo, new LinearLayout.LayoutParams(dp(130), dp(52)));
+        brand.addView(logo, new LinearLayout.LayoutParams(dp(118), dp(48)));
         View empty = new View(this);
         brand.addView(empty, new LinearLayout.LayoutParams(0, 1, 1));
-        TextView partner = txt("PARTNER\nNETWORK", 11, BLUE, true);
+        TextView partner = txt("PARTNER NETWORK", 11, BLUE, true);
         partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         brand.addView(partner);
         spaceWidth(brand, dp(8));
@@ -163,30 +163,32 @@ public final class MainActivity extends ComponentActivity {
         privacyMenu.setTextSize(23);
         privacyMenu.setOnClickListener(v -> showAccountSettings());
         brand.addView(privacyMenu, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        brand.setPadding(dp(10), dp(6), dp(8), dp(6));
+        brand.setBackground(bordered(Color.WHITE, 0xFFE6EBF3, 17));
         page.addView(brand);
-        space(page, 8);
+        space(page, 12);
 
         LinearLayout hero = column();
-        hero.setPadding(dp(16), dp(9), dp(16), dp(10));
+        hero.setPadding(dp(18), dp(16), dp(18), dp(16));
         GradientDrawable heroShape = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{0xFF102F68, 0xFF1760FF, 0xFF6D52EF});
-        heroShape.setCornerRadius(dp(18));
+        heroShape.setCornerRadius(dp(22));
         hero.setBackground(heroShape);
-        hero.addView(txt("ONE PARTNER NETWORK", 10, 0xFFE6EDFF, true));
+        hero.addView(txt("DBEST PARTNER", 10, 0xFFE6EDFF, true));
         space(hero, 5);
-        hero.addView(txt("Your work. Your growth.", 22, Color.WHITE, true));
+        hero.addView(txt("Your business, in one place", 21, Color.WHITE, true));
         space(hero, 4);
-        TextView caption = txt("Orders, trips and service jobs—one dedicated DBest app.", 12, 0xFFF0F3FF, false);
+        TextView caption = txt("Orders, rides and service requests—all in one partner app.", 12, 0xFFF0F3FF, false);
         caption.setLineSpacing(dp(2), 1);
         hero.addView(caption);
         page.addView(hero);
-        space(page, 14);
+        space(page, 16);
 
-        page.addView(txt("Choose your workspace", 20, NAVY, true));
-        space(page, 4);
-        page.addView(txt("Real opportunities. Secure access to your existing partner account.", 12, 0xFF627189, false));
-        space(page, 9);
+        page.addView(txt("Choose your workspace", 19, NAVY, true));
+        space(page, 3);
+        page.addView(txt("Open the workspace for your partner role.", 12, 0xFF627189, false));
+        space(page, 10);
 
         page.addView(roleCard(
                 "Vendor", "RETAIL · FOOD · PHARMACY",
@@ -205,14 +207,32 @@ public final class MainActivity extends ComponentActivity {
                 "Receive service requests and manage jobs",
                 0xFFB84888, R.drawable.partner_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner"));
-        space(page, 19);
+        space(page, 14);
+
+        homeActions = row();
+        homeActions.setGravity(Gravity.CENTER);
+        homeActions.setPadding(dp(12), dp(8), dp(12), dp(8));
+        homeActions.setBackground(bordered(Color.WHITE, 0xFFE1E8F2, 18));
+        Button saathi = button("✦  Saathi", Color.WHITE, BLUE);
+        saathi.setContentDescription("Open Saathi for a partner workspace");
+        saathi.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Choose a Saathi workspace")
+                .setItems(new String[]{"Vendor", "Vaahak", "Service Partner"}, (dialog, which) -> {
+                    if (which == 0) openPortal("Vendor", "/Vendor");
+                    else if (which == 1) openPortal("Vaahak", "/vaahak");
+                    else openPortal("Service Partner", "/ServicePartnerDashboard");
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+        homeActions.addView(saathi, new LinearLayout.LayoutParams(0, dp(48), 1));
+        spaceWidth(homeActions, dp(10));
+        page.addView(homeActions);
+        space(page, 14);
 
         LinearLayout footer = column();
-        footer.setPadding(dp(14), dp(12), dp(14), dp(12));
+        footer.setPadding(dp(14), dp(10), dp(14), dp(10));
         footer.setBackground(rounded(0xFFEAF0FA, 15));
-        footer.addView(txt("Existing DBest partner?", 13, NAVY, true));
-        space(footer, 4);
-        footer.addView(txt("Tap Open workspace for your category. Your login and approvals stay with the existing DBest portal.", 12, 0xFF536780, false));
+        footer.addView(txt("Your existing DBest partner login remains unchanged.", 12, 0xFF536780, false));
         page.addView(footer);
         // Account deletion stays accessible via the Account & Privacy menu,
         // not as a prominent button on the Partner home screen.
@@ -249,7 +269,7 @@ public final class MainActivity extends ComponentActivity {
         overlayParams.rightMargin = dp(9);
         overlayParams.topMargin = dp(9);
         photoFrame.addView(overlay, overlayParams);
-        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(60)));
+        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(82)));
 
         space(card, 8);
         LinearLayout titleRow = row();
@@ -371,6 +391,16 @@ public final class MainActivity extends ComponentActivity {
         if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
+                Uri requested = request.getUrl();
+                if (isDbest(requested) && "/dbest-ai-saathi-live.js".equals(requested.getPath())) {
+                    try {
+                        return new android.webkit.WebResourceResponse("application/javascript", "UTF-8",
+                                getAssets().open("dbest-ai-saathi-live.js"));
+                    } catch (java.io.IOException ignored) { }
+                }
+                return super.shouldInterceptRequest(v, request);
+            }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
                 // Show progress for in-portal navigation and redirects, not only the first workspace open.
                 // Never expose a loading overlay on the native home screen.
