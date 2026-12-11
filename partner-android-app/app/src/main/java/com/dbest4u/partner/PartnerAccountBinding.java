@@ -236,43 +236,65 @@ final class PartnerAccountBinding {
         }
         new AlertDialog.Builder(activity)
             .setTitle("Connect " + role + " notifications?")
-            .setMessage("Register this phone to the " + role + " account signed in here. Notifications are disabled at the server until the owner authorizes a restricted canary.")
-            .setPositiveButton("Connect this device", (dialog, which) ->
-                readSession(role, session -> {
-                    if (session.isEmpty()) {
-                        message("Sign in to your " + role + " workspace first.");
-                        return;
-                    }
-                    if (!busy.compareAndSet(false, true)) return;
-                    FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
-                        if (!task.isSuccessful() || task.getResult() == null) {
-                            busy.set(false);
-                            message("Firebase token unavailable. Retry from this workspace.");
-                            return;
-                        }
-                        final String fcm = task.getResult();
-                        worker.execute(() -> {
-                            try {
-                                boolean ok = request("register", role, session, fcm);
-                                if (ok) {
-                                    boundRole = role;
-                                    boundHeader = header(role);
-                                    boundSession = session;
-                                    prefs().edit().putBoolean("bound", true)
-                                        .putString("bound_role", role)
-                                        .putString("fcm_token_hash", hash(fcm))
-                                        .putString("bound_session_hash", hash(session)).apply();
-                                    activity.getSharedPreferences("dbest_partner_native_push", Activity.MODE_PRIVATE)
-                                        .edit().putBoolean("needs_reregister", false).apply();
-                                }
-                                message(ok ? role + " device account linked (pilot)." :
-                                    "Server registration failed. Check your partner login and retry.");
-                            } finally { busy.set(false); }
-                        });
-                    });
-                }))
+            .setMessage("Register this phone to the signed-in " + role + " account so it can receive your order, ride or service updates.")
+            .setPositiveButton("Connect this device", (dialog, which) -> registerCurrentWorkspace(role))
             .setNegativeButton("Cancel", null)
             .show();
+    }
+
+    void connectAfterAppConsent() {
+        final String role = normalizedRole(roleProvider.get());
+        if (role.isEmpty() || !trustedPage()) return;
+        if (hasAccountBinding()) {
+            if (role.equals(prefs().getString("bound_role", ""))) return;
+            message("Disconnect the previous partner account before linking this workspace.");
+            return;
+        }
+        registerCurrentWorkspace(role);
+    }
+
+    void hasAuthenticatedWorkspace(Consumer<Boolean> callback) {
+        final String role = normalizedRole(roleProvider.get());
+        if (role.isEmpty() || !trustedPage()) { callback.accept(false); return; }
+        readSession(role, session -> callback.accept(!session.isEmpty()));
+    }
+
+    private void registerCurrentWorkspace(final String role) {
+        if (!trustedPage() || role.isEmpty()) return;
+        if (!busy.compareAndSet(false, true)) { message("Account registration already in progress."); return; }
+        readSession(role, session -> {
+            if (session.isEmpty()) {
+                busy.set(false);
+                message("Sign in to your " + role + " workspace first.");
+                return;
+            }
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (!task.isSuccessful() || task.getResult() == null) {
+                    busy.set(false);
+                    message("Firebase token unavailable. Retry from this workspace.");
+                    return;
+                }
+                final String fcm = task.getResult();
+                worker.execute(() -> {
+                    try {
+                        boolean ok = request("register", role, session, fcm);
+                        if (ok) {
+                            boundRole = role;
+                            boundHeader = header(role);
+                            boundSession = session;
+                            prefs().edit().putBoolean("bound", true)
+                                .putString("bound_role", role)
+                                .putString("fcm_token_hash", hash(fcm))
+                                .putString("bound_session_hash", hash(session)).apply();
+                            activity.getSharedPreferences("dbest_partner_native_push", Activity.MODE_PRIVATE)
+                                .edit().putBoolean("needs_reregister", false).apply();
+                        }
+                        message(ok ? role + " notifications are ready on this phone." :
+                            "Server registration failed. Check your partner login and retry.");
+                    } finally { busy.set(false); }
+                });
+            });
+        });
     }
 
     // User-initiated, authenticated request; never uses a privileged key.

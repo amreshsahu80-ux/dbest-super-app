@@ -94,12 +94,26 @@ public final class PartnerPushTestController {
                 dialog.setNeutralButton("Show local test alert",(d,w)->showLocalTest());
             }
             dialog.show();
+        }else if(!activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean("consent_granted",false)){
+            accountBinding.hasAuthenticatedWorkspace(authenticated -> activity.runOnUiThread(() -> {
+                if (authenticated) showConsentPrompt();
+                else Toast.makeText(activity,"Sign in to your Partner workspace first; then enable alerts.",Toast.LENGTH_LONG).show();
+            }));
         }else{
-            new AlertDialog.Builder(activity).setTitle("Enable Partner notification pilot?")
-                .setMessage("This enables Firebase locally on this phone. It does not link any account or activate production event sending. You must separately sign in, tap Link, and consent before a device can be registered.")
-                .setPositiveButton("Enable notifications",(d,w)->requestPermission())
-                .setNegativeButton("Cancel",null).show();
+            requestPermission();
         }
+    }
+    private void showConsentPrompt(){
+        if(activity.isFinishing())return;
+        activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean("consent_prompt_decided",true).apply();
+        new AlertDialog.Builder(activity).setTitle("Get DBest Partner updates?")
+            .setMessage("Allow DBest to send order, ride, dispatch and service updates for your signed-in Partner account on this phone. Android will ask for notification permission next. You can change this later.")
+            .setPositiveButton("Allow notifications",(d,w)->{
+                activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean("consent_granted",true).apply();
+                requestPermission();
+            })
+            .setNegativeButton("Not now",(d,w)->{})
+            .show();
     }
     /**
      * On-device channel self-test: no Firebase call, remote API, real job,
@@ -139,7 +153,7 @@ public final class PartnerPushTestController {
         else enable();
     }
     public void onPermissionResult(boolean granted){
-        if(granted)enable();else{
+        if(granted){enable();}else{
             Toast.makeText(activity,"Permission denied; Partner alerts remain OFF.",Toast.LENGTH_LONG).show();
             refresh();
         }
@@ -151,10 +165,7 @@ public final class PartnerPushTestController {
             if(t.isSuccessful()&&t.getResult()!=null&&!t.getResult().isEmpty()){
                 activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean("enabled",true).apply();
                 refresh();
-                new AlertDialog.Builder(activity)
-                    .setTitle("Device notifications ready")
-                    .setMessage("Open your signed-in Partner workspace and choose Link to register this specific phone with your consent. The DBest notification sender is not enabled by this action.")
-                    .setPositiveButton("Close",null).show();
+                accountBinding.connectAfterAppConsent();
             }else{
                 FirebaseMessaging.getInstance().setAutoInitEnabled(false);
                 Toast.makeText(activity,"FCM token unavailable. Partner alerts remain OFF.",Toast.LENGTH_LONG).show();
@@ -177,10 +188,19 @@ public final class PartnerPushTestController {
     }
     public void onPortalPageLoaded() {
         accountBinding.onPortalPageLoaded(this::disable);
+        if (!on() && !activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean("consent_granted",false)
+                && !activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean("consent_prompt_decided",false)) {
+            accountBinding.hasAuthenticatedWorkspace(authenticated -> activity.runOnUiThread(() -> {
+                if(authenticated && !activity.isFinishing())showConsentPrompt();
+            }));
+        } else if(on() && permission()) {
+            accountBinding.connectAfterAppConsent();
+        }
     }
     public void shutdown() { accountBinding.shutdown(); }
     private void disable(){
-        activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean("enabled",false).apply();
+        activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean("enabled",false)
+            .putBoolean("consent_granted",false).putBoolean("consent_prompt_decided",true).apply();
         refresh();
         FirebaseMessaging.getInstance().setAutoInitEnabled(false);
         accountBinding.revokeAndThen(() -> FirebaseMessaging.getInstance().deleteToken()
