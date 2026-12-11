@@ -358,6 +358,7 @@ public final class MainActivity extends ComponentActivity {
                 // Only the currently displayed main-frame URL may clear history, change
                 // the header, or dismiss the new workspace's progress indicator.
                 if (!showingBrowser || url == null || !url.equals(v.getUrl())) return;
+                if (isDbest(Uri.parse(url))) installLeftSwipeBack(v);
                 if (resetWorkspaceHistoryOnLoad && showingBrowser) {
                     v.clearHistory();
                     resetWorkspaceHistoryOnLoad = false;
@@ -580,6 +581,21 @@ public final class MainActivity extends ComponentActivity {
         String host = u.getHost();
         return host != null && (host.equalsIgnoreCase("dbest4u.com")
                 || host.equalsIgnoreCase("www.dbest4u.com"));
+    }
+
+    /** Leftward page swipe returns within the current workspace without stealing form, map or carousel gestures. */
+    private void installLeftSwipeBack(WebView view) {
+        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V1)return;window.__DBEST_LEFT_SWIPE_BACK_V1=true;"
+            + "var start=null,suppress=0;function blocked(t){if(!t||!t.closest)return true;"
+            + "if(t.closest('input,textarea,select,button,a,[role=button],[contenteditable=true],canvas,iframe,video,[data-no-swipe]'))return true;"
+            + "for(var e=t;e&&e!==document.body;e=e.parentElement){var s=getComputedStyle(e);"
+            + "if((s.overflowX==='auto'||s.overflowX==='scroll')&&e.scrollWidth>e.clientWidth+8)return true;}return false;}"
+            + "document.addEventListener('touchstart',function(e){if(e.touches.length!==1||blocked(e.target)){start=null;return;}"
+            + "var t=e.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};},{capture:true,passive:true});"
+            + "document.addEventListener('touchend',function(e){if(!start||!e.changedTouches.length)return;var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,dt=Date.now()-start.time;start=null;"
+            + "if(dx<-Math.max(100,innerWidth*.22)&&Math.abs(dy)<Math.max(56,innerHeight*.1)&&dt<1000&&history.length>1){suppress=Date.now()+450;history.back();}}, {capture:true,passive:true});"
+            + "document.addEventListener('click',function(e){if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);})();";
+        view.evaluateJavascript(script, null);
     }
 
     // Keep account removal discoverable, but only in a deliberate menu,
