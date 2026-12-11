@@ -82,6 +82,8 @@ public class MainActivity extends ComponentActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 if (memberPush != null) memberPush.setHomeVisible(url);
+                Uri page = Uri.parse(url == null ? "" : url);
+                if (isDbest(page)) installLeftSwipeBack(view);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
@@ -176,6 +178,22 @@ public class MainActivity extends ComponentActivity {
         }
 
         getOnBackPressedDispatcherCompat();
+    }
+
+    /** Leftward page swipe returns to WebView history, while preserving form, map and carousel gestures. */
+    private void installLeftSwipeBack(WebView view) {
+        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V1)return;window.__DBEST_LEFT_SWIPE_BACK_V1=true;"
+            + "var start=null,suppress=0;function blocked(t){if(!t||!t.closest)return true;"
+            + "if(t.closest('input,textarea,select,button,a,[role=button],[contenteditable=true],canvas,iframe,video,[data-no-swipe]'))return true;"
+            + "for(var e=t;e&&e!==document.body;e=e.parentElement){var s=getComputedStyle(e);"
+            + "if((s.overflowX==='auto'||s.overflowX==='scroll')&&e.scrollWidth>e.clientWidth+8)return true;}return false;}"
+            + "document.addEventListener('touchstart',function(e){if(e.touches.length!==1||blocked(e.target)){start=null;return;}"
+            + "var t=e.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};},{capture:true,passive:true});"
+            + "document.addEventListener('touchend',function(e){if(!start||!e.changedTouches.length)return;var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,dt=Date.now()-start.time;start=null;"
+            + "if(dx<-Math.max(100,innerWidth*.22)&&Math.abs(dy)<Math.max(56,innerHeight*.1)&&dt<1000&&history.length>1){suppress=Date.now()+450;"
+            + "if(window.DBEST_GLOBAL_BACK_NAV&&typeof window.DBEST_GLOBAL_BACK_NAV.back==='function')window.DBEST_GLOBAL_BACK_NAV.back();else history.back();}}, {capture:true,passive:true});"
+            + "document.addEventListener('click',function(e){if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);})();";
+        view.evaluateJavascript(script, null);
     }
 
     private void getOnBackPressedDispatcherCompat() {
