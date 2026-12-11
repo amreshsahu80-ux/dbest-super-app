@@ -9,7 +9,8 @@
     <application
         android:allowBackup="false"
         android:label="DBest Partner"
-        android:icon="@drawable/dbest_brand"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.DBestPartner">
         <!-- Opt-in only: no automatic FCM token collection before user consent. -->
