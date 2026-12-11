@@ -260,7 +260,10 @@ final class PartnerAccountBinding {
                                     boundSession = session;
                                     prefs().edit().putBoolean("bound", true)
                                         .putString("bound_role", role)
+                                        .putString("fcm_token_hash", hash(fcm))
                                         .putString("bound_session_hash", hash(session)).apply();
+                                    activity.getSharedPreferences("dbest_partner_native_push", Activity.MODE_PRIVATE)
+                                        .edit().putBoolean("needs_reregister", false).apply();
                                 }
                                 message(ok ? role + " device account linked (pilot)." :
                                     "Server registration failed. Check your partner login and retry.");
@@ -373,7 +376,8 @@ final class PartnerAccountBinding {
                 boundHeader = null;
                 consecutiveSessionMismatches = 0;
                 prefs().edit().putBoolean("bound", false)
-                    .remove("bound_role").remove("bound_session_hash").apply();
+                    .remove("bound_role").remove("bound_session_hash").remove("fcm_token_hash")
+                    .putBoolean("needs_reregister", false).apply();
                 message("Partner server registration revoked.");
             } else {
                 message("Partner server unlink pending. Do not switch accounts; retry secure unlink.");
@@ -386,6 +390,7 @@ final class PartnerAccountBinding {
     // as a different member. Mismatches require two trusted readings.
     void onPortalPageLoaded(Runnable disableOnAccountChanged) {
         if (!hasAccountBinding() || !trustedPage()) return;
+        refreshFcmTokenIfNeeded();
         String role = prefs().getString("bound_role", "");
         String expectedHash = prefs().getString("bound_session_hash", "");
         readSession(role, session -> {
@@ -416,6 +421,34 @@ final class PartnerAccountBinding {
                 } finally {
                     busy.set(false);
                 }
+            });
+        });
+    }
+
+    private void refreshFcmTokenIfNeeded() {
+        if (!hasAccountBinding() || busy.get()) return;
+        final String role = prefs().getString("bound_role", "");
+        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+            if (!task.isSuccessful() || task.getResult() == null || !hasAccountBinding()) return;
+            final String token = task.getResult();
+            final String tokenHash = hash(token);
+            boolean rotated = activity.getSharedPreferences("dbest_partner_native_push", Activity.MODE_PRIVATE)
+                    .getBoolean("needs_reregister", false);
+            if (!rotated
+                    && tokenHash.equals(prefs().getString("fcm_token_hash", ""))) return;
+            readSession(role, session -> {
+                if (session.isEmpty() || !busy.compareAndSet(false, true)) return;
+                worker.execute(() -> {
+                    try {
+                        if (!currentAccountOwnsInstallation(role, session)) return;
+                        if (request("register", role, session, token)) {
+                            prefs().edit().putString("fcm_token_hash", tokenHash)
+                                    .apply();
+                            activity.getSharedPreferences("dbest_partner_native_push", Activity.MODE_PRIVATE)
+                                    .edit().putBoolean("needs_reregister", false).apply();
+                        }
+                    } finally { busy.set(false); }
+                });
             });
         });
     }

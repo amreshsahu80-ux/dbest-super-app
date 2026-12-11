@@ -3,13 +3,20 @@ package com.dbest4u.partner;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Environment;
 import android.os.Bundle;
+import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.webkit.JavascriptInterface;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -34,6 +41,12 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
+import org.json.JSONObject;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.UUID;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -45,6 +58,8 @@ public final class MainActivity extends ComponentActivity {
     private static final int FILE_REQUEST = 1301;
     private static final int FILE_REQUEST_MAX = 1350;
     private static final int LOCATION_REQUEST = 1202;
+    private static final int VOICE_PERMISSION_REQUEST = 1203;
+    private static final int VOICE_RESULT_REQUEST = 1204;
     private static final int NAVY = 0xFF10264B;
     private static final int BLUE = 0xFF1760FF;
     private static final int BG = 0xFFF5F7FC;
@@ -67,6 +82,13 @@ public final class MainActivity extends ComponentActivity {
     private boolean showingBrowser;
     private boolean resetWorkspaceHistoryOnLoad;
     private String currentRole = "";
+    private Uri pendingCameraUri;
+    private File pendingCameraFile;
+    private String pendingVoiceLocale = "en-IN";
+    private TextToSpeech textToSpeech;
+    private boolean textToSpeechReady;
+    private String pendingSpeechText;
+    private String pendingSpeechLocale = "en-IN";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -425,12 +447,53 @@ public final class MainActivity extends ComponentActivity {
                         ? FILE_REQUEST : nextFileRequestCode + 1;
                 activeFileRequestCode = requestCode;
                 try {
-                    startActivityForResult(params.createIntent(), requestCode);
+                    Intent picker = params.createIntent();
+                    String[] types = params.getAcceptTypes();
+                    boolean wantsImage = params.isCaptureEnabled();
+                    boolean hasAcceptType = false;
+                    if (types != null) for (String type : types) {
+                        if (type == null || type.trim().isEmpty()) continue;
+                        hasAcceptType = true;
+                        if (type.toLowerCase(Locale.ROOT).contains("image")) wantsImage = true;
+                    }
+                    if (!hasAcceptType) wantsImage = true;
+                    if (wantsImage) {
+                        File pictureDir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+                        if (pictureDir == null) { pictureDir = new File(getCacheDir(), "Pictures"); pictureDir.mkdirs(); }
+                        File photo = File.createTempFile("dbest_partner_", ".jpg", pictureDir);
+                        pendingCameraFile = photo;
+                        pendingCameraUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", photo);
+                        Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, pendingCameraUri)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        camera.setClipData(ClipData.newUri(getContentResolver(), "DBest Partner photo", pendingCameraUri));
+                        if (camera.resolveActivity(getPackageManager()) != null) {
+                            Intent chooser = Intent.createChooser(picker, "Choose image or take photo");
+                            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+                            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                            startActivityForResult(chooser, requestCode);
+                        } else startActivityForResult(picker, requestCode);
+                    } else startActivityForResult(picker, requestCode);
                     return true;
-                } catch (ActivityNotFoundException e) {
+                } catch (Exception e) {
+                    pendingCameraUri = null;
+                    if (pendingCameraFile != null) pendingCameraFile.delete();
+                    pendingCameraFile = null;
                     cancelPendingFileChooser();
                     return true;
                 }
+            }
+        });
+        webView.addJavascriptInterface(new SaathiNativeBridge(), "DBestNativeSaathi");
+        textToSpeech = new TextToSpeech(this, status -> {
+            textToSpeechReady = status == TextToSpeech.SUCCESS;
+            if (textToSpeechReady) {
+                textToSpeech.setLanguage(Locale.forLanguageTag("en-IN"));
+                textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) { saathiSpeechStatus("started"); }
+                    @Override public void onDone(String id) { saathiSpeechStatus("finished"); }
+                    @Override public void onError(String id) { saathiSpeechStatus("failed"); }
+                });
+                if (pendingSpeechText != null) { String text = pendingSpeechText, lang = pendingSpeechLocale; pendingSpeechText = null; speakNative(text, lang); }
             }
         });
         webView.setDownloadListener((url, agent, disposition, mime, length) -> {
@@ -446,6 +509,52 @@ public final class MainActivity extends ComponentActivity {
         shell.addView(browserLoading, new LinearLayout.LayoutParams(-1, dp(3)));
         shell.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1));
         return shell;
+    }
+
+    private final class SaathiNativeBridge {
+        @JavascriptInterface public void startVoice(String language) {
+            runOnUiThread(() -> {
+                if (webView.getUrl() == null || !isDbest(Uri.parse(webView.getUrl()))) { deliverVoiceError("untrusted_origin"); return; }
+                pendingVoiceLocale = safeLocale(language);
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                    ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.RECORD_AUDIO}, VOICE_PERMISSION_REQUEST);
+                else launchVoiceInput();
+            });
+        }
+        @JavascriptInterface public void speak(String text, String language) {
+            runOnUiThread(() -> { if (webView.getUrl() != null && isDbest(Uri.parse(webView.getUrl()))) speakNative(text, safeLocale(language)); });
+        }
+    }
+    private String safeLocale(String value) {
+        if (value == null) return "en-IN";
+        switch (value.toLowerCase(Locale.ROOT)) {
+            case "hi-in": case "or-in": case "bn-in": case "ta-in": case "te-in": case "en-in": return value;
+            default: return "en-IN";
+        }
+    }
+    private void launchVoiceInput() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceLocale);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingVoiceLocale);
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Saathi");
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try { startActivityForResult(intent, VOICE_RESULT_REQUEST); }
+        catch (ActivityNotFoundException e) { deliverVoiceError("no_recognizer"); }
+    }
+    private void deliverVoiceError(String error) { runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_ERROR(" + JSONObject.quote(error) + ")", null); }); }
+    private void saathiSpeechStatus(String status) { runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_SPEECH_STATUS(" + JSONObject.quote(status) + ")", null); }); }
+    private void speakNative(String text, String language) {
+        if (text == null || text.trim().isEmpty()) return;
+        if (textToSpeech == null || !textToSpeechReady) { pendingSpeechText = text; pendingSpeechLocale = language; return; }
+        int languageStatus = textToSpeech.setLanguage(Locale.forLanguageTag(language));
+        if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+            languageStatus = textToSpeech.setLanguage(Locale.getDefault());
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                saathiSpeechStatus("failed"); return;
+            }
+        }
+        textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dbest-partner-saathi-" + UUID.randomUUID());
     }
 
     private boolean route(Uri url) {
@@ -599,6 +708,11 @@ public final class MainActivity extends ComponentActivity {
             partnerTestPush.onPermissionResult(granted);
             return;
         }
+        if (code == VOICE_PERMISSION_REQUEST) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) launchVoiceInput();
+            else deliverVoiceError("microphone_denied");
+            return;
+        }
         if (code == LOCATION_REQUEST) {
             locationPermissionRequestInFlight = false;
             GeolocationPermissions.Callback pending = locationCallback;
@@ -627,6 +741,9 @@ public final class MainActivity extends ComponentActivity {
 
     private void cancelPendingFileChooser() {
         activeFileRequestCode = -1;
+        pendingCameraUri = null;
+        if (pendingCameraFile != null) pendingCameraFile.delete();
+        pendingCameraFile = null;
         if (fileCallback != null) {
             ValueCallback<Uri[]> pending = fileCallback;
             fileCallback = null;
@@ -640,12 +757,26 @@ public final class MainActivity extends ComponentActivity {
             ValueCallback<Uri[]> pending = fileCallback;
             fileCallback = null;
             activeFileRequestCode = -1;
-            pending.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            Uri[] selected = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            boolean cameraResult = resultCode == RESULT_OK && (selected == null || selected.length == 0) && pendingCameraUri != null;
+            if (cameraResult)
+                selected = new Uri[]{pendingCameraUri};
+            if (!cameraResult && pendingCameraFile != null) pendingCameraFile.delete();
+            pendingCameraFile = null;
+            pendingCameraUri = null;
+            pending.onReceiveValue(selected);
+        } else if (code == VOICE_RESULT_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                String transcript = matches != null && !matches.isEmpty() ? matches.get(0) : "";
+                webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_VOICE(" + JSONObject.quote(transcript) + ")", null);
+            } else deliverVoiceError(resultCode == RESULT_CANCELED ? "cancelled" : "recognition_failed");
         }
     }
 
     @Override protected void onDestroy() {
         if (partnerTestPush != null) partnerTestPush.shutdown();
+        if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
         cancelPendingLocationPrompt();
         cancelPendingFileChooser();
         if (webView != null) webView.destroy();
