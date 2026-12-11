@@ -6,7 +6,11 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.provider.Settings;
+import android.webkit.JavascriptInterface;
 import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -20,17 +24,28 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.UUID;
 
 public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://dbest4u.com/";
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
+    private static final int VOICE_PERMISSION_REQUEST = 1004;
+    private static final int VOICE_RESULT_REQUEST = 1005;
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private PermissionRequest audioPermissionRequest;
+    private String pendingVoiceLocale = "en-IN";
+    private TextToSpeech textToSpeech;
+    private boolean textToSpeechReady = false;
+    private String pendingSpeechText;
+    private String pendingSpeechLocale = "en-IN";
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -110,6 +125,28 @@ public class MainActivity extends ComponentActivity {
             }
         });
 
+        webView.addJavascriptInterface(new SaathiNativeBridge(), "DBestNativeSaathi");
+        textToSpeech = new TextToSpeech(this, status -> {
+            textToSpeechReady = status == TextToSpeech.SUCCESS;
+            if (textToSpeechReady) {
+                textToSpeech.setLanguage(Locale.forLanguageTag("en-IN"));
+                textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) { saathiSpeechStatus("started"); }
+                    @Override public void onDone(String id) { saathiSpeechStatus("finished"); }
+                    @Override public void onError(String id) { saathiSpeechStatus("failed"); }
+                    @Override public void onError(String id, int errorCode) { saathiSpeechStatus("failed"); }
+                });
+                if (pendingSpeechText != null) {
+                    String text = pendingSpeechText;
+                    String language = pendingSpeechLocale;
+                    pendingSpeechText = null;
+                    speakNative(text, language);
+                }
+            } else {
+                saathiSpeechStatus("failed");
+            }
+        });
+
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> openExternal(Uri.parse(url)));
 
         if (savedInstanceState != null) webView.restoreState(savedInstanceState);
@@ -127,6 +164,63 @@ public class MainActivity extends ComponentActivity {
                 if (webView.canGoBack()) webView.goBack(); else finish();
             }
         });
+    }
+
+    private final class SaathiNativeBridge {
+        @JavascriptInterface public void startVoice(String language) {
+            runOnUiThread(() -> {
+                pendingVoiceLocale = safeLocale(language);
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.RECORD_AUDIO}, VOICE_PERMISSION_REQUEST);
+                } else {
+                    launchVoiceInput();
+                }
+            });
+        }
+
+        @JavascriptInterface public void speak(String text, String language) {
+            runOnUiThread(() -> speakNative(text, safeLocale(language)));
+        }
+    }
+
+    private String safeLocale(String value) {
+        if (value == null) return "en-IN";
+        switch (value.toLowerCase(Locale.ROOT)) {
+            case "hi-in": case "or-in": case "bn-in": case "ta-in": case "te-in": case "en-in":
+                return value;
+            default: return "en-IN";
+        }
+    }
+
+    private void launchVoiceInput() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceLocale);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingVoiceLocale);
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Saathi");
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try { startActivityForResult(intent, VOICE_RESULT_REQUEST); }
+        catch (ActivityNotFoundException e) { deliverVoiceError("no_recognizer"); }
+    }
+
+    private void deliverVoiceError(String error) {
+        if (webView != null) webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_ERROR(" + JSONObject.quote(error) + ")", null);
+    }
+
+    private void saathiSpeechStatus(String status) {
+        if (webView != null) webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_SPEECH_STATUS(" + JSONObject.quote(status) + ")", null);
+    }
+
+    private void speakNative(String text, String language) {
+        if (text == null || text.trim().isEmpty()) return;
+        if (textToSpeech == null || !textToSpeechReady) {
+            pendingSpeechText = text;
+            pendingSpeechLocale = language;
+            return;
+        }
+        textToSpeech.setLanguage(Locale.forLanguageTag(language));
+        String utteranceId = "dbest-saathi-" + UUID.randomUUID();
+        textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
     }
 
     private boolean handleUrl(Uri uri) {
@@ -163,6 +257,9 @@ public class MainActivity extends ComponentActivity {
             } else {
                 pending.deny();
             }
+        } else if (requestCode == VOICE_PERMISSION_REQUEST) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) launchVoiceInput();
+            else deliverVoiceError("microphone_denied");
         }
     }
 
@@ -172,6 +269,14 @@ public class MainActivity extends ComponentActivity {
             Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             fileCallback.onReceiveValue(result);
             fileCallback = null;
+        } else if (requestCode == VOICE_RESULT_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                String transcript = matches != null && !matches.isEmpty() ? matches.get(0) : "";
+                webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_VOICE(" + JSONObject.quote(transcript) + ")", null);
+            } else {
+                deliverVoiceError(resultCode == RESULT_CANCELED ? "cancelled" : "recognition_failed");
+            }
         }
     }
 
@@ -182,6 +287,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onDestroy() {
         if (audioPermissionRequest != null) { audioPermissionRequest.deny(); audioPermissionRequest = null; }
+        if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
