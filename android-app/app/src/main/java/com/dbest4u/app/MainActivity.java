@@ -28,6 +28,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -57,13 +58,14 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         webView = new WebView(this);
         FrameLayout root = new FrameLayout(this);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
             Insets safeArea = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom);
-            return windowInsets;
+            return WindowInsetsCompat.CONSUMED;
         });
         root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
         Button notifications = new Button(this);
@@ -76,6 +78,7 @@ public class MainActivity extends ComponentActivity {
         notifyLayout.setMargins(dp(16), dp(12), dp(12), dp(92));
         root.addView(notifications, notifyLayout);
         setContentView(root);
+        ViewCompat.requestApplyInsets(root);
         memberPush = new MemberPushController(this, webView, notifications);
 
         WebSettings s = webView.getSettings();
@@ -191,16 +194,16 @@ public class MainActivity extends ComponentActivity {
 
     /** Leftward page swipe returns to WebView history, while preserving form, map and carousel gestures. */
     private void installLeftSwipeBack(WebView view) {
-        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V1)return;window.__DBEST_LEFT_SWIPE_BACK_V1=true;"
+        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V2)return;window.__DBEST_LEFT_SWIPE_BACK_V2=true;"
             + "var start=null,suppress=0;function blocked(t){if(!t||!t.closest)return true;"
-            + "if(t.closest('input,textarea,select,button,a,[role=button],[contenteditable=true],canvas,iframe,video,[data-no-swipe]'))return true;"
+            + "if(t.closest('input,textarea,select,[contenteditable=true],canvas,iframe,video,[data-no-swipe]'))return true;"
             + "for(var e=t;e&&e!==document.body;e=e.parentElement){var s=getComputedStyle(e);"
             + "if((s.overflowX==='auto'||s.overflowX==='scroll')&&e.scrollWidth>e.clientWidth+8)return true;}return false;}"
             + "document.addEventListener('touchstart',function(e){if(e.touches.length!==1||blocked(e.target)){start=null;return;}"
             + "var t=e.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};},{capture:true,passive:true});"
             + "document.addEventListener('touchend',function(e){if(!start||!e.changedTouches.length)return;var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,dt=Date.now()-start.time;start=null;"
-            + "if(dx<-Math.max(100,innerWidth*.22)&&Math.abs(dy)<Math.max(56,innerHeight*.1)&&dt<1000&&history.length>1){suppress=Date.now()+450;"
-            + "if(window.DBEST_GLOBAL_BACK_NAV&&typeof window.DBEST_GLOBAL_BACK_NAV.back==='function')window.DBEST_GLOBAL_BACK_NAV.back();else history.back();}}, {capture:true,passive:true});"
+            + "if(dx<-Math.max(64,innerWidth*.18)&&Math.abs(dy)<Math.max(72,innerHeight*.1)&&dt<1200){suppress=Date.now()+500;"
+            + "if(window.DBEST_GLOBAL_BACK_NAV&&typeof window.DBEST_GLOBAL_BACK_NAV.back==='function')window.DBEST_GLOBAL_BACK_NAV.back();else if(history.length>1)history.back();}}, {capture:true,passive:true});"
             + "document.addEventListener('click',function(e){if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);})();";
         view.evaluateJavascript(script, null);
     }
