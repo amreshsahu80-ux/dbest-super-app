@@ -10,6 +10,8 @@
         android:enableOnBackInvokedCallback="true"
         android:allowBackup="false"
         android:label="DBest"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.DBest">
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
