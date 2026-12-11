@@ -588,17 +588,20 @@ public final class MainActivity extends ComponentActivity {
 
     /** Leftward page swipe returns within the current workspace without stealing form, map or carousel gestures. */
     private void installLeftSwipeBack(WebView view) {
-        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V2)return;window.__DBEST_LEFT_SWIPE_BACK_V2=true;"
-            + "var start=null,suppress=0;function blocked(t){if(!t||!t.closest)return true;"
-            + "if(t.closest('input,textarea,select,[contenteditable=true],canvas,iframe,video,[data-no-swipe]'))return true;"
-            + "for(var e=t;e&&e!==document.body;e=e.parentElement){var s=getComputedStyle(e);"
-            + "if((s.overflowX==='auto'||s.overflowX==='scroll')&&e.scrollWidth>e.clientWidth+8)return true;}return false;}"
-            + "document.addEventListener('touchstart',function(e){if(e.touches.length!==1||blocked(e.target)){start=null;return;}"
+        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V3)return;window.__DBEST_LEFT_SWIPE_BACK_V3=true;"
+            + "var start=null,suppress=0;function blocked(t){return !t||!t.closest||!!t.closest('input,textarea,select,[contenteditable=true],canvas,iframe,video,[data-no-swipe],.gm-style,.google-map');}"
+            + "function back(){var a=[].slice.call(document.querySelectorAll('button,a,[role=button]'));"
+            + "var b=a.find(function(x){var r=x.getBoundingClientRect(),s=getComputedStyle(x),v=s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0;"
+            + "var t=String(x.textContent||x.getAttribute('aria-label')||x.title||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+            + "return v&&x.id!=='dbestGlobalBack'&&/^(←|‹|❮|back|go back|home|← back|← home|back to home|होम|वापस|হোম|ପଛକୁ|హోమ్|பின்|முகப்பு)/i.test(t);});"
+            + "if(b){b.click();return;}if(history.length>1){history.back();return;}"
+            + "if(window.DBEST_GLOBAL_BACK_NAV&&typeof window.DBEST_GLOBAL_BACK_NAV.back==='function')window.DBEST_GLOBAL_BACK_NAV.back();}"
+            + "window.addEventListener('touchstart',function(e){if(e.touches.length!==1||blocked(e.target)){start=null;return;}"
             + "var t=e.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};},{capture:true,passive:true});"
-            + "document.addEventListener('touchend',function(e){if(!start||!e.changedTouches.length)return;var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,dt=Date.now()-start.time;start=null;"
-            + "if(dx<-Math.max(64,innerWidth*.18)&&Math.abs(dy)<Math.max(72,innerHeight*.1)&&dt<1200){suppress=Date.now()+500;"
-            + "if(window.DBEST_GLOBAL_BACK_NAV&&typeof window.DBEST_GLOBAL_BACK_NAV.back==='function')window.DBEST_GLOBAL_BACK_NAV.back();else if(history.length>1)history.back();}}, {capture:true,passive:true});"
-            + "document.addEventListener('click',function(e){if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);})();";
+            + "window.addEventListener('touchend',function(e){if(!start||!e.changedTouches.length)return;var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,dt=Date.now()-start.time;start=null;"
+            + "if(dx<-Math.max(56,innerWidth*.16)&&Math.abs(dy)<Math.max(80,innerHeight*.12)&&dt<1500){suppress=Date.now()+500;back();}}, {capture:true,passive:true});"
+            + "window.addEventListener('touchcancel',function(){start=null;},{capture:true,passive:true});"
+            + "window.addEventListener('click',function(e){if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);})();";
         view.evaluateJavascript(script, null);
     }
 
