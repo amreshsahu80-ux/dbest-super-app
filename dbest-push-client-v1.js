@@ -43,11 +43,8 @@ async function update(){const b=document.getElementById('dbestPushEnable');if(!b
 function isMemberHome(){if(!isMemberApp())return false;const overlay=document.querySelector("#m > .sectionOverlay");if(!overlay)return true;const r=overlay.getBoundingClientRect();return getComputedStyle(overlay).display==="none"||r.width<innerWidth*.8||r.height<innerHeight*.8}
 function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path==='/'||path==='/index.html'))}
 function removeFloating(){
-  document.getElementById('dbestPushEnable')?.remove();
-  document.getElementById('dbestPushToast')?.remove();
-  // Hide only a bottom-of-screen notification control identified by its own
-  // label or bell icon. Keep its box measurable so the home assistant can use
-  // the same action row; never infer controls from tile position alone.
+  // Keep the notification control available on the member home screen. Saathi
+  // has its own dock position and must not hide the user's notification entry.
   const nodes=Array.from(document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex],div,img,svg'));
   for(const n of nodes){
     if(n.id==='dbestPushEnable'||n.id==='dbestPushToast'||n.closest?.('#dbestVaahakPushPrompt'))continue;
@@ -60,12 +57,12 @@ function removeFloating(){
     const visualBell=!!(green&&Number(green[2])>Number(green[1])*1.25&&Number(green[2])>Number(green[3])*.9&&r.width>=42&&r.width<=112&&r.height>=42&&r.height<=112&&r.width/r.height>.72&&r.width/r.height<1.3&&r.left<innerWidth*.24&&r.top>innerHeight*.78&&r.bottom<=innerHeight+24);
     if(!labelledNotification&&!bellOnly&&!visualBell)continue;
     window.__DBEST_HOME_NOTIFICATION_ROW={top:r.top,height:r.height,bottom:r.bottom};
-    if(n.getAttribute('data-dbest-home-notification-hidden')==='1')continue;
-    n.setAttribute('data-dbest-home-notification-hidden','1');
-    n.style.setProperty('visibility','hidden','important');
-    n.style.setProperty('pointer-events','none','important');
-    n.setAttribute('aria-hidden','true');
-    window.dispatchEvent(new CustomEvent('dbest-home-action-row'));
+    if(n.getAttribute('data-dbest-home-notification-hidden')==='1'){
+      n.removeAttribute('data-dbest-home-notification-hidden');
+      n.style.removeProperty('visibility');
+      n.style.removeProperty('pointer-events');
+      n.removeAttribute('aria-hidden');
+    }
   }
 }
 async function autoSetup(){
@@ -98,5 +95,5 @@ function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAni
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
 const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
-window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v12-hide-unsupported'};
+window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v13-keep-notification-control'};
 })();

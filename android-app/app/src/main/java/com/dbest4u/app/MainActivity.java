@@ -15,7 +15,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import androidx.activity.BackEventCompat;
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
@@ -28,7 +27,6 @@ public class MainActivity extends ComponentActivity {
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
     private WebView webView;
-    private boolean edgeBackGestureActive = false;
     private ValueCallback<Uri[]> fileCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
@@ -125,19 +123,7 @@ public class MainActivity extends ComponentActivity {
 
     private void getOnBackPressedDispatcherCompat() {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override public void handleOnBackStarted(@NonNull BackEventCompat backEvent) {
-                edgeBackGestureActive = true;
-            }
-
-            @Override public void handleOnBackCancelled() {
-                edgeBackGestureActive = false;
-            }
-
             @Override public void handleOnBackPressed() {
-                if (edgeBackGestureActive) {
-                    edgeBackGestureActive = false;
-                    return;
-                }
                 if (webView.canGoBack()) webView.goBack(); else finish();
             }
         });
