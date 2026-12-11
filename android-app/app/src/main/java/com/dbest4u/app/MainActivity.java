@@ -4,8 +4,10 @@ import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -24,6 +26,8 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -46,11 +50,24 @@ public class MainActivity extends ComponentActivity {
     private boolean textToSpeechReady = false;
     private String pendingSpeechText;
     private String pendingSpeechLocale = "en-IN";
+    private MemberPushController memberPush;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
-        setContentView(webView);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+        Button notifications = new Button(this);
+        notifications.setText("🔔");
+        notifications.setTextSize(18);
+        notifications.setTextColor(Color.WHITE);
+        notifications.setAllCaps(false);
+        notifications.setContentDescription("DBest notification settings");
+        FrameLayout.LayoutParams notifyLayout = new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM | Gravity.START);
+        notifyLayout.setMargins(dp(16), dp(12), dp(12), dp(92));
+        root.addView(notifications, notifyLayout);
+        setContentView(root);
+        memberPush = new MemberPushController(this, webView, notifications);
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
@@ -63,6 +80,9 @@ public class MainActivity extends ComponentActivity {
         s.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (memberPush != null) memberPush.setHomeVisible(url);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
             }
@@ -169,6 +189,7 @@ public class MainActivity extends ComponentActivity {
     private final class SaathiNativeBridge {
         @JavascriptInterface public void startVoice(String language) {
             runOnUiThread(() -> {
+                if (webView.getUrl() == null || !isDbest(Uri.parse(webView.getUrl()))) { deliverVoiceError("untrusted_origin"); return; }
                 pendingVoiceLocale = safeLocale(language);
                 if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.RECORD_AUDIO}, VOICE_PERMISSION_REQUEST);
@@ -179,7 +200,9 @@ public class MainActivity extends ComponentActivity {
         }
 
         @JavascriptInterface public void speak(String text, String language) {
-            runOnUiThread(() -> speakNative(text, safeLocale(language)));
+            runOnUiThread(() -> {
+                if (webView.getUrl() != null && isDbest(Uri.parse(webView.getUrl()))) speakNative(text, safeLocale(language));
+            });
         }
     }
 
@@ -208,7 +231,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void saathiSpeechStatus(String status) {
-        if (webView != null) webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_SPEECH_STATUS(" + JSONObject.quote(status) + ")", null);
+        runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_SPEECH_STATUS(" + JSONObject.quote(status) + ")", null); });
     }
 
     private void speakNative(String text, String language) {
@@ -218,7 +241,13 @@ public class MainActivity extends ComponentActivity {
             pendingSpeechLocale = language;
             return;
         }
-        textToSpeech.setLanguage(Locale.forLanguageTag(language));
+        int languageStatus = textToSpeech.setLanguage(Locale.forLanguageTag(language));
+        if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+            languageStatus = textToSpeech.setLanguage(Locale.getDefault());
+            if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                saathiSpeechStatus("failed"); return;
+            }
+        }
         String utteranceId = "dbest-saathi-" + UUID.randomUUID();
         textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
     }
@@ -243,7 +272,9 @@ public class MainActivity extends ComponentActivity {
 
     @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == LOCATION_REQUEST && geoCallback != null) {
+        if (requestCode == MemberPushController.REQUEST_PERMISSION && memberPush != null) {
+            memberPush.onPermissionResult(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+        } else if (requestCode == LOCATION_REQUEST && geoCallback != null) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             geoCallback.invoke(geoOrigin, granted, false);
             geoCallback = null; geoOrigin = null;
@@ -286,9 +317,12 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        if (memberPush != null) memberPush.shutdown();
         if (audioPermissionRequest != null) { audioPermissionRequest.deny(); audioPermissionRequest = null; }
         if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 }

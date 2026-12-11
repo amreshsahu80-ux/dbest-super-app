@@ -183,6 +183,6 @@ function openMenu(){el('vaahakMenu')?.classList.add('open');el('vaahakMenu')?.se
 <script src="/vaahak-dashboard-tabs-v1.js?v=20261002-simple-earnings"></script>
 
 <script defer src="/vaahak-agreement-dashboard-entry.js?v=20261210-owner-assisted-vaahak-ui-v2"></script>
-<script>document.querySelector('[name="pushConsent"]')?.addEventListener('change',async e=>{if(!e.target.checked)return;if(!('Notification'in window)){e.target.checked=false;return alert('Push notifications are not supported in this browser.')}try{const p=Notification.permission==='granted'?'granted':await Notification.requestPermission();if(p!=='granted')e.target.checked=false}catch(_){e.target.checked=false}})</script><script src="/dbest-push-client-v1.js?v=registration-consent-v10-vaahak-auto"></script></body>
+<script>document.querySelector('[name="pushConsent"]')?.addEventListener('change',async e=>{if(!e.target.checked)return;if(!('Notification'in window)){e.target.checked=false;return alert('Push notifications are not supported in this browser.')}try{const p=Notification.permission==='granted'?'granted':await Notification.requestPermission();if(p!=='granted')e.target.checked=false}catch(_){e.target.checked=false}})</script><script src="/dbest-push-client-v1.js?v=registration-consent-v10-vaahak-auto"></script><script src="/dbest-ai-saathi-live.js?v=20261211-partner-workspaces"></script></body>
 </html>
 

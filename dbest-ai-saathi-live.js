@@ -2,7 +2,8 @@
   "use strict";
 
   if (window.__dbestSaathiInstalled) return;
-  if (!/^\/(?:index\.html)?$/.test(location.pathname)) return;
+  var partnerWorkspace = /^\/(?:Vendor|vaahak|ServicePartnerDashboard)(?:\/|$)/i.test(location.pathname);
+  if (!partnerWorkspace && !/^\/(?:index\.html)?$/.test(location.pathname)) return;
   window.__dbestSaathiInstalled = true;
 
   var pendingRide = null, pendingMarket = null;
@@ -38,7 +39,8 @@
   brandThumbsUp.textContent = "👍";
   launcher.append(brandMark, brandCopy, brandThumbsUp);
   launcher.setAttribute("aria-label", "Saathi — Here to help");
-  launcher.style.bottom = "14px";
+  if (partnerWorkspace && /vaahak/i.test(location.pathname))
+    launcher.style.bottom = "calc(env(safe-area-inset-bottom) + 148px)";
   launcher.setAttribute("aria-expanded", "false");
 
   var panel = document.createElement("section");
@@ -444,7 +446,9 @@
     launcher.setAttribute("aria-expanded", "true");
     launcher.hidden = true;
     if (!messages.childElementCount) {
-      addMessage("Namaste! I can help with cab and Marketplace tasks, or open DBestfly, Insurance, and Mutual Funds partner flows. You review and confirm there.", "assistant");
+      addMessage(partnerWorkspace
+        ? "Namaste! I’m here to help with your signed-in DBest partner workspace. Ask about your work or next steps; use the portal controls to confirm changes."
+        : "Namaste! I can help with cab and Marketplace tasks, or open DBestfly, Insurance, and Mutual Funds partner flows. You review and confirm there.", "assistant");
     }
     input.focus();
   }

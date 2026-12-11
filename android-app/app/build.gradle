@@ -1,4 +1,4 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
 
 android {
     namespace 'com.dbest4u.app'
@@ -8,13 +8,15 @@ android {
         applicationId 'com.dbest4u.app'
         minSdk 24
         targetSdk 36
-        versionCode 7
-        versionName '1.0.6'
+        versionCode 8
+        versionName '1.0.7'
     }
 
     dependencies {
         implementation 'androidx.activity:activity:1.11.0'
         implementation 'androidx.core:core:1.17.0'
+        implementation platform('com.google.firebase:firebase-bom:35.1.0')
+        implementation 'com.google.firebase:firebase-messaging'
     }
 
     buildTypes {
