@@ -241,6 +241,8 @@
       overlayRect.width >= innerWidth * 0.8 && overlayRect.height >= innerHeight * 0.8);
     var onHomePage = homeRoute && !insideSection;
     launcher.hidden = !onHomePage;
+    var existingActionRow=document.getElementById("dbest-home-action-row");
+    if(existingActionRow) existingActionRow.hidden=!onHomePage;
     if (!onHomePage) {
       // The stylesheet's display rule overrides the browser default for [hidden].
       launcher.style.setProperty("display", "none", "important");
@@ -293,20 +295,28 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Pin Saathi into the app's fixed bottom action area. Mount directly
-    // under <html> so transforms on the scrolling page cannot clip the launcher.
-    var root=document.documentElement;
-    if(root&&launcher.parentElement!==root)root.appendChild(launcher);
-    launcher.style.setProperty("position","fixed","important");
-    launcher.style.setProperty("left","50%","important");
-    launcher.style.setProperty("right","auto","important");
-    launcher.style.setProperty("top","auto","important");
-    launcher.style.setProperty("bottom","16px","important");
-    launcher.style.setProperty("transform","translate(-50%, 0)","important");
-    launcher.style.setProperty("display","flex","important");
-    launcher.style.setProperty("z-index","2147483647","important");
-    launcher.style.removeProperty("margin");
-    launcher.style.removeProperty("width");
+    // Keep the two app actions in normal page flow, immediately after the home tiles.
+    var tiles=document.querySelector("#services #grid");
+    if(!tiles)return;
+    var row=document.getElementById("dbest-home-action-row");
+    if(!row){
+      row=document.createElement("div"); row.id="dbest-home-action-row";
+      row.setAttribute("aria-label","Home actions");
+      row.style.cssText="display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:14px auto 18px;padding:0 12px;";
+      tiles.insertAdjacentElement("afterend",row);
+    } else if(row.previousElementSibling!==tiles) tiles.insertAdjacentElement("afterend",row);
+    if(launcher.parentElement!==row)row.appendChild(launcher);
+    launcher.style.setProperty("position","relative","important");
+    launcher.style.setProperty("left","auto","important"); launcher.style.setProperty("right","auto","important");
+    launcher.style.setProperty("top","auto","important"); launcher.style.setProperty("bottom","auto","important");
+    launcher.style.setProperty("transform","none","important"); launcher.style.setProperty("z-index","2","important");
+    launcher.style.setProperty("display","flex","important"); launcher.style.setProperty("margin","0","important");
+    var pushButton=document.getElementById("dbest-home-notification-action");
+    if(window.DBestNativePush){
+      if(!pushButton){pushButton=document.createElement("button");pushButton.id="dbest-home-notification-action";pushButton.type="button";pushButton.style.cssText="border:0;border-radius:24px;padding:12px 18px;background:#1760c5;color:white;font:600 14px system-ui;min-height:48px;";pushButton.addEventListener("click",function(){window.DBestNativePush.openSettings();setTimeout(queueHomeActionCleanup,350)});}
+      pushButton.textContent=window.DBestNativePush.label(); pushButton.setAttribute("aria-label",pushButton.textContent);
+      if(pushButton.parentElement!==row)row.insertBefore(pushButton,launcher);
+    }
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {

@@ -54,13 +54,17 @@ final class MemberPushController {
         boolean trustedHome = "https".equalsIgnoreCase(uri.getScheme()) && host != null
                 && (host.equalsIgnoreCase("dbest4u.com") || host.equalsIgnoreCase("www.dbest4u.com"))
                 && (path == null || path.isEmpty() || "/".equals(path) || "/index.html".equals(path));
-        button.setVisibility(trustedHome ? android.view.View.VISIBLE : android.view.View.GONE);
+        // The visible control is rendered in the Home page action row below the tiles.
+        // Keep the native overlay button hidden to avoid covering page content.
+        button.setVisibility(android.view.View.GONE);
         if (trustedHome) {
             if (enabled()) webView.postDelayed(this::registerCurrentSession, 700);
             checkFirstRunConsent();
         }
     }
     private boolean enabled() { return activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false); }
+    boolean isEnabled() { return enabled() && permissionGranted(); }
+    void openSettings() { tap(); }
     private boolean permissionGranted() { return Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; }
     private void refresh() { button.setText(enabled() && permissionGranted() ? "🔔" : "🔕"); button.setContentDescription(enabled() && permissionGranted() ? "DBest notifications on" : "DBest notifications off. Tap to manage"); }
     private void tap() {
