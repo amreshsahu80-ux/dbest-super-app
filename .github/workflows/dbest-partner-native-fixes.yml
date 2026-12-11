@@ -29,7 +29,7 @@ jobs:
         run: gradle :app:assembleDebug :app:bundleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: dbest-partner-1.0.11-unsigned-release
+          name: dbest-partner-1.0.12-unsigned-release
           path: |
             partner-android-app/app/build/outputs/bundle/release/app-release.aab
             partner-android-app/app/build/outputs/apk/debug/app-debug.apk

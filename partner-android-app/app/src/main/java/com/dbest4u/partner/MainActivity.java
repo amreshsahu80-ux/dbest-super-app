@@ -20,6 +20,7 @@ import android.webkit.JavascriptInterface;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.MotionEvent;
 import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -90,6 +91,8 @@ public final class MainActivity extends ComponentActivity {
     private boolean textToSpeechReady;
     private String pendingSpeechText;
     private String pendingSpeechLocale = "en-IN";
+    private float swipeDownX, swipeDownY;
+    private long swipeDownAt, lastSwipeBackAt;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -336,6 +339,25 @@ public final class MainActivity extends ComponentActivity {
         shell.addView(bar);
 
         webView = new WebView(this);
+        webView.setOnTouchListener((view, event) -> {
+            float density = getResources().getDisplayMetrics().density;
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                swipeDownX = event.getX() / density;
+                swipeDownY = event.getY() / density;
+                swipeDownAt = android.os.SystemClock.uptimeMillis();
+            } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                float dx = event.getX() / density - swipeDownX;
+                float dy = event.getY() / density - swipeDownY;
+                long elapsed = android.os.SystemClock.uptimeMillis() - swipeDownAt;
+                if (dx < -Math.max(56f, webView.getWidth() / density * 0.16f)
+                        && Math.abs(dy) < Math.max(80f, webView.getHeight() / density * 0.12f)
+                        && elapsed < 1500 && android.os.SystemClock.uptimeMillis() - lastSwipeBackAt > 650) {
+                    lastSwipeBackAt = android.os.SystemClock.uptimeMillis();
+                    dispatchSwipeBack(swipeDownX, swipeDownY, event.getX() / density, event.getY() / density);
+                }
+            }
+            return false;
+        });
         webView.setBackgroundColor(Color.WHITE);
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
@@ -588,21 +610,20 @@ public final class MainActivity extends ComponentActivity {
 
     /** Leftward page swipe returns within the current workspace without stealing form, map or carousel gestures. */
     private void installLeftSwipeBack(WebView view) {
-        String script = "(function(){if(window.__DBEST_LEFT_SWIPE_BACK_V3)return;window.__DBEST_LEFT_SWIPE_BACK_V3=true;"
-            + "var start=null,suppress=0;function blocked(t){return !t||!t.closest||!!t.closest('input,textarea,select,[contenteditable=true],canvas,iframe,video,[data-no-swipe],.gm-style,.google-map');}"
-            + "function back(){var a=[].slice.call(document.querySelectorAll('button,a,[role=button]'));"
-            + "var b=a.find(function(x){var r=x.getBoundingClientRect(),s=getComputedStyle(x),v=s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0;"
-            + "var t=String(x.textContent||x.getAttribute('aria-label')||x.title||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-            + "return v&&x.id!=='dbestGlobalBack'&&/^(←|‹|❮|back|go back|home|← back|← home|back to home|होम|वापस|হোম|ପଛକୁ|హోమ్|பின்|முகப்பு)/i.test(t);});"
-            + "if(b){b.click();return;}if(history.length>1){history.back();return;}"
-            + "if(window.DBEST_GLOBAL_BACK_NAV&&typeof window.DBEST_GLOBAL_BACK_NAV.back==='function')window.DBEST_GLOBAL_BACK_NAV.back();}"
-            + "window.addEventListener('touchstart',function(e){if(e.touches.length!==1||blocked(e.target)){start=null;return;}"
-            + "var t=e.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};},{capture:true,passive:true});"
-            + "window.addEventListener('touchend',function(e){if(!start||!e.changedTouches.length)return;var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,dt=Date.now()-start.time;start=null;"
-            + "if(dx<-Math.max(56,innerWidth*.16)&&Math.abs(dy)<Math.max(80,innerHeight*.12)&&dt<1500){suppress=Date.now()+500;back();}}, {capture:true,passive:true});"
-            + "window.addEventListener('touchcancel',function(){start=null;},{capture:true,passive:true});"
-            + "window.addEventListener('click',function(e){if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation();}},true);})();";
+        String script = "window.__DBEST_LEFT_SWIPE_BACK_NATIVE=true;";
         view.evaluateJavascript(script, null);
+    }
+
+    private void dispatchSwipeBack(float sx, float sy, float ex, float ey) {
+        String script = "(function(){function hit(x,y){return document.elementFromPoint(x,y)}"
+            + "var a=hit(" + sx + "," + sy + "),b=hit(" + ex + "," + ey + ");"
+            + "var blocked='input,textarea,select,[contenteditable=true],canvas,iframe,video,[data-no-swipe],.gm-style,.google-map,.carousel,.swiper';"
+            + "if((a&&a.closest(blocked))||(b&&b.closest(blocked)))return;"
+            + "var back=document.querySelector('.sectionTop .sectionBack,.sectionBack,[data-native-back]');"
+            + "if(back&&back.getBoundingClientRect().width){back.click();return;}"
+            + "if(window.DBEST_GLOBAL_BACK_NAV&&window.DBEST_GLOBAL_BACK_NAV.back){window.DBEST_GLOBAL_BACK_NAV.back();return;}"
+            + "if(history.length>1)history.back();})();";
+        if (webView != null) webView.evaluateJavascript(script, null);
     }
 
     // Keep account removal discoverable, but only in a deliberate menu,
