@@ -33,6 +33,7 @@ final class MemberPushController {
     private final Button button;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private boolean firebaseReady;
+    private int promptChecks;
     MemberPushController(Activity activity, WebView webView, Button button) {
         this.activity = activity; this.webView = webView; this.button = button;
         try { if (FirebaseApp.getApps(activity).isEmpty()) FirebaseApp.initializeApp(activity); firebaseReady = !FirebaseApp.getApps(activity).isEmpty(); } catch (Exception ignored) {}
@@ -54,6 +55,10 @@ final class MemberPushController {
                 && (host.equalsIgnoreCase("dbest4u.com") || host.equalsIgnoreCase("www.dbest4u.com"))
                 && (path == null || path.isEmpty() || "/".equals(path) || "/index.html".equals(path));
         button.setVisibility(trustedHome ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (trustedHome) {
+            if (enabled()) webView.postDelayed(this::registerCurrentSession, 700);
+            checkFirstRunConsent();
+        }
     }
     private boolean enabled() { return activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false); }
     private boolean permissionGranted() { return Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; }
@@ -64,22 +69,60 @@ final class MemberPushController {
             new AlertDialog.Builder(activity).setTitle("DBest notifications")
                 .setMessage("Turn off order, payment, ride and service updates on this phone?")
                 .setPositiveButton("Turn off", (d,w) -> unregister()).setNegativeButton("Cancel", null).show();
-        } else if (!permissionGranted() && Build.VERSION.SDK_INT >= 33) {
-            ActivityCompat.requestPermissions(activity, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_PERMISSION);
-        } else enable();
+        } else if (!activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("consent_granted", false)) {
+            showConsentPrompt();
+        } else requestPermissionOrRegister();
     }
-    void onPermissionResult(boolean granted) { if (granted) enable(); else Toast.makeText(activity, "Notification permission denied; DBest alerts remain off.", Toast.LENGTH_LONG).show(); refresh(); }
-    private void enable() {
-        if (!permissionGranted()) { refresh(); return; }
-        new AlertDialog.Builder(activity).setTitle("Enable DBest notifications?")
-            .setMessage("Receive order, payment, ride and service updates for the DBest member account signed in on this phone.")
-            .setPositiveButton("Enable", (d,w) -> {
-                FirebaseMessaging.getInstance().setAutoInitEnabled(true);
-                FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
-                if (!task.isSuccessful() || task.getResult() == null) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); Toast.makeText(activity, "Could not connect to Firebase. Try again.", Toast.LENGTH_LONG).show(); return; }
-                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", true).putString("token", task.getResult()).apply();
-                refresh(); registerCurrentSession();
-            }); }).setNegativeButton("Cancel", null).show();
+    private void checkFirstRunConsent() {
+        if (promptChecks >= 10 || activity.isFinishing()) return;
+        android.content.SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (prefs.getBoolean("consent_prompt_decided", false) || enabled()) return;
+        promptChecks++;
+        webView.evaluateJavascript("JSON.stringify({url:location.href,token:localStorage.getItem('dbest_member_live_token')||''})", raw -> {
+            try {
+                JSONObject state = new JSONObject(String.valueOf(new JSONTokener(raw).nextValue()));
+                String token = state.optString("token", "");
+                if (token.isEmpty()) { if (promptChecks < 10) webView.postDelayed(this::checkFirstRunConsent, 1200); return; }
+                prefs.edit().putBoolean("consent_prompt_decided", true).apply();
+                showConsentPrompt();
+            } catch (Exception ignored) {
+                if (promptChecks < 10) webView.postDelayed(this::checkFirstRunConsent, 1200);
+            }
+        });
+    }
+    private void showConsentPrompt() {
+        if (activity.isFinishing()) return;
+        new AlertDialog.Builder(activity).setTitle("Get DBest order and ride updates?")
+            .setMessage("Allow DBest to send order, payment, ride and service updates for the signed-in account on this phone. Android will ask for notification permission next. You can change this later.")
+            .setPositiveButton("Allow notifications", (d,w) -> {
+                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("consent_granted", true).apply();
+                requestPermissionOrRegister();
+            })
+            .setNegativeButton("Not now", (d,w) -> activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("consent_prompt_decided", true).apply())
+            .show();
+    }
+    private void requestPermissionOrRegister() {
+        if (!permissionGranted() && Build.VERSION.SDK_INT >= 33) {
+            ActivityCompat.requestPermissions(activity, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_PERMISSION);
+        } else registerDevice();
+    }
+    void onPermissionResult(boolean granted) {
+        if (granted) registerDevice();
+        else Toast.makeText(activity, "Notification permission is off. You can allow it later in Android settings.", Toast.LENGTH_LONG).show();
+        refresh();
+    }
+    private void registerDevice() {
+        if (!firebaseReady || !permissionGranted()) { refresh(); return; }
+        FirebaseMessaging.getInstance().setAutoInitEnabled(true);
+        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+            if (!task.isSuccessful() || task.getResult() == null) {
+                FirebaseMessaging.getInstance().setAutoInitEnabled(false);
+                Toast.makeText(activity, "Could not connect to DBest notifications. Try again.", Toast.LENGTH_LONG).show(); return;
+            }
+            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean("enabled", true).putString("token", task.getResult()).apply();
+            refresh(); registerCurrentSession();
+        });
     }
     private void registerCurrentSession() {
         if (!enabled() || !permissionGranted() || webView == null || activity.isFinishing()) return;
@@ -97,7 +140,7 @@ final class MemberPushController {
         });
     }
     private void unregister() {
-        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", false).remove("token").apply();
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", false).putBoolean("consent_granted", false).remove("token").apply();
         FirebaseMessaging.getInstance().setAutoInitEnabled(false); refresh();
         if (webView != null) webView.evaluateJavascript("JSON.stringify({url:location.href,token:localStorage.getItem('dbest_member_live_token')||''})", raw -> {
             try { JSONObject state = new JSONObject(String.valueOf(new JSONTokener(raw).nextValue())); String token = state.optString("token", ""); if (!token.isEmpty()) worker.execute(() -> post("unregister", token, "")); } catch (Exception ignored) {}
