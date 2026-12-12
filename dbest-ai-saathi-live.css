@@ -85,3 +85,25 @@
 
 /* Keep hidden Genie controls out of hit testing and hide the launcher while chat is open. */
 .dbest-saathi-panel[hidden],.dbest-saathi-launcher[hidden],body.dbest-saathi-open .dbest-saathi-launcher{display:none!important;pointer-events:none!important}
+
+/* Consolidated Genie presentation: a compact floating chat window on phones. */
+.dbest-saathi-panel{
+  position:fixed!important;left:auto!important;right:14px!important;top:auto!important;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 76px)!important;transform:none!important;
+  width:min(380px,calc(100vw - 28px))!important;height:min(520px,70dvh)!important;
+  min-height:min(340px,54dvh)!important;max-height:calc(100dvh - 112px)!important;
+  border-radius:20px!important;overflow:hidden!important
+}
+@media(max-width:700px){
+  .dbest-saathi-panel,.dBest-saathi-panel{
+    position:fixed!important;left:auto!important;right:12px!important;top:auto!important;
+    bottom:calc(env(safe-area-inset-bottom,0px) + 76px)!important;inset:auto 12px calc(env(safe-area-inset-bottom,0px) + 76px) auto!important;
+    transform:none!important;width:min(360px,calc(100vw - 24px))!important;
+    height:min(430px,58dvh)!important;min-height:min(300px,46dvh)!important;
+    max-height:calc(100dvh - 112px)!important;border-radius:20px!important
+  }
+  .dbest-saathi-panel:focus-within,.dBest-saathi-panel:focus-within{height:min(430px,58dvh)!important}
+}
+.dbest-saathi-panel[hidden],.dbest-saathi-launcher[hidden],body.dbest-saathi-open .dbest-saathi-launcher{
+  display:none!important;pointer-events:none!important
+}
