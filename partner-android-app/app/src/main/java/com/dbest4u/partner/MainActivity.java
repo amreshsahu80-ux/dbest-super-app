@@ -13,9 +13,6 @@ import android.net.Uri;
 import android.os.Environment;
 import android.os.Bundle;
 import android.provider.MediaStore;
-import android.speech.RecognizerIntent;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 import android.webkit.JavascriptInterface;
 import android.view.Gravity;
 import android.view.View;
@@ -43,11 +40,8 @@ import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
-import org.json.JSONObject;
 import java.io.File;
-import java.util.ArrayList;
 import java.util.Locale;
-import java.util.UUID;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -60,8 +54,6 @@ public final class MainActivity extends ComponentActivity {
     private static final int FILE_REQUEST = 1301;
     private static final int FILE_REQUEST_MAX = 1350;
     private static final int LOCATION_REQUEST = 1202;
-    private static final int VOICE_PERMISSION_REQUEST = 1203;
-    private static final int VOICE_RESULT_REQUEST = 1204;
     private static final int NAVY = 0xFF10264B;
     private static final int BLUE = 0xFF1760FF;
     private static final int BG = 0xFFF5F7FC;
@@ -83,16 +75,10 @@ public final class MainActivity extends ComponentActivity {
     // even if the originating workspace is closed in the meantime.
     private boolean locationPermissionRequestInFlight;
     private boolean showingBrowser;
-    private boolean genieAutoOpenPending;
     private boolean resetWorkspaceHistoryOnLoad;
     private String currentRole = "";
     private Uri pendingCameraUri;
     private File pendingCameraFile;
-    private String pendingVoiceLocale = "en-IN";
-    private TextToSpeech textToSpeech;
-    private boolean textToSpeechReady;
-    private String pendingSpeechText;
-    private String pendingSpeechLocale = "en-IN";
     private float swipeDownX, swipeDownY;
     private long swipeDownAt, lastSwipeBackAt;
 
@@ -214,32 +200,6 @@ public final class MainActivity extends ComponentActivity {
         homeActions.setGravity(Gravity.CENTER);
         homeActions.setPadding(dp(12), dp(8), dp(12), dp(8));
         homeActions.setBackground(bordered(Color.WHITE, 0xFFE1E8F2, 18));
-        LinearLayout genie = row();
-        genie.setGravity(Gravity.CENTER);
-        genie.setPadding(dp(12), dp(5), dp(12), dp(5));
-        genie.setBackground(rounded(BLUE, 24));
-        genie.setContentDescription("Open Genie for a partner workspace — Hukum mere Aaka");
-        genie.setFocusable(true);
-        genie.setClickable(true);
-        TextView genieStar = txt("✦", 18, Color.WHITE, true);
-        genie.addView(genieStar, new LinearLayout.LayoutParams(-2, -2));
-        spaceWidth(genie, dp(8));
-        LinearLayout genieCopy = column();
-        genieCopy.setGravity(Gravity.CENTER_VERTICAL);
-        genieCopy.addView(txt("Genie", 16, Color.WHITE, true));
-        genieCopy.addView(txt("Hukum mere Aaka", 10, 0xFFDDE8FF, false));
-        genie.addView(genieCopy, new LinearLayout.LayoutParams(-2, -2));
-        genie.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Choose a Genie workspace")
-                .setItems(new String[]{"Vendor", "Vaahak", "Service Partner"}, (dialog, which) -> {
-                    if (which == 0) openPortal("Vendor", "/Vendor?openGenie=1");
-                    else if (which == 1) openPortal("Vaahak", "/vaahak?openGenie=1");
-                    else openPortal("Service Partner", "/ServicePartnerDashboard?openGenie=1");
-                })
-                .setNegativeButton("Cancel", null)
-                .show());
-        homeActions.addView(genie, new LinearLayout.LayoutParams(0, dp(56), 1));
-        spaceWidth(homeActions, dp(10));
         page.addView(homeActions);
         space(page, 14);
 
@@ -405,16 +365,6 @@ public final class MainActivity extends ComponentActivity {
         if (android.os.Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
 
         webView.setWebViewClient(new WebViewClient() {
-            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
-                Uri requested = request.getUrl();
-                if (isDbest(requested) && "/dbest-ai-saathi-live.js".equals(requested.getPath())) {
-                    try {
-                        return new android.webkit.WebResourceResponse("application/javascript", "UTF-8",
-                                getAssets().open("dbest-ai-saathi-live.js"));
-                    } catch (java.io.IOException ignored) { }
-                }
-                return super.shouldInterceptRequest(v, request);
-            }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
                 // Show progress for in-portal navigation and redirects, not only the first workspace open.
                 // Never expose a loading overlay on the native home screen.
@@ -436,12 +386,6 @@ public final class MainActivity extends ComponentActivity {
                 // A Join flow may redirect to the signed-in workspace. Reflect the
                 // actual destination instead of retaining a stale "Join" title.
                 Uri loaded = Uri.parse(url);
-                if (genieAutoOpenPending && isSelectedPartnerWorkspace(loaded)) {
-                    // Explicitly run the bundled assistant after the selected Partner
-                    // workspace finishes loading; wrappers/auth redirects may not run it.
-                    genieAutoOpenPending = false;
-                    injectAndOpenPartnerGenie(v);
-                }
                 if (isDbest(loaded) && browserTitle != null && currentRole != null) {
                     String path = loaded.getPath() == null ? "" : loaded.getPath().toLowerCase(java.util.Locale.ROOT);
                     String role = currentRole.replace(" · Join", "");
@@ -559,19 +503,6 @@ public final class MainActivity extends ComponentActivity {
                 }
             }
         });
-        webView.addJavascriptInterface(new SaathiNativeBridge(), "DBestNativeSaathi");
-        textToSpeech = new TextToSpeech(this, status -> {
-            textToSpeechReady = status == TextToSpeech.SUCCESS;
-            if (textToSpeechReady) {
-                textToSpeech.setLanguage(Locale.forLanguageTag("en-IN"));
-                textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override public void onStart(String id) { saathiSpeechStatus("started"); }
-                    @Override public void onDone(String id) { saathiSpeechStatus("finished"); }
-                    @Override public void onError(String id) { saathiSpeechStatus("failed"); }
-                });
-                if (pendingSpeechText != null) { String text = pendingSpeechText, lang = pendingSpeechLocale; pendingSpeechText = null; speakNative(text, lang); }
-            }
-        });
         webView.setDownloadListener((url, agent, disposition, mime, length) -> {
             if (!showingBrowser || url == null) return;
             Uri u = Uri.parse(url);
@@ -585,52 +516,6 @@ public final class MainActivity extends ComponentActivity {
         shell.addView(browserLoading, new LinearLayout.LayoutParams(-1, dp(3)));
         shell.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1));
         return shell;
-    }
-
-    private final class SaathiNativeBridge {
-        @JavascriptInterface public void startVoice(String language) {
-            runOnUiThread(() -> {
-                if (webView.getUrl() == null || !isDbest(Uri.parse(webView.getUrl()))) { deliverVoiceError("untrusted_origin"); return; }
-                pendingVoiceLocale = safeLocale(language);
-                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                    ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.RECORD_AUDIO}, VOICE_PERMISSION_REQUEST);
-                else launchVoiceInput();
-            });
-        }
-        @JavascriptInterface public void speak(String text, String language) {
-            runOnUiThread(() -> { if (webView.getUrl() != null && isDbest(Uri.parse(webView.getUrl()))) speakNative(text, safeLocale(language)); });
-        }
-    }
-    private String safeLocale(String value) {
-        if (value == null) return "en-IN";
-        switch (value.toLowerCase(Locale.ROOT)) {
-            case "hi-in": case "or-in": case "bn-in": case "ta-in": case "te-in": case "en-in": return value;
-            default: return "en-IN";
-        }
-    }
-    private void launchVoiceInput() {
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceLocale);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingVoiceLocale);
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Genie");
-        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-        try { startActivityForResult(intent, VOICE_RESULT_REQUEST); }
-        catch (ActivityNotFoundException e) { deliverVoiceError("no_recognizer"); }
-    }
-    private void deliverVoiceError(String error) { runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_ERROR(" + JSONObject.quote(error) + ")", null); }); }
-    private void saathiSpeechStatus(String status) { runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_SPEECH_STATUS(" + JSONObject.quote(status) + ")", null); }); }
-    private void speakNative(String text, String language) {
-        if (text == null || text.trim().isEmpty()) return;
-        if (textToSpeech == null || !textToSpeechReady) { pendingSpeechText = text; pendingSpeechLocale = language; return; }
-        int languageStatus = textToSpeech.setLanguage(Locale.forLanguageTag(language));
-        if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-            languageStatus = textToSpeech.setLanguage(Locale.getDefault());
-            if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
-                saathiSpeechStatus("failed"); return;
-            }
-        }
-        textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dbest-partner-saathi-" + UUID.randomUUID());
     }
 
     private boolean route(Uri url) {
@@ -741,43 +626,10 @@ public final class MainActivity extends ComponentActivity {
         // A different role must not inherit the previous workspace back stack.
         // Clear old entries once the new main frame finishes loading.
         resetWorkspaceHistoryOnLoad = true;
-        genieAutoOpenPending = route.contains("openGenie=1");
         webView.loadUrl(ORIGIN + route);
     }
 
-    private boolean isSelectedPartnerWorkspace(Uri uri) {
-        if (uri == null || !isDbest(uri)) return false;
-        String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(java.util.Locale.ROOT);
-        if ("Vendor".equals(currentRole)) return path.equals("/vendor") || path.equals("/vendor.html") || path.equals("/vendor-alert-wrapper.html");
-        if ("Vaahak".equals(currentRole)) return path.equals("/vaahak") || path.equals("/vaahak-standalone-v2.html");
-        if ("Service Partner".equals(currentRole)) return path.equals("/servicepartnerdashboard") || path.equals("/service-partner-alert-wrapper.html");
-        return false;
-    }
 
-    private void injectAndOpenPartnerGenie(WebView target) {
-        String source = readPartnerGenieScript();
-        if (source.isEmpty()) {
-            Toast.makeText(this, "Genie could not load. Please reopen the workspace.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        String script = "window.__DBEST_FORCE_PARTNER_SAATHI=true;" + source
-                + ";if(window.DBEST_AI_SAATHI&&window.DBEST_AI_SAATHI.open){window.DBEST_AI_SAATHI.open();}";
-        target.evaluateJavascript(script, null);
-    }
-
-    private String readPartnerGenieScript() {
-        try (java.io.InputStream input = getAssets().open("dbest-ai-saathi-live.js");
-             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return new String(output.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException error) {
-            return "";
-        }
-    }
-
-    private void showHome() {
         cancelPendingFileChooser();
         cancelPendingLocationPrompt();
         showingBrowser = false;
@@ -835,12 +687,7 @@ public final class MainActivity extends ComponentActivity {
             partnerTestPush.onPermissionResult(granted);
             return;
         }
-        if (code == VOICE_PERMISSION_REQUEST) {
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) launchVoiceInput();
-            else deliverVoiceError("microphone_denied");
-            return;
-        }
-        if (code == LOCATION_REQUEST) {
+
             locationPermissionRequestInFlight = false;
             GeolocationPermissions.Callback pending = locationCallback;
             String origin = locationOrigin;
@@ -892,18 +739,8 @@ public final class MainActivity extends ComponentActivity {
             pendingCameraFile = null;
             pendingCameraUri = null;
             pending.onReceiveValue(selected);
-        } else if (code == VOICE_RESULT_REQUEST) {
-            if (resultCode == RESULT_OK && data != null) {
-                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                String transcript = matches != null && !matches.isEmpty() ? matches.get(0) : "";
-                webView.evaluateJavascript("window.DBEST_SAATHI_NATIVE_VOICE(" + JSONObject.quote(transcript) + ")", null);
-            } else deliverVoiceError(resultCode == RESULT_CANCELED ? "cancelled" : "recognition_failed");
-        }
-    }
 
-    @Override protected void onDestroy() {
         if (partnerTestPush != null) partnerTestPush.shutdown();
-        if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
         cancelPendingLocationPrompt();
         cancelPendingFileChooser();
         if (webView != null) webView.destroy();
