@@ -492,6 +492,7 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
+  // Leave the keyboard closed on open; the user taps the message field when ready.
   function open() {
     panel.hidden = false;
     updateMicLabel();
