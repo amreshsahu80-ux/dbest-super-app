@@ -8,7 +8,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-click-fix-v3";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-no-autofocus-v4";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -470,14 +470,15 @@
     panel.hidden = false;
     updateMicLabel();
     launcher.setAttribute("aria-expanded", "true");
+    document.body.classList.add("dbest-saathi-open");
     launcher.hidden = true;
     if (!messages.childElementCount) {
       addMessage("Namaste! How can I help you with DBest today?", "assistant");
     }
-    input.focus();
   }
   function shut() {
     panel.hidden = true;
+    document.body.classList.remove("dbest-saathi-open");
     launcher.hidden = false;
     launcher.setAttribute("aria-expanded", "false");
     launcher.focus();
