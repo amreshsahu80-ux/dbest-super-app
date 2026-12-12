@@ -3,6 +3,7 @@ package com.dbest4u.app;
 import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -41,6 +42,7 @@ import java.util.UUID;
 
 public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://dbest4u.com/";
+    private static final int WEBVIEW_CACHE_SCHEMA = 13;
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
@@ -218,11 +220,15 @@ public class MainActivity extends ComponentActivity {
 
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> openExternal(Uri.parse(url)));
 
-        if (savedInstanceState != null) webView.restoreState(savedInstanceState);
+        SharedPreferences webState = getSharedPreferences("dbest_webview_state", MODE_PRIVATE);
+        boolean refreshWebView = webState.getInt("cache_schema", -1) != WEBVIEW_CACHE_SCHEMA;
+        if (savedInstanceState != null && !refreshWebView) webView.restoreState(savedInstanceState);
         else {
+            if (refreshWebView) webView.clearCache(true);
             Uri incoming = getIntent() != null ? getIntent().getData() : null;
             webView.loadUrl(incoming != null && isDbest(incoming) ? incoming.toString() : HOME);
         }
+        if (refreshWebView) webState.edit().putInt("cache_schema", WEBVIEW_CACHE_SCHEMA).apply();
 
         getOnBackPressedDispatcherCompat();
     }
