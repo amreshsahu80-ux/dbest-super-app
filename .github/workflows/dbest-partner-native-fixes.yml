@@ -34,7 +34,7 @@ jobs:
           java -jar /tmp/bundletool.jar build-apks --bundle=app/build/outputs/bundle/release/app-release.aab --output=/tmp/dbest-partner.apks --mode=universal --overwrite
       - uses: actions/upload-artifact@v4
         with:
-          name: dbest-partner-1.0.24-unsigned-release
+          name: dbest-partner-1.0.25-unsigned-release
           path: |
             partner-android-app/app/build/outputs/bundle/release/app-release.aab
             partner-android-app/app/build/outputs/apk/debug/app-debug.apk
