@@ -44,7 +44,7 @@ async function saathiAiContext(req){
 }
 function saathiAllowRate(token){const now=Date.now(),id=require('node:crypto').createHash('sha256').update(token).digest('hex').slice(0,24),recent=(saathiRateRuns.get(id)||[]).filter(t=>now-t<60000);if(recent.length>=3)return false;recent.push(now);saathiRateRuns.set(id,recent);if(saathiRateRuns.size>5000)for(const [key,times]of saathiRateRuns)if(!times.some(t=>now-t<60000))saathiRateRuns.delete(key);return true}
 function saathiSystemPrompt(role){return [
- 'You are DBest Saathi, a concise multilingual assistant for the authenticated '+role+' workspace.',
+ 'You are DBest Genie, a concise multilingual assistant for the authenticated '+role+' workspace.',
  'Reply in the language and script of the latest message: English, Hindi, Odia, Bengali, Tamil, or Telugu. Understand romanized Indian languages and answer in the matching native script when practical.',
  'You have no tools, no live records, no booking status, and no ability to create or change anything. Never claim an order, cab, payment, investment, approval, or update is complete.',
  'Guide the user to the correct existing DBest screen. The user must review details and confirm there, including payment and regulated investment steps.',

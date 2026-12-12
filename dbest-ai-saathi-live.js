@@ -27,34 +27,34 @@
   brandCopy.className = "dbest-saathi-brandcopy";
   var brandName = document.createElement("span");
   brandName.className = "dbest-saathi-brandname";
-  brandName.textContent = "Saathi";
+  brandName.textContent = "Genie";
   var brandTagline = document.createElement("small");
   brandTagline.className = "dbest-saathi-brandtagline";
-  brandTagline.textContent = "Here to help";
+  brandTagline.textContent = "Hukum mere Aaka";
   brandCopy.append(brandName, brandTagline);
   var brandThumbsUp = document.createElement("span");
   brandThumbsUp.className = "dbest-saathi-thumbsup";
   brandThumbsUp.setAttribute("aria-hidden", "true");
   brandThumbsUp.textContent = "👍";
   launcher.append(brandMark, brandCopy, brandThumbsUp);
-  launcher.setAttribute("aria-label", "Saathi — Here to help");
+  launcher.setAttribute("aria-label", "Genie — Hukum mere Aaka");
   launcher.style.bottom = "14px";
   launcher.setAttribute("aria-expanded", "false");
 
   var panel = document.createElement("section");
   panel.className = "dbest-saathi-panel";
   panel.hidden = true;
-  panel.setAttribute("aria-label", "Saathi");
+  panel.setAttribute("aria-label", "Genie");
 
   var head = document.createElement("header");
   head.className = "dbest-saathi-head";
   var title = document.createElement("div");
-  title.innerHTML = "<strong>Saathi</strong><small>Your DBest task assistant</small>";
+  title.innerHTML = "<strong>Genie</strong><small>Hukum mere Aaka</small>";
   var close = document.createElement("button");
   close.type = "button";
   close.className = "dbest-saathi-close";
   close.textContent = "×";
-  close.setAttribute("aria-label", "Close Saathi");
+  close.setAttribute("aria-label", "Close Genie");
   head.append(title, close);
 
   var messages = document.createElement("div");
@@ -67,7 +67,7 @@
   input.maxLength = 500;
   input.autocomplete = "off";
   input.placeholder = "Tell me what you want to do…";
-  input.setAttribute("aria-label", "Message Saathi");
+  input.setAttribute("aria-label", "Message Genie");
   var microphone = document.createElement("button");
   microphone.type = "button";
   microphone.className = "dbest-saathi-mic";
@@ -136,7 +136,7 @@
       speechStatus.textContent = event.error === "not-allowed" ? (hi ? "माइक की अनुमति दें, फिर दोबारा बोलें।" : "Allow microphone access in your browser, then try again.")
         : event.error === "no-speech" ? (hi ? "आवाज़ नहीं सुनी गई। माइक दबाकर फिर बोलें।" : "I didn’t hear anything. Tap the microphone and try again.")
         : event.error === "audio-capture" ? "Your microphone is unavailable. Check browser microphone access."
-        : ["network","service-not-allowed","language-not-supported"].indexOf(event.error)>=0 && !consent.checked ? "Browser speech recognition is unavailable. Enable Saathi voice consent for secure transcription, or use your keyboard mic."
+        : ["network","service-not-allowed","language-not-supported"].indexOf(event.error)>=0 && !consent.checked ? "Browser speech recognition is unavailable. Enable Genie voice consent for secure transcription, or use your keyboard mic."
         : "Voice input couldn’t start. Try the microphone on your phone keyboard.";
     };
     recognition.onend = function () {
@@ -168,7 +168,7 @@
     microphone.addEventListener("click", startRecorder);
   }
   function startRecorder() {
-    if (!consent.checked) { speechStatus.textContent = "Turn on “Use AI replies & voice” to enable Saathi microphone input."; return; }
+    if (!consent.checked) { speechStatus.textContent = "Turn on “Use AI replies & voice” to enable Genie microphone input."; return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
       speechStatus.textContent = "Microphone recording isn’t available here. Allow microphone access or use your phone keyboard microphone.";
       return;
@@ -223,11 +223,11 @@
   });
   var privacy = document.createElement("small");
   privacy.className = "dbest-saathi-privacy";
-  privacy.textContent = "Never share passwords, OTPs, card, Aadhaar, PAN, or medical details. Saathi does not confirm bookings or payments.";
+  privacy.textContent = "Never share passwords, OTPs, card, Aadhaar, PAN, or medical details. Genie does not confirm bookings or payments.";
   panel.append(head, messages, quick, form, speechStatus, consentRow, privacy);
   document.body.append(launcher, panel);
 
-  // Keep the home-page Saathi launcher in the center of the bottom action row.
+  // Keep the home-page Genie launcher in the center of the bottom action row.
   // If an older WhatsApp floater coexists with the footer WhatsApp control,
   // keep only the lowest visible control on mobile.
   function cleanMobileHomeActions() {
@@ -291,7 +291,7 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Pin Saathi into the app's fixed bottom action area. Mount directly
+    // Pin Genie into the app's fixed bottom action area. Mount directly
     // under <html> so transforms on the scrolling page cannot clip the launcher.
     var root=document.documentElement;
     if(root&&launcher.parentElement!==root)root.appendChild(launcher);
@@ -370,7 +370,7 @@
         catch (_) { speechStatus.textContent = "Your phone could not start voice playback. Check media volume and try Listen again."; return false; }
       }
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
-        speechStatus.textContent = "Voice playback isn’t supported here. Open Saathi in Chrome or enable Natural voice.";
+        speechStatus.textContent = "Voice playback isn’t supported here. Open Genie in Chrome or enable Natural voice.";
         return false;
       }
       var synth = window.speechSynthesis;
@@ -685,13 +685,13 @@
     }
     if (context.role === "customer" || context.role === "visitor") {
       if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (/\b(tour package|holiday package|travel package|holiday)\b|टूर पैकेज|छुट्टी पैकेज/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (/\b(flight|air ticket|book.{0,18}flight)\b|उड़ान|हवाई जहाज़|விமானம்|విమాన/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Saathi will stop before payment.", action: { label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (isCab(text) || pendingRide) {
         var route = routeFrom(text) || pendingRide;
@@ -735,8 +735,8 @@
       if (kinds.indexOf("vendor") >= 0) return { reply: "Your signed-in vendor workspace is verified. Open it to manage eligible catalogue items and vendor orders.", action: { label: "Open Vendor workspace", url: "/Vendor" } };
       return { reply: "Your signed-in partner workspace is verified. Open the Partner section to review assigned work and use its normal approval and update controls.", action: { label: "Open Partner workspace", url: "/ServicePartner" } };
     }
-    if (context.role === "owner") return { reply: "Your signed-in Owner workspace is verified. Open Owner Console to review the current controls and reports. Saathi will not change live settings without your confirmation in that console.", action: { label: "Open Owner Console", url: "/owner" } };
-    return { reply: "Sign in to your DBest account, then open Saathi again so I can verify the correct workspace." };
+    if (context.role === "owner") return { reply: "Your signed-in Owner workspace is verified. Open Owner Console to review the current controls and reports. Genie will not change live settings without your confirmation in that console.", action: { label: "Open Owner Console", url: "/owner" } };
+    return { reply: "Sign in to your DBest account, then open Genie again so I can verify the correct workspace." };
   }
 
   var busy = false;
