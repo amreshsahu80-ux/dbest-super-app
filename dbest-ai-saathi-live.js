@@ -802,7 +802,8 @@
     try {
       var context = await verifiedContext();
       var out = handoff(text, context), reply = out.reply;
-      if (consent.checked && context.role !== "visitor" && !out.action) {
+      // Preserve specific cab and marketplace follow-ups instead of letting a generic plan override them.
+      if (consent.checked && context.role !== "visitor" && !out.action && !pendingRide && !pendingMarket) {
         var planned = false;
         try {
           var plan = await requestIntentPlan(text), plannedOut = plannedHandoff(plan, text, context);
