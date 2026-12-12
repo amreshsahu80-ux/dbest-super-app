@@ -8,7 +8,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-consolidated-v1";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-consolidated-v2";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -242,6 +242,11 @@
       getComputedStyle(activeOverlay).display !== "none" &&
       overlayRect.width >= innerWidth * 0.8 && overlayRect.height >= innerHeight * 0.8);
     var onHomePage = homeRoute && !insideSection;
+    var existingActionRow = document.getElementById("dbest-home-action-row");
+    if (existingActionRow) {
+      existingActionRow.hidden = !onHomePage;
+      existingActionRow.style.setProperty("display", onHomePage ? "flex" : "none", "important");
+    }
     launcher.hidden = !onHomePage;
     if (!onHomePage) {
       // The stylesheet's display rule overrides the browser default for [hidden].
@@ -255,14 +260,7 @@
     // The mobile home-positioning block below sets display:flex!important.
     // Exit first on inner SPA pages so it cannot override the hide above.
     if (!onHomePage) return;
-    if (window.innerWidth > 700 || !homeRoute) {
-      launcher.style.removeProperty("top");
-      launcher.style.removeProperty("bottom");
-      launcher.style.removeProperty("left");
-      launcher.style.removeProperty("right");
-      launcher.style.removeProperty("transform");
-      return;
-    }
+    // Keep Genie and notifications in the home page flow at every viewport width.
 
     // Recheck previously hidden controls when another WhatsApp button is injected.
     document.querySelectorAll("[data-saathi-wa-duplicate='1']").forEach(function (node) {
@@ -295,20 +293,95 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Pin Genie into the app's fixed bottom action area. Mount directly
-    // under <html> so transforms on the scrolling page cannot clip the launcher.
-    var root=document.documentElement;
-    if(root&&launcher.parentElement!==root)root.appendChild(launcher);
-    launcher.style.setProperty("position","fixed","important");
-    launcher.style.setProperty("left","50%","important");
-    launcher.style.setProperty("right","auto","important");
-    launcher.style.setProperty("top","auto","important");
-    launcher.style.setProperty("bottom","16px","important");
-    launcher.style.setProperty("transform","translate(-50%, 0)","important");
-    launcher.style.setProperty("display","flex","important");
-    launcher.style.setProperty("z-index","2147483647","important");
-    launcher.style.removeProperty("margin");
-    launcher.style.removeProperty("width");
+    // Place Genie and notifications directly after the home tile grid.
+    var tiles = document.querySelector("#services #grid") || document.getElementById("grid");
+    if (!tiles) return;
+    var actionRow = document.getElementById("dbest-home-action-row");
+    if (!actionRow) {
+      actionRow = document.createElement("div");
+      actionRow.id = "dbest-home-action-row";
+      actionRow.setAttribute("aria-label", "Home actions");
+      actionRow.style.cssText = "box-sizing:border-box;width:calc(100% - 24px);max-width:540px;margin:14px auto 18px;padding:0 4px;display:flex;align-items:stretch;justify-content:center;gap:9px;flex-wrap:nowrap;";
+    }
+    if (actionRow.previousElementSibling !== tiles) tiles.insertAdjacentElement("afterend", actionRow);
+    actionRow.hidden = false;
+    actionRow.style.setProperty("display", "flex", "important");
+
+    function styleActionButton(button, background) {
+      button.style.setProperty("box-sizing", "border-box", "important");
+      button.style.setProperty("flex", "1 1 0", "important");
+      button.style.setProperty("min-width", "0", "important");
+      button.style.setProperty("max-width", "50%", "important");
+      button.style.setProperty("min-height", "50px", "important");
+      button.style.setProperty("border", "1px solid #d4e0ef", "important");
+      button.style.setProperty("border-radius", "17px", "important");
+      button.style.setProperty("padding", "6px 8px", "important");
+      button.style.setProperty("background", background, "important");
+      button.style.setProperty("color", "#173d72", "important");
+      button.style.setProperty("font", "700 12px/1.1 system-ui,-apple-system,Segoe UI,sans-serif", "important");
+      button.style.setProperty("white-space", "normal", "important");
+      button.style.setProperty("box-shadow", "0 3px 12px rgba(14,65,135,.12)", "important");
+      button.style.setProperty("position", "relative", "important");
+      button.style.setProperty("left", "auto", "important");
+      button.style.setProperty("right", "auto", "important");
+      button.style.setProperty("top", "auto", "important");
+      button.style.setProperty("bottom", "auto", "important");
+      button.style.setProperty("transform", "none", "important");
+      button.style.setProperty("z-index", "2", "important");
+    }
+
+    var pushButton;
+    if (window.DBestNativePush && typeof window.DBestNativePush.openSettings === "function") {
+      pushButton = document.getElementById("dbest-home-notification-action");
+      if (!pushButton) {
+        pushButton = document.createElement("button");
+        pushButton.id = "dbest-home-notification-action";
+        pushButton.type = "button";
+        pushButton.addEventListener("click", function () {
+          try { window.DBestNativePush.openSettings(); } catch (_) {}
+          setTimeout(queueHomeActionCleanup, 450);
+        });
+      }
+      var pushLabel = "";
+      try { pushLabel = window.DBestNativePush.label(); } catch (_) {}
+      pushButton.textContent = pushLabel || "🔔 Notifications";
+      pushButton.setAttribute("aria-label", pushButton.textContent);
+      styleActionButton(pushButton, /\bon\b/i.test(pushLabel) ? "#e9f7ef" : "#eef5ff");
+    } else {
+      pushButton = document.getElementById("dbestPushEnable");
+      if (!pushButton) {
+        pushButton = document.createElement("button");
+        pushButton.id = "dbestPushEnable";
+        pushButton.type = "button";
+        pushButton.textContent = "🔔 Notifications";
+        pushButton.addEventListener("click", function () {
+          if (window.DBEST_PUSH && typeof window.DBEST_PUSH.enable === "function") window.DBEST_PUSH.enable();
+          else if (window.DBEST_PUSH && typeof window.DBEST_PUSH.ensure === "function") window.DBEST_PUSH.ensure();
+        });
+      }
+      styleActionButton(pushButton, "#175fc5");
+    }
+    if (pushButton.parentElement !== actionRow) actionRow.appendChild(pushButton);
+    if (launcher.parentElement !== actionRow) actionRow.appendChild(launcher);
+    launcher.style.setProperty("position", "relative", "important");
+    launcher.style.setProperty("left", "auto", "important");
+    launcher.style.setProperty("right", "auto", "important");
+    launcher.style.setProperty("top", "auto", "important");
+    launcher.style.setProperty("bottom", "auto", "important");
+    launcher.style.setProperty("transform", "none", "important");
+    launcher.style.setProperty("z-index", "2", "important");
+    launcher.style.setProperty("display", document.body.classList.contains("dbest-saathi-open") ? "none" : "flex", "important");
+    launcher.style.setProperty("flex", "1 1 0", "important");
+    launcher.style.setProperty("width", "auto", "important");
+    launcher.style.setProperty("max-width", "50%", "important");
+    launcher.style.setProperty("min-width", "0", "important");
+    launcher.style.setProperty("margin", "0", "important");
+    launcher.style.setProperty("min-height", "50px", "important");
+    launcher.style.setProperty("padding", "5px 7px", "important");
+    launcher.style.setProperty("gap", "4px", "important");
+    launcher.style.setProperty("border-radius", "17px", "important");
+    launcher.style.setProperty("justify-content", "center", "important");
+    launcher.setAttribute("aria-expanded", document.body.classList.contains("dbest-saathi-open") ? "true" : "false");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
@@ -473,7 +546,9 @@
     document.body.classList.add("dbest-saathi-open");
     launcher.hidden = true;
     if (!messages.childElementCount) {
-      addMessage("Namaste! How can I help you with DBest today?", "assistant");
+      var greetingLanguage = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+      var greetings = { en: "Namaste! How can I help you with DBest today?", hi: "Namaste! DBest mein aapko kis cheez mein madad chahiye?", or: "ନମସ୍କାର! DBest ବିଷୟରେ କେଉଁ ସାହାଯ୍ୟ ଦରକାର?", bn: "নমস্কার! DBest নিয়ে কীভাবে সাহায্য করতে পারি?", ta: "வணக்கம்! DBest-ல் என்ன உதவி வேண்டும்?", te: "నమస్కారం! DBest‌లో ఏ సహాయం కావాలి?" };
+      addMessage(greetings[greetingLanguage] || greetings.en, "assistant", null, greetingLanguage);
     }
   }
   function shut() {
@@ -935,7 +1010,7 @@
           } catch (_) {}
         }
       }
-      if (consent.checked && context.role !== "visitor" && (out.action || pendingRide || pendingMarket || plannerGeneratedReply) && userLanguage !== "en") {
+      if (consent.checked && context.role !== "visitor" && userLanguage !== "en") {
         try {
           var localized = await requestLocalization(text, reply, out.action && out.action.label, userLanguage);
           reply = localized.reply;
