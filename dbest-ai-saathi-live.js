@@ -330,7 +330,7 @@
     if (/[\u0900-\u097F]/u.test(text)) return "hi";
     var words = text.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
     var vocab = {
-      hi: ["main","mein","ki","ka","ke","hai","hain","ho","kya","kaise","mujhe","chahta","chahti","chahte","hun","hoon","jankari","jaankari","chahiye","karo","aap","mera","meri","ko","se","nahi","nahin","abhi","kal","aaj","batao","haan","ji","sadasyata"],
+      hi: ["main","mein","ki","ka","ke","hai","hain","ho","kya","kaise","mujhe","chahta","chahti","chahte","hun","hoon","jankari","jaankari","chahiye","karo","aap","aapko","aapke","mera","meri","mere","ko","se","liye","kaun","kaunsa","kaunsi","sa","achha","accha","achchi","acchi","rahega","rahegi","hoga","hogi","faydemand","faaydemand","fayda","faayda","faaydeman","nahi","nahin","abhi","kal","aaj","batao","haan","ji","sadasyata","sirf","seva","kamai","kamaai","team","network"],
       or: ["mu","mora","mo","kana","kemiti","karantu","achhi","karibi","kahinki","apananka"],
       bn: ["ami","apni","tumi","kemon","korben","chai","bhalo","hobe","amar","kothay","din"],
       ta: ["naan","neenga","ungal","venum","epdi","irukku","pannunga","sollunga","enakku"],
@@ -734,7 +734,17 @@
           te: "DBestలో Starter ఉచితం (KYC లేదా ఫీజు లేదు; wallet, cashback, payouts లేవు). Guest ₹49/సంవత్సరం, Promoter ₹299/సంవత్సరం, Prime ₹599 జీవితకాలం, Leader ₹999 జీవితకాలం. Promoter promotion, earning కోసం; Prime growth, team కోసం; Leader network leadership కోసం. ఆదాయం హామీ కాదు. పూర్తి పోలిక కోసం కింద నొక్కండి."
         };
         var membershipLabels = { hi: "Membership plans dekhein", en: "View membership plans", bn: "সদস্যতার প্ল্যান দেখুন", or: "ସଦସ୍ୟତା ଯୋଜନା ଦେଖନ୍ତୁ", ta: "உறுப்பினர் திட்டங்களைப் பார்க்கவும்", te: "సభ్యత్వ ప్లాన్లు చూడండి" };
-        return { reply: membershipReplies[requestLanguage] || membershipReplies.en, action: { label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
+        var membershipAdviceReplies = {
+          hi: "अगर आप DBest में नए हैं, तो मुफ़्त Starter से शुरुआत करें। केवल सेवाओं के लिए Guest ₹49/वर्ष है। प्रचार के लिए Promoter ₹299/वर्ष, टीम और विकास के लिए Prime ₹599 आजीवन, और नेटवर्क नेतृत्व के लिए Leader ₹999 आजीवन है। कमाई की गारंटी नहीं है।",
+          en: "If you’re new to DBest, start with free Starter. For services only, Guest is ₹49/year. Choose Promoter ₹299/year for promotion, Prime ₹599 lifetime for growth/team, or Leader ₹999 lifetime for network leadership. Earnings aren’t guaranteed.",
+          bn: "DBest-এ নতুন হলে বিনামূল্যের Starter দিয়ে শুরু করুন। শুধু পরিষেবার জন্য Guest ₹49/বছর। প্রচারের জন্য Promoter ₹299/বছর, growth/team-এর জন্য Prime ₹599 আজীবন, network leadership-এর জন্য Leader ₹999 আজীবন। আয় নিশ্চিত নয়।",
+          or: "DBest ରେ ନୂଆ ହେଲେ ମାଗଣା Starter ରୁ ଆରମ୍ଭ କରନ୍ତୁ। କେବଳ ସେବା ପାଇଁ Guest ₹49/ବର୍ଷ। promotion ପାଇଁ Promoter ₹299/ବର୍ଷ, growth/team ପାଇଁ Prime ₹599 ଆଜୀବନ, network leadership ପାଇଁ Leader ₹999 ଆଜୀବନ। ଆୟ ନିଶ୍ଚିତ ନୁହେଁ।",
+          ta: "DBest-க்கு புதியவர் என்றால் இலவச Starter-ல் தொடங்குங்கள். சேவைகள் மட்டும் வேண்டுமெனில் Guest ₹49/ஆண்டு. Promotion-க்கு Promoter ₹299/ஆண்டு, growth/team-க்கு Prime ₹599 வாழ்நாள், network leadership-க்கு Leader ₹999 வாழ்நாள். வருமானம் உறுதி இல்லை.",
+          te: "DBest‌కు కొత్తవారైతే ఉచిత Starter‌తో ప్రారంభించండి. సేవలకే Guest ₹49/సంవత్సరం. promotion కోసం Promoter ₹299/సంవత్సరం, growth/team కోసం Prime ₹599 జీవితకాలం, network leadership కోసం Leader ₹999 జీవితకాలం. ఆదాయం హామీ కాదు."
+        };
+        var wantsAdvice = /\b(which|what|best|right|suit|for me|beneficial|recommend)\b|kaun|kaunsa|kaunsi|mere liye|achha|accha|achchi|faydemand|faaydemand|fayda|faayda|sujhav|कौन|मेरे लिए|मेरे लिये|लाभदायक|कौन सा|कौनसी|किसके लिए|कौन सा प्लान|কোনটি|எது|ఏది/u.test(lower);
+        var membershipReply = wantsAdvice ? (membershipAdviceReplies[requestLanguage] || membershipAdviceReplies.en) : (membershipReplies[requestLanguage] || membershipReplies.en);
+        return { reply: membershipReply, action: { label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
       }
       if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
         return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
