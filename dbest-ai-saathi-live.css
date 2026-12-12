@@ -82,3 +82,6 @@
 
 /* Keep the launcher tappable; CSS display styling must respect the hidden state. */
 .dbest-saathi-panel[hidden],.dbest-saathi-launcher[hidden]{display:none!important;pointer-events:none!important}
+
+/* Keep hidden Genie controls out of hit testing and hide the launcher while chat is open. */
+.dbest-saathi-panel[hidden],.dbest-saathi-launcher[hidden],body.dbest-saathi-open .dbest-saathi-launcher{display:none!important;pointer-events:none!important}
