@@ -146,6 +146,7 @@
     };
     microphone.addEventListener("click", function () {
       if (mediaRecorder && mediaRecorder.state === "recording") { mediaRecorder.stop(); return; }
+      if (consent.checked) { startRecorder(); return; }
       if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.startVoice === "function") {
         var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
         var nativeLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
@@ -156,7 +157,7 @@
         catch (_) { microphone.classList.remove("listening"); updateMicLabel(); startRecorder(); }
         return;
       }
-      if (!recognition || (/Android|;\s*wv\b/i.test(navigator.userAgent) && consent.checked)) { startRecorder(); return; }
+      if (!recognition) { startRecorder(); return; }
       if (microphone.classList.contains("listening")) { recognition.stop(); return; }
       recognition.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[(localStorage.getItem("d2_lang") || "en").toLowerCase()] || "en-IN";
       dictationPrefix = input.value ? input.value.trimEnd() + " " : "";
@@ -193,8 +194,9 @@
         reader.onload = function() {
           var encoded=String(reader.result||"").split(",").pop();
           requestTranscription(encoded, blob.type).then(function(transcript) {
-            if (!transcript) throw Error("empty_transcript");
-            input.value=(dictationPrefix + transcript).trim();
+            if (!transcript || !transcript.text) throw Error("empty_transcript");
+            pendingVoiceLanguage = transcript.language || "";
+            input.value=(dictationPrefix + transcript.text).trim();
             speechStatus.textContent="Speech added to your message. Review it, then tap Send.";
             input.focus();
           }).catch(function() { speechStatus.textContent="Voice transcription failed. Check your connection and microphone permission, then try again."; });
@@ -318,7 +320,27 @@
   new MutationObserver(queueHomeActionCleanup).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   window.addEventListener("resize", queueHomeActionCleanup, { passive: true });
 
-  function addMessage(text, type, action) {
+  var pendingVoiceLanguage = "";
+  function detectLanguageCode(value, fallback) {
+    var text = String(value || "");
+    if (/[\u0980-\u09FF]/u.test(text)) return "bn";
+    if (/[\u0B00-\u0B7F]/u.test(text)) return "or";
+    if (/[\u0B80-\u0BFF]/u.test(text)) return "ta";
+    if (/[\u0C00-\u0C7F]/u.test(text)) return "te";
+    if (/[\u0900-\u097F]/u.test(text)) return "hi";
+    var words = text.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
+    var vocab = {
+      hi: ["hai","hain","ho","kya","kaise","mujhe","chahiye","karo","aap","mera","meri","ko","se","mein","nahi","nahin","abhi","kal","aaj","batao","haan","ji"],
+      or: ["mu","mora","mo","kana","kemiti","karantu","achhi","karibi","kahinki","apananka"],
+      bn: ["ami","apni","tumi","kemon","korben","chai","bhalo","hobe","amar","kothay","din"],
+      ta: ["naan","neenga","ungal","venum","epdi","irukku","pannunga","sollunga","enakku"],
+      te: ["nenu","meeru","kavali","ela","chesi","andi","undi","cheppandi","naaku","ivvandi"]
+    }, best = "", score = 0;
+    Object.keys(vocab).forEach(function (lang) { var n = words.filter(function (w) { return vocab[lang].indexOf(w) >= 0; }).length; if (n > score) { best = lang; score = n; } });
+    return score >= 2 ? best : (fallback || "en");
+  }
+  function addMessage(text, type, action, language) {
+    var messageLanguage = language || detectLanguageCode(text, pendingVoiceLanguage || (localStorage.getItem("d2_lang") || "en").toLowerCase());
     var row = document.createElement("div");
     row.className = "dbest-saathi-message " + type;
     var bubble = document.createElement("div");
@@ -341,11 +363,11 @@
         });
       }
       speak.addEventListener("click", function () {
-        if (speechFailed) { deviceSpeak(text); return; }
+        if (speechFailed) { deviceSpeak(text, messageLanguage); return; }
         if (generatedAudio) { deviceFallbackStarted = false; playGeneratedAudio(generatedAudio); return; }
         if (consent.checked) {
           speak.disabled = true; speak.textContent = "Preparing voice…";
-          requestSpeech(text).then(function (audio) {
+          requestSpeech(text, messageLanguage).then(function (audio) {
             generatedAudio=audio; audio.controls=true; audio.preload="auto"; audio.className="dbest-saathi-audio";
             audio.addEventListener("ended", function () { speechStatus.textContent = "Voice finished. Use the player to replay."; });
             audio.addEventListener("error", function () { speak.textContent="Use device voice"; fallbackToDeviceVoice(); });
@@ -358,12 +380,12 @@
           }).finally(function () { speak.disabled = false; });
           return;
         }
-        deviceSpeak(text);
+        deviceSpeak(text, messageLanguage);
       });
       row.appendChild(speak);
     }
-    function deviceSpeak(value) {
-      var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+    function deviceSpeak(value, language) {
+      var locale = String(language || detectLanguageCode(value, "en")).toLowerCase();
       var targetLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
       if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.speak === "function") {
         speechStatus.textContent = "Speaking reply…";
@@ -415,14 +437,19 @@
   function requestTranscription(audio, mediaType) {
     var auth=currentSessionToken(); if(!auth)return Promise.reject(Error("session_required"));
     var headers={"Content-Type":"application/json"}; headers[auth[0]]=auth[1];
-    var locale=(localStorage.getItem("d2_lang")||"en").toLowerCase();
-    return fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(30000),body:JSON.stringify({action:"transcribe",audio:audio,mediaType:mediaType,language:locale,aiConsent:true})})
-      .then(function(res){return res.json().then(function(data){if(!res.ok||typeof data.text!=="string")throw Error(data.error||"transcription_failed");return data.text.trim();});});
+    return fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(30000),body:JSON.stringify({action:"transcribe",audio:audio,mediaType:mediaType,language:"auto",aiConsent:true})})
+      .then(function(res){return res.json().then(function(data){if(!res.ok||typeof data.text!=="string")throw Error(data.error||"transcription_failed");return {text:data.text.trim(),language:/^(en|hi|or|od|bn|ta|te)$/i.test(data.language||"")?String(data.language).toLowerCase():""};});});
   }
-  function requestSpeech(text) {
+  function requestLocalization(userText, replyText, actionLabel, language) {
+    var auth=currentSessionToken(); if(!auth)return Promise.reject(Error("session_required"));
+    var headers={"Content-Type":"application/json"}; headers[auth[0]]=auth[1];
+    return fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"localize",message:userText,text:replyText,actionLabel:actionLabel||"",language:language||detectLanguageCode(userText,"auto"),aiConsent:true})})
+      .then(function(res){return res.json().then(function(data){if(!res.ok||typeof data.reply!=="string")throw Error(data.error||"localization_failed");return data;});});
+  }
+  function requestSpeech(text, language) {
     var auth = currentSessionToken(); if (!auth) return Promise.reject(Error("session_required"));
     var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
-    var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+    var locale = String(language || detectLanguageCode(text, "en")).toLowerCase();
     return fetch("/api/runtime-config?mode=saathi-assist", { method:"POST", headers:headers, credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(33000), body:JSON.stringify({ action:"speech", text:text, language:locale, aiConsent:true }) })
       .then(function (res) { if (!res.ok || !/^audio\//i.test(res.headers.get("content-type") || "")) throw Error("voice_unavailable"); return res.blob(); })
       .then(function (blob) { if (!blob.size) throw Error("empty_audio"); var audio=document.createElement("audio"); audio.src=URL.createObjectURL(blob); return audio; });
@@ -794,6 +821,8 @@
     if (busy) return;
     var text = input.value.trim();
     if (!text || text.length > 500) return;
+    var userLanguage = detectLanguageCode(text, pendingVoiceLanguage || "en");
+    pendingVoiceLanguage = "";
     if (recognition && microphone.classList.contains("listening")) recognition.stop();
     input.value = "";
     speechStatus.textContent = "";
@@ -801,13 +830,13 @@
     busy = true; send.disabled = true;
     try {
       var context = await verifiedContext();
-      var out = handoff(text, context), reply = out.reply;
+      var out = handoff(text, context), reply = out.reply, plannerGeneratedReply = false;
       // Preserve specific cab and marketplace follow-ups instead of letting a generic plan override them.
       if (consent.checked && context.role !== "visitor" && !out.action && !pendingRide && !pendingMarket) {
         var planned = false;
         try {
           var plan = await requestIntentPlan(text), plannedOut = plannedHandoff(plan, text, context);
-          if (plannedOut) { out = plannedOut; reply = plannedOut.reply; planned = true; }
+          if (plannedOut) { out = plannedOut; reply = plannedOut.reply; planned = true; plannerGeneratedReply = true; }
         } catch (_) {}
         if (!planned) {
           try {
@@ -819,9 +848,16 @@
           } catch (_) {}
         }
       }
+      if (consent.checked && context.role !== "visitor" && !plannerGeneratedReply && (out.action || pendingRide || pendingMarket) && userLanguage !== "en") {
+        try {
+          var localized = await requestLocalization(text, reply, out.action && out.action.label, userLanguage);
+          reply = localized.reply;
+          if (out.action && localized.actionLabel) out.action.label = localized.actionLabel;
+        } catch (_) {}
+      }
       conversationHistory.push({role:"user",content:text},{role:"assistant",content:reply});
       conversationHistory=conversationHistory.slice(-6);
-      addMessage(reply, "assistant", out.action);
+      addMessage(reply, "assistant", out.action, userLanguage);
     } catch (_) {
       addMessage("I couldn’t verify the signed-in DBest workspace. Refresh your session and try again.", "assistant");
     } finally { busy = false; send.disabled = false; input.focus(); }
