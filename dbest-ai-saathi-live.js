@@ -1,15 +1,14 @@
 (function () {
   "use strict";
 
-  if (window.__dbestGenieInstalled) return;
-  var partnerWorkspace = /^\/(?:Vendor|vaahak|ServicePartnerDashboard)(?:\/|$)/i.test(location.pathname);
-  if (!partnerWorkspace && !/^\/(?:index\.html)?$/.test(location.pathname)) return;
-  window.__dbestGenieInstalled = true;
+  if (window.__dbestSaathiInstalled) return;
+  if (!/^\/(?:index\.html)?$/.test(location.pathname)) return;
+  window.__dbestSaathiInstalled = true;
 
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261210-19";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-consolidated-v2";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -39,8 +38,7 @@
   brandThumbsUp.textContent = "👍";
   launcher.append(brandMark, brandCopy, brandThumbsUp);
   launcher.setAttribute("aria-label", "Genie — Hukum mere Aaka");
-  if (partnerWorkspace && /vaahak/i.test(location.pathname))
-    launcher.style.bottom = "calc(env(safe-area-inset-bottom) + 148px)";
+  launcher.style.bottom = "14px";
   launcher.setAttribute("aria-expanded", "false");
 
   var panel = document.createElement("section");
@@ -68,7 +66,7 @@
   input.type = "text";
   input.maxLength = 500;
   input.autocomplete = "off";
-  input.placeholder = "Tell me what you want to do…";
+  input.placeholder = "Ask Genie…";
   input.setAttribute("aria-label", "Message Genie");
   var microphone = document.createElement("button");
   microphone.type = "button";
@@ -148,6 +146,7 @@
     };
     microphone.addEventListener("click", function () {
       if (mediaRecorder && mediaRecorder.state === "recording") { mediaRecorder.stop(); return; }
+      if (consent.checked) { startRecorder(); return; }
       if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.startVoice === "function") {
         var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
         var nativeLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
@@ -158,7 +157,7 @@
         catch (_) { microphone.classList.remove("listening"); updateMicLabel(); startRecorder(); }
         return;
       }
-      if (!recognition || (/Android|;\s*wv\b/i.test(navigator.userAgent) && consent.checked)) { startRecorder(); return; }
+      if (!recognition) { startRecorder(); return; }
       if (microphone.classList.contains("listening")) { recognition.stop(); return; }
       recognition.lang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[(localStorage.getItem("d2_lang") || "en").toLowerCase()] || "en-IN";
       dictationPrefix = input.value ? input.value.trimEnd() + " " : "";
@@ -195,8 +194,9 @@
         reader.onload = function() {
           var encoded=String(reader.result||"").split(",").pop();
           requestTranscription(encoded, blob.type).then(function(transcript) {
-            if (!transcript) throw Error("empty_transcript");
-            input.value=(dictationPrefix + transcript).trim();
+            if (!transcript || !transcript.text) throw Error("empty_transcript");
+            pendingVoiceLanguage = transcript.language || "";
+            input.value=(dictationPrefix + transcript.text).trim();
             speechStatus.textContent="Speech added to your message. Review it, then tap Send.";
             input.focus();
           }).catch(function() { speechStatus.textContent="Voice transcription failed. Check your connection and microphone permission, then try again."; });
@@ -215,7 +215,9 @@
   function stopRecorderTracks() { if (recorderStream) { recorderStream.getTracks().forEach(function(track){track.stop();}); recorderStream=null; } }
   var consentRow = document.createElement("label"); consentRow.className = "dbest-saathi-consent";
   var consent = document.createElement("input"); consent.type = "checkbox";
-  consentRow.append(consent, document.createTextNode("Use AI replies, microphone transcription & voice playback (sends this request/audio to AI Gateway)"));
+  try { consent.checked = localStorage.getItem("dbest_genie_ai_consent") === "1"; } catch (_) {}
+  consent.addEventListener("change", function () { try { if (consent.checked) localStorage.setItem("dbest_genie_ai_consent", "1"); else localStorage.removeItem("dbest_genie_ai_consent"); } catch (_) {} });
+  consentRow.append(consent, document.createTextNode("Enable smart replies & natural voice (shares text/audio with DBest AI Gateway)."));
   var conversationHistory = [];
   var quick = document.createElement("nav");
   quick.className = "dbest-saathi-quick";
@@ -225,7 +227,7 @@
   });
   var privacy = document.createElement("small");
   privacy.className = "dbest-saathi-privacy";
-  privacy.textContent = "Never share passwords, OTPs, card, Aadhaar, PAN, or medical details. Genie does not confirm bookings or payments.";
+  privacy.textContent = "Never share passwords, OTPs, or card details. You confirm bookings and payments.";
   panel.append(head, messages, quick, form, speechStatus, consentRow, privacy);
   document.body.append(launcher, panel);
 
@@ -240,9 +242,12 @@
       getComputedStyle(activeOverlay).display !== "none" &&
       overlayRect.width >= innerWidth * 0.8 && overlayRect.height >= innerHeight * 0.8);
     var onHomePage = homeRoute && !insideSection;
+    var existingActionRow = document.getElementById("dbest-home-action-row");
+    if (existingActionRow) {
+      existingActionRow.hidden = !onHomePage;
+      existingActionRow.style.setProperty("display", onHomePage ? "flex" : "none", "important");
+    }
     launcher.hidden = !onHomePage;
-    var existingActionRow=document.getElementById("dbest-home-action-row");
-    if(existingActionRow) existingActionRow.hidden=!onHomePage;
     if (!onHomePage) {
       // The stylesheet's display rule overrides the browser default for [hidden].
       launcher.style.setProperty("display", "none", "important");
@@ -255,14 +260,7 @@
     // The mobile home-positioning block below sets display:flex!important.
     // Exit first on inner SPA pages so it cannot override the hide above.
     if (!onHomePage) return;
-    if (window.innerWidth > 700 || !homeRoute) {
-      launcher.style.removeProperty("top");
-      launcher.style.removeProperty("bottom");
-      launcher.style.removeProperty("left");
-      launcher.style.removeProperty("right");
-      launcher.style.removeProperty("transform");
-      return;
-    }
+    // Keep Genie and notifications in the home page flow at every viewport width.
 
     // Recheck previously hidden controls when another WhatsApp button is injected.
     document.querySelectorAll("[data-saathi-wa-duplicate='1']").forEach(function (node) {
@@ -295,28 +293,95 @@
         node.style.setProperty("display", "none", "important");
       });
     }
-    // Keep the two app actions in normal page flow, immediately after the home tiles.
-    var tiles=document.querySelector("#services #grid");
-    if(!tiles)return;
-    var row=document.getElementById("dbest-home-action-row");
-    if(!row){
-      row=document.createElement("div"); row.id="dbest-home-action-row";
-      row.setAttribute("aria-label","Home actions");
-      row.style.cssText="display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin:14px auto 18px;padding:0 12px;";
-      tiles.insertAdjacentElement("afterend",row);
-    } else if(row.previousElementSibling!==tiles) tiles.insertAdjacentElement("afterend",row);
-    if(launcher.parentElement!==row)row.appendChild(launcher);
-    launcher.style.setProperty("position","relative","important");
-    launcher.style.setProperty("left","auto","important"); launcher.style.setProperty("right","auto","important");
-    launcher.style.setProperty("top","auto","important"); launcher.style.setProperty("bottom","auto","important");
-    launcher.style.setProperty("transform","none","important"); launcher.style.setProperty("z-index","2","important");
-    launcher.style.setProperty("display","flex","important"); launcher.style.setProperty("margin","0","important");
-    var pushButton=document.getElementById("dbest-home-notification-action");
-    if(window.DBestNativePush){
-      if(!pushButton){pushButton=document.createElement("button");pushButton.id="dbest-home-notification-action";pushButton.type="button";pushButton.style.cssText="border:0;border-radius:24px;padding:12px 18px;background:#1760c5;color:white;font:600 14px system-ui;min-height:48px;";pushButton.addEventListener("click",function(){window.DBestNativePush.openSettings();setTimeout(queueHomeActionCleanup,350)});}
-      pushButton.textContent=window.DBestNativePush.label(); pushButton.setAttribute("aria-label",pushButton.textContent);
-      if(pushButton.parentElement!==row)row.insertBefore(pushButton,launcher);
+    // Place Genie and notifications directly after the home tile grid.
+    var tiles = document.querySelector("#services #grid") || document.getElementById("grid");
+    if (!tiles) return;
+    var actionRow = document.getElementById("dbest-home-action-row");
+    if (!actionRow) {
+      actionRow = document.createElement("div");
+      actionRow.id = "dbest-home-action-row";
+      actionRow.setAttribute("aria-label", "Home actions");
+      actionRow.style.cssText = "box-sizing:border-box;width:calc(100% - 24px);max-width:540px;margin:14px auto 18px;padding:0 4px;display:flex;align-items:stretch;justify-content:center;gap:9px;flex-wrap:nowrap;";
     }
+    if (actionRow.previousElementSibling !== tiles) tiles.insertAdjacentElement("afterend", actionRow);
+    actionRow.hidden = false;
+    actionRow.style.setProperty("display", "flex", "important");
+
+    function styleActionButton(button, background) {
+      button.style.setProperty("box-sizing", "border-box", "important");
+      button.style.setProperty("flex", "1 1 0", "important");
+      button.style.setProperty("min-width", "0", "important");
+      button.style.setProperty("max-width", "50%", "important");
+      button.style.setProperty("min-height", "50px", "important");
+      button.style.setProperty("border", "1px solid #d4e0ef", "important");
+      button.style.setProperty("border-radius", "17px", "important");
+      button.style.setProperty("padding", "6px 8px", "important");
+      button.style.setProperty("background", background, "important");
+      button.style.setProperty("color", "#173d72", "important");
+      button.style.setProperty("font", "700 12px/1.1 system-ui,-apple-system,Segoe UI,sans-serif", "important");
+      button.style.setProperty("white-space", "normal", "important");
+      button.style.setProperty("box-shadow", "0 3px 12px rgba(14,65,135,.12)", "important");
+      button.style.setProperty("position", "relative", "important");
+      button.style.setProperty("left", "auto", "important");
+      button.style.setProperty("right", "auto", "important");
+      button.style.setProperty("top", "auto", "important");
+      button.style.setProperty("bottom", "auto", "important");
+      button.style.setProperty("transform", "none", "important");
+      button.style.setProperty("z-index", "2", "important");
+    }
+
+    var pushButton;
+    if (window.DBestNativePush && typeof window.DBestNativePush.openSettings === "function") {
+      pushButton = document.getElementById("dbest-home-notification-action");
+      if (!pushButton) {
+        pushButton = document.createElement("button");
+        pushButton.id = "dbest-home-notification-action";
+        pushButton.type = "button";
+        pushButton.addEventListener("click", function () {
+          try { window.DBestNativePush.openSettings(); } catch (_) {}
+          setTimeout(queueHomeActionCleanup, 450);
+        });
+      }
+      var pushLabel = "";
+      try { pushLabel = window.DBestNativePush.label(); } catch (_) {}
+      pushButton.textContent = pushLabel || "🔔 Notifications";
+      pushButton.setAttribute("aria-label", pushButton.textContent);
+      styleActionButton(pushButton, /\bon\b/i.test(pushLabel) ? "#e9f7ef" : "#eef5ff");
+    } else {
+      pushButton = document.getElementById("dbestPushEnable");
+      if (!pushButton) {
+        pushButton = document.createElement("button");
+        pushButton.id = "dbestPushEnable";
+        pushButton.type = "button";
+        pushButton.textContent = "🔔 Notifications";
+        pushButton.addEventListener("click", function () {
+          if (window.DBEST_PUSH && typeof window.DBEST_PUSH.enable === "function") window.DBEST_PUSH.enable();
+          else if (window.DBEST_PUSH && typeof window.DBEST_PUSH.ensure === "function") window.DBEST_PUSH.ensure();
+        });
+      }
+      styleActionButton(pushButton, "#175fc5");
+    }
+    if (pushButton.parentElement !== actionRow) actionRow.appendChild(pushButton);
+    if (launcher.parentElement !== actionRow) actionRow.appendChild(launcher);
+    launcher.style.setProperty("position", "relative", "important");
+    launcher.style.setProperty("left", "auto", "important");
+    launcher.style.setProperty("right", "auto", "important");
+    launcher.style.setProperty("top", "auto", "important");
+    launcher.style.setProperty("bottom", "auto", "important");
+    launcher.style.setProperty("transform", "none", "important");
+    launcher.style.setProperty("z-index", "2", "important");
+    launcher.style.setProperty("display", document.body.classList.contains("dbest-saathi-open") ? "none" : "flex", "important");
+    launcher.style.setProperty("flex", "1 1 0", "important");
+    launcher.style.setProperty("width", "auto", "important");
+    launcher.style.setProperty("max-width", "50%", "important");
+    launcher.style.setProperty("min-width", "0", "important");
+    launcher.style.setProperty("margin", "0", "important");
+    launcher.style.setProperty("min-height", "50px", "important");
+    launcher.style.setProperty("padding", "5px 7px", "important");
+    launcher.style.setProperty("gap", "4px", "important");
+    launcher.style.setProperty("border-radius", "17px", "important");
+    launcher.style.setProperty("justify-content", "center", "important");
+    launcher.setAttribute("aria-expanded", document.body.classList.contains("dbest-saathi-open") ? "true" : "false");
   }
   var actionCleanupQueued = false;
   function queueHomeActionCleanup() {
@@ -328,7 +393,27 @@
   new MutationObserver(queueHomeActionCleanup).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   window.addEventListener("resize", queueHomeActionCleanup, { passive: true });
 
-  function addMessage(text, type, action) {
+  var pendingVoiceLanguage = "";
+  function detectLanguageCode(value, fallback) {
+    var text = String(value || "");
+    if (/[\u0980-\u09FF]/u.test(text)) return "bn";
+    if (/[\u0B00-\u0B7F]/u.test(text)) return "or";
+    if (/[\u0B80-\u0BFF]/u.test(text)) return "ta";
+    if (/[\u0C00-\u0C7F]/u.test(text)) return "te";
+    if (/[\u0900-\u097F]/u.test(text)) return "hi";
+    var words = text.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
+    var vocab = {
+      hi: ["main","mein","ki","ka","ke","hai","hain","ho","kya","kaise","mujhe","chahta","chahti","chahte","hun","hoon","jankari","jaankari","chahiye","karo","aap","aapko","aapke","mera","meri","mere","ko","se","liye","kaun","kaunsa","kaunsi","sa","achha","accha","achchi","acchi","rahega","rahegi","hoga","hogi","faydemand","faaydemand","fayda","faayda","faaydeman","nahi","nahin","abhi","kal","aaj","batao","haan","ji","sadasyata","sirf","seva","kamai","kamaai","team","network"],
+      or: ["mu","mora","mo","kana","kemiti","karantu","achhi","karibi","kahinki","apananka"],
+      bn: ["ami","apni","tumi","kemon","korben","chai","bhalo","hobe","amar","kothay","din"],
+      ta: ["naan","neenga","ungal","venum","epdi","irukku","pannunga","sollunga","enakku"],
+      te: ["nenu","meeru","kavali","ela","chesi","andi","undi","cheppandi","naaku","ivvandi"]
+    }, best = "", score = 0;
+    Object.keys(vocab).forEach(function (lang) { var n = words.filter(function (w) { return vocab[lang].indexOf(w) >= 0; }).length; if (n > score) { best = lang; score = n; } });
+    return score >= 2 ? best : (fallback || "en");
+  }
+  function addMessage(text, type, action, language) {
+    var messageLanguage = language || detectLanguageCode(text, pendingVoiceLanguage || (localStorage.getItem("d2_lang") || "en").toLowerCase());
     var row = document.createElement("div");
     row.className = "dbest-saathi-message " + type;
     var bubble = document.createElement("div");
@@ -340,23 +425,22 @@
       speak.setAttribute("aria-label", "Listen to this reply");
       function fallbackToDeviceVoice() {
         if (deviceFallbackStarted) return;
-        deviceFallbackStarted = true;
-        speechStatus.textContent = "Natural voice is unavailable right now. Playing with your phone’s voice.";
-        deviceSpeak(text);
+        deviceFallbackStarted = true; speechFailed = true;
+        speak.textContent = "Use phone voice";
+        speechStatus.textContent = "Natural voice could not play. Tap “Use phone voice” only if you want Android text-to-speech.";
       }
       function playGeneratedAudio(audio) {
         var playback = audio.play();
         if (playback && typeof playback.catch === "function") playback.catch(function () {
-          speak.textContent = "Use device voice";
           fallbackToDeviceVoice();
         });
       }
       speak.addEventListener("click", function () {
-        if (speechFailed) { deviceSpeak(text); return; }
+        if (speechFailed) { deviceSpeak(text, messageLanguage); return; }
         if (generatedAudio) { deviceFallbackStarted = false; playGeneratedAudio(generatedAudio); return; }
         if (consent.checked) {
           speak.disabled = true; speak.textContent = "Preparing voice…";
-          requestSpeech(text).then(function (audio) {
+          requestSpeech(text, messageLanguage).then(function (audio) {
             generatedAudio=audio; audio.controls=true; audio.preload="auto"; audio.className="dbest-saathi-audio";
             audio.addEventListener("ended", function () { speechStatus.textContent = "Voice finished. Use the player to replay."; });
             audio.addEventListener("error", function () { speak.textContent="Use device voice"; fallbackToDeviceVoice(); });
@@ -369,12 +453,12 @@
           }).finally(function () { speak.disabled = false; });
           return;
         }
-        deviceSpeak(text);
+        deviceSpeak(text, messageLanguage);
       });
       row.appendChild(speak);
     }
-    function deviceSpeak(value) {
-      var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+    function deviceSpeak(value, language) {
+      var locale = String(language || detectLanguageCode(value, "en")).toLowerCase();
       var targetLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
       if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.speak === "function") {
         speechStatus.textContent = "Speaking reply…";
@@ -426,14 +510,19 @@
   function requestTranscription(audio, mediaType) {
     var auth=currentSessionToken(); if(!auth)return Promise.reject(Error("session_required"));
     var headers={"Content-Type":"application/json"}; headers[auth[0]]=auth[1];
-    var locale=(localStorage.getItem("d2_lang")||"en").toLowerCase();
-    return fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(30000),body:JSON.stringify({action:"transcribe",audio:audio,mediaType:mediaType,language:locale,aiConsent:true})})
-      .then(function(res){return res.json().then(function(data){if(!res.ok||typeof data.text!=="string")throw Error(data.error||"transcription_failed");return data.text.trim();});});
+    return fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(30000),body:JSON.stringify({action:"transcribe",audio:audio,mediaType:mediaType,language:"auto",aiConsent:true})})
+      .then(function(res){return res.json().then(function(data){if(!res.ok||typeof data.text!=="string")throw Error(data.error||"transcription_failed");return {text:data.text.trim(),language:/^(en|hi|or|od|bn|ta|te)$/i.test(data.language||"")?String(data.language).toLowerCase():""};});});
   }
-  function requestSpeech(text) {
+  function requestLocalization(userText, replyText, actionLabel, language) {
+    var auth=currentSessionToken(); if(!auth)return Promise.reject(Error("session_required"));
+    var headers={"Content-Type":"application/json"}; headers[auth[0]]=auth[1];
+    return fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"localize",message:userText,text:replyText,actionLabel:actionLabel||"",language:language||detectLanguageCode(userText,"auto"),aiConsent:true})})
+      .then(function(res){return res.json().then(function(data){if(!res.ok||typeof data.reply!=="string")throw Error(data.error||"localization_failed");return data;});});
+  }
+  function requestSpeech(text, language) {
     var auth = currentSessionToken(); if (!auth) return Promise.reject(Error("session_required"));
     var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
-    var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+    var locale = String(language || detectLanguageCode(text, "en")).toLowerCase();
     return fetch("/api/runtime-config?mode=saathi-assist", { method:"POST", headers:headers, credentials:"same-origin", cache:"no-store", signal:AbortSignal.timeout(33000), body:JSON.stringify({ action:"speech", text:text, language:locale, aiConsent:true }) })
       .then(function (res) { if (!res.ok || !/^audio\//i.test(res.headers.get("content-type") || "")) throw Error("voice_unavailable"); return res.blob(); })
       .then(function (blob) { if (!blob.size) throw Error("empty_audio"); var audio=document.createElement("audio"); audio.src=URL.createObjectURL(blob); return audio; });
@@ -454,16 +543,17 @@
     panel.hidden = false;
     updateMicLabel();
     launcher.setAttribute("aria-expanded", "true");
+    document.body.classList.add("dbest-saathi-open");
     launcher.hidden = true;
     if (!messages.childElementCount) {
-      addMessage(partnerWorkspace
-        ? "Namaste! I’m here to help with your signed-in DBest partner workspace. Ask about your work or next steps; use the portal controls to confirm changes."
-        : "Namaste! I can help with cab and Marketplace tasks, or open DBestfly, Insurance, and Mutual Funds partner flows. You review and confirm there.", "assistant");
+      var greetingLanguage = (localStorage.getItem("d2_lang") || "en").toLowerCase();
+      var greetings = { en: "Namaste! How can I help you with DBest today?", hi: "Namaste! DBest mein aapko kis cheez mein madad chahiye?", or: "ନମସ୍କାର! DBest ବିଷୟରେ କେଉଁ ସାହାଯ୍ୟ ଦରକାର?", bn: "নমস্কার! DBest নিয়ে কীভাবে সাহায্য করতে পারি?", ta: "வணக்கம்! DBest-ல் என்ன உதவி வேண்டும்?", te: "నమస్కారం! DBest‌లో ఏ సహాయం కావాలి?" };
+      addMessage(greetings[greetingLanguage] || greetings.en, "assistant", null, greetingLanguage);
     }
-    input.focus();
   }
   function shut() {
     panel.hidden = true;
+    document.body.classList.remove("dbest-saathi-open");
     launcher.hidden = false;
     launcher.setAttribute("aria-expanded", "false");
     launcher.focus();
@@ -539,12 +629,13 @@
   }
   function parseMarketItems(text) {
     var parts = String(text || "")
+      .replace(/^\s*(?:(?:do you have|is there|are there|find(?: me)?|show(?: me)?|search(?: for)?|what is the price of|price of|available)\s+)/i, "").replace(/^\s*(?:a|an|the)\s+/i, "")
       .replace(/\bchawal\b|चावल/giu,"rice").replace(/\bchini\b|चीनी/giu,"sugar")
       .replace(/\bdoodh\b|दूध/giu,"milk").replace(/\baata\b|आटा/giu,"atta")
       .replace(/\btel\b|तेल/giu,"oil").replace(/\bsabun\b|साबुन/giu,"soap")
       .split(/[,;+&]|\b(?:and|or|aur|evam)\b|और|तथा/giu);
     return parts.map(function (part) {
-      var s = String(part || "").replace(/\b(?:please|order|buy|purchase|get|deliver|send|i|we|want|need|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|mujhe|main|mere|ghar|ke|liye|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|ऑर्डर|किराना|दवा|दवाइयाँ|दवाइयां|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)\b/giu, " ").replace(/:/g, " ").replace(/^[\\s,-]+|[\\s,-]+$/g, "").replace(/\\s+/g, " ").trim(), qty = 1, m;
+      var s = String(part || "").replace(/\b(?:please|order|buy|purchase|get|deliver|send|i|we|want|need|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|mujhe|main|mere|ghar|ke|liye|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|ऑर्डर|किराना|दवा|दवाइयाँ|दवाइयां|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)\b/giu, " ").replace(/:/g, " ").replace(/^[\s,-]+|[\s,-]+$/g, "").replace(/\s+/g, " ").trim(), qty = 1, m;
       m = s.match(/^\s*(\d+)\s*(?:x|×)\s*/i);
       if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
       else {
@@ -569,12 +660,22 @@
       return { query: s.slice(0, 80), qty: qty };
     }).filter(Boolean).slice(0, 10);
   }
-  function marketOrderAction(type, items) {
+  function marketOrderAction(type, items, language) {
     var queries = items.map(function (item) { return item.query; });
     var total = items.map(function (item) { return (item.qty > 1 ? item.qty + " × " : "") + item.query; }).join(", ");
+    var replies = {
+      en: "I’ll look for " + total + " from eligible nearby sellers and prepare the DBest checkout. Review the matched items, quantities, address, delivery charge, and total; then continue to secure payment yourself.",
+      hi: total + " ko paas ke eligible sellers mein dhoondhkar DBest checkout taiyar karunga. Mile hue items, quantity, address, delivery charge aur total check karke payment aap khud karein.",
+      bn: total + " কাছাকাছি উপযুক্ত বিক্রেতাদের কাছে খুঁজে DBest checkout প্রস্তুত করব। পাওয়া পণ্য, পরিমাণ, ঠিকানা, delivery charge ও মোট দেখে payment আপনি নিজে সম্পন্ন করুন।",
+      or: total + " ପାଇଁ ନିକଟସ୍ଥ ଉପଯୁକ୍ତ ବିକ୍ରେତା ଖୋଜି DBest checkout ପ୍ରସ୍ତୁତ କରିବି। ମିଳିଥିବା ସାମଗ୍ରୀ, ପରିମାଣ, ଠିକଣା, delivery charge ଓ ମୋଟ ଦେଖି payment ଆପଣ ନିଜେ କରନ୍ତୁ।",
+      ta: total + " பொருட்களை அருகிலுள்ள விற்பனையாளர்களிடம் தேடி DBest checkout தயார் செய்கிறேன். கிடைத்த பொருட்கள், அளவு, முகவரி, delivery charge, மொத்தத்தை சரிபார்த்து payment-ஐ நீங்களே செய்யுங்கள்.",
+      te: total + " కోసం సమీపంలోని విక్రేతల వద్ద వెతికి DBest checkout సిద్ధం చేస్తాను. దొరికిన వస్తువులు, పరిమాణం, చిరునామా, delivery charge, మొత్తం చూసి payment మీరు స్వయంగా చేయండి."
+    };
+    var labels = { en: "Find items & prepare checkout", hi: "Items dhoondhein aur checkout taiyar karein", bn: "পণ্য খুঁজুন ও checkout প্রস্তুত করুন", or: "ସାମଗ୍ରୀ ଖୋଜନ୍ତୁ ଓ checkout ପ୍ରସ୍ତୁତ କରନ୍ତୁ", ta: "பொருட்களைத் தேடி checkout தயார் செய்யவும்", te: "వస్తువులు వెతికి checkout సిద్ధం చేయండి" };
+    language = language || "en";
     return {
-      reply: "I’ll look for " + total + " from eligible nearby sellers and prepare the DBest checkout. Review the matched items, quantities, address, delivery charge, and total; then continue to secure payment yourself.",
-      action: { label: "Find items & prepare checkout", url: makeUrl("store", {
+      reply: replies[language] || replies.en,
+      action: { label: labels[language] || labels.en, url: makeUrl("store", {
         saathiMarketType: type,
         saathiSearch: queries.join(" "),
         saathiItems: JSON.stringify(items),
@@ -695,9 +796,32 @@
     var lower = text.toLowerCase();
     if ((context.role === "customer" || context.role === "visitor") && pendingMarket) {
       var followupItems = parseMarketItems(text);
-      if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems); }
+      if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems, detectLanguageCode(text, "en")); }
     }
     if (context.role === "customer" || context.role === "visitor") {
+      var requestLanguage = detectLanguageCode(text, "en");
+      if (/\b(membership|member(?:ship)? plans?|member details|membership details|membership benefits|membership fee|membership price|membership cost)\b|सदস্যতা|सदस्यता|உறுப்பினர்|సభ్యత్వం|ಸದಸ್ಯತ್ವ|sadasyata/iu.test(lower)) {
+        var membershipReplies = {
+          hi: "DBest में Starter मुफ़्त है (बिना KYC और शुल्क; इसमें वॉलेट, कैशबैक या भुगतान नहीं हैं)। Guest ₹49/वर्ष, Promoter ₹299/वर्ष, Prime ₹599 आजीवन और Leader ₹999 आजीवन है। Promoter promotion और earning के लिए, Prime growth और team के लिए, तथा Leader network leadership के लिए है; कमाई की गारंटी नहीं है। नीचे पूरी तुलना देखें।",
+          en: "Starter is free (no KYC or fee; no wallet, cashback, or payouts). Guest is ₹49/year, Promoter ₹299/year, Prime ₹599 lifetime, and Leader ₹999 lifetime. Promoter is for promoting and earning, Prime for growth and team, and Leader for network leadership; earnings are not guaranteed. Tap below for the full comparison.",
+          bn: "DBest-এ Starter বিনামূল্যে (KYC বা ফি নেই; wallet, cashback বা payout নেই)। Guest ₹49/বছর, Promoter ₹299/বছর, Prime ₹599 আজীবন এবং Leader ₹999 আজীবন। Promoter promotion ও earning-এর জন্য, Prime growth ও team-এর জন্য এবং Leader network leadership-এর জন্য; আয়ের নিশ্চয়তা নেই। বিস্তারিত তুলনা দেখতে নিচে ট্যাপ করুন।",
+          or: "DBest ରେ Starter ମାଗଣା (KYC କିମ୍ବା ଶୁଳ୍କ ନାହିଁ; wallet, cashback କିମ୍ବା payout ନାହିଁ)। Guest ₹49/ବର୍ଷ, Promoter ₹299/ବର୍ଷ, Prime ₹599 ଆଜୀବନ ଏବଂ Leader ₹999 ଆଜୀବନ। Promoter promotion ଓ earning ପାଇଁ, Prime growth ଓ team ପାଇଁ ଏବଂ Leader network leadership ପାଇଁ; ଆୟର ନିଶ୍ଚିତତା ନାହିଁ। ପୂରା ତୁଳନା ପାଇଁ ତଳେ ଟାପ୍ କରନ୍ତୁ।",
+          ta: "DBest-இல் Starter இலவசம் (KYC அல்லது கட்டணம் இல்லை; wallet, cashback, payout இல்லை). Guest ₹49/ஆண்டு, Promoter ₹299/ஆண்டு, Prime ₹599 வாழ்நாள், Leader ₹999 வாழ்நாள். Promoter promotion மற்றும் earning-க்கு, Prime growth மற்றும் team-க்கு, Leader network leadership-க்கு; வருமானம் உறுதி செய்யப்படாது. முழு ஒப்பீட்டிற்கு கீழே தட்டவும்.",
+          te: "DBestలో Starter ఉచితం (KYC లేదా ఫీజు లేదు; wallet, cashback, payouts లేవు). Guest ₹49/సంవత్సరం, Promoter ₹299/సంవత్సరం, Prime ₹599 జీవితకాలం, Leader ₹999 జీవితకాలం. Promoter promotion, earning కోసం; Prime growth, team కోసం; Leader network leadership కోసం. ఆదాయం హామీ కాదు. పూర్తి పోలిక కోసం కింద నొక్కండి."
+        };
+        var membershipLabels = { hi: "Membership plans dekhein", en: "View membership plans", bn: "সদস্যতার প্ল্যান দেখুন", or: "ସଦସ୍ୟତା ଯୋଜନା ଦେଖନ୍ତୁ", ta: "உறுப்பினர் திட்டங்களைப் பார்க்கவும்", te: "సభ్యత్వ ప్లాన్లు చూడండి" };
+        var membershipAdviceReplies = {
+          hi: "अगर आप DBest में नए हैं, तो मुफ़्त Starter से शुरुआत करें। केवल सेवाओं के लिए Guest ₹49/वर्ष है। प्रचार के लिए Promoter ₹299/वर्ष, टीम और विकास के लिए Prime ₹599 आजीवन, और नेटवर्क नेतृत्व के लिए Leader ₹999 आजीवन है। कमाई की गारंटी नहीं है।",
+          en: "If you’re new to DBest, start with free Starter. For services only, Guest is ₹49/year. Choose Promoter ₹299/year for promotion, Prime ₹599 lifetime for growth/team, or Leader ₹999 lifetime for network leadership. Earnings aren’t guaranteed.",
+          bn: "DBest-এ নতুন হলে বিনামূল্যের Starter দিয়ে শুরু করুন। শুধু পরিষেবার জন্য Guest ₹49/বছর। প্রচারের জন্য Promoter ₹299/বছর, growth/team-এর জন্য Prime ₹599 আজীবন, network leadership-এর জন্য Leader ₹999 আজীবন। আয় নিশ্চিত নয়।",
+          or: "DBest ରେ ନୂଆ ହେଲେ ମାଗଣା Starter ରୁ ଆରମ୍ଭ କରନ୍ତୁ। କେବଳ ସେବା ପାଇଁ Guest ₹49/ବର୍ଷ। promotion ପାଇଁ Promoter ₹299/ବର୍ଷ, growth/team ପାଇଁ Prime ₹599 ଆଜୀବନ, network leadership ପାଇଁ Leader ₹999 ଆଜୀବନ। ଆୟ ନିଶ୍ଚିତ ନୁହେଁ।",
+          ta: "DBest-க்கு புதியவர் என்றால் இலவச Starter-ல் தொடங்குங்கள். சேவைகள் மட்டும் வேண்டுமெனில் Guest ₹49/ஆண்டு. Promotion-க்கு Promoter ₹299/ஆண்டு, growth/team-க்கு Prime ₹599 வாழ்நாள், network leadership-க்கு Leader ₹999 வாழ்நாள். வருமானம் உறுதி இல்லை.",
+          te: "DBest‌కు కొత్తవారైతే ఉచిత Starter‌తో ప్రారంభించండి. సేవలకే Guest ₹49/సంవత్సరం. promotion కోసం Promoter ₹299/సంవత్సరం, growth/team కోసం Prime ₹599 జీవితకాలం, network leadership కోసం Leader ₹999 జీవితకాలం. ఆదాయం హామీ కాదు."
+        };
+        var wantsAdvice = /\b(which|what|best|right|suit|for me|beneficial|recommend)\b|kaun|kaunsa|kaunsi|mere liye|achha|accha|achchi|faydemand|faaydemand|fayda|faayda|sujhav|कौन|मेरे लिए|मेरे लिये|लाभदायक|कौन सा|कौनसी|किसके लिए|कौन सा प्लान|কোনটি|எது|ఏది/u.test(lower);
+        var membershipReply = wantsAdvice ? (membershipAdviceReplies[requestLanguage] || membershipAdviceReplies.en) : (membershipReplies[requestLanguage] || membershipReplies.en);
+        return { reply: membershipReply, action: { label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
+      }
       if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
         return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
@@ -715,7 +839,7 @@
         if (!time) { pendingRide = { pickup: route.pickup, drop: route.drop, date: date }; return { reply: "What pickup time should I use?" }; }
         if (!date) { pendingRide = { pickup: route.pickup, drop: route.drop, time: time }; return { reply: "What date should I schedule it for? You can say today, tomorrow, or give a date." }; }
         pendingRide = null;
-        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time, saathiFindRides: "1" }) } };
+        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
       }
       var homeTask = homeServiceMatch(text);
       if (homeTask) return homeServiceHandoff(homeTask);
@@ -731,26 +855,126 @@
         reply: "Which local service do you need—electrician, plumber, maid / house help, refrigerator mechanic, or AC mechanic?",
         action: { label: "Browse Home Jobs & Local Services", run: function () { shut(); if (typeof window.openService === "function") window.openService("jobs"); } }
       };
-      if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
-        var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
+      if (/\b(?:what|which|show|list|browse)\b.{0,24}\b(?:products?|catalogue|catalog)\b|\b(?:products?|catalogue|catalog)\b.{0,20}\bavailable\b/u.test(lower) && !/\b(iphone|samsung|xiaomi|redmi|oneplus|laptop|camera|headphones?|earbuds?|tablet)\b/i.test(lower)) {
+        var storeReplies = { en: "I’m opening DBest Store so you can browse the current grocery, food, and digital-product catalogue.", hi: "DBest Store khol raha hoon. Wahan current kirana, food aur digital product catalogue browse karein.", bn: "DBest Store খুলছি। সেখানে বর্তমান grocery, food এবং digital-product catalogue দেখুন।", or: "DBest Store ଖୋଲୁଛି। ସେଠାରେ ଏବେର grocery, food ଓ digital-product catalogue ଦେଖନ୍ତୁ।", ta: "DBest Store-ஐத் திறக்கிறேன். அங்கு தற்போதைய grocery, food, digital product பட்டியலைப் பாருங்கள்.", te: "DBest Store తెరుస్తున్నాను. అక్కడ ప్రస్తుతం ఉన్న grocery, food, digital-product జాబితాను చూడండి." };
+        var storeLabels = { en: "Browse DBest Store", hi: "DBest Store dekhein", bn: "DBest Store দেখুন", or: "DBest Store ଦେଖନ୍ତୁ", ta: "DBest Store பார்க்கவும்", te: "DBest Store చూడండి" };
+        return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { label: storeLabels[requestLanguage] || storeLabels.en, run: function () { shut(); if (typeof window.openService === "function") window.openService("store"); } } };
+      }
+      if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment|available|availability|in stock|find|search|price of|do you have|iphone|samsung|laptop|headphones|earbuds|mobile)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
+        var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile|samsung|xiaomi|redmi|oneplus|tablet|camera)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
         var items = parseMarketItems(text);
         if (!items.length) {
           pendingMarket = { type: type };
           return { reply: "Which exact items and quantities should I find? For example: “2 kg rice, 1 kg sugar, and 1 litre milk.” I’ll match available nearby sellers and take you to checkout for review." };
         }
         pendingMarket = null;
-        return marketOrderAction(type, items);
+        return marketOrderAction(type, items, requestLanguage);
       }
-      return { reply: "I can help with Cab, Marketplace orders, DBest Forms, or Home Jobs. For Insurance, Mutual Funds, Flights, Hotels, or Holiday Packages, I’ll open the partner home page. Tell me the task you want to start." };
+      if (/\b(what is dbest|about dbest|dbest super platform|dbest services|what services|which services|products and services|what can genie|what can you do|dbest products?|product list|platform features)\b|डीबेस्ट क्या|डीबेस्ट की सेवाएं|डीबेस्ट की सेवाएँ/u.test(lower)) {
+        var platformReplies = {
+          hi: "DBest Super Platform में Cab bookings, Store (किराना, भोजन और डिजिटल उत्पाद), PAN/DL/ITR व प्रमाणपत्र, लोन सहायता, Rail, Repair, Community, Jobs, VAHAN, Wallet, Mutual Funds और अन्य सेवाएँ हैं। Insurance, Mutual Funds, Flights, Hotels और Holiday Packages के लिए partner page खुलता है। बताइए किस सेवा में मदद चाहिए।",
+          en: "DBest Super Platform brings together cab bookings; Store (groceries, food, digital products); PAN/DL/ITR and certificates; loan assistance; rail; repairs; community; jobs; VAHAN; wallet; mutual funds; and more. Insurance, Mutual Funds, Flights, Hotels, and Holiday Packages open partner pages. Tell me which service you want help with.",
+          bn: "DBest Super Platform-এ cab booking, Store (মুদিখানা, খাবার ও digital product), PAN/DL/ITR ও certificate, loan সহায়তা, rail, repair, community, jobs, VAHAN, wallet, mutual funds এবং আরও পরিষেবা রয়েছে। Insurance, Mutual Funds, Flights, Hotels ও Holiday Packages-এর জন্য partner page খোলে। কোন পরিষেবায় সাহায্য চান বলুন।",
+          or: "DBest Super Platform ରେ cab booking, Store (କିରାଣା, ଖାଦ୍ୟ ଓ digital product), PAN/DL/ITR ଓ certificate, loan ସହାୟତା, rail, repair, community, jobs, VAHAN, wallet, mutual funds ଏବଂ ଅନ୍ୟ ସେବା ରହିଛି। Insurance, Mutual Funds, Flights, Hotels ଓ Holiday Packages ପାଇଁ partner page ଖୋଲେ। କେଉଁ ସେବାରେ ସାହାଯ୍ୟ ଚାହୁଁଛନ୍ତି କୁହନ୍ତୁ।",
+          ta: "DBest Super Platform-ல் cab booking, Store (மளிகை, உணவு, digital products), PAN/DL/ITR மற்றும் certificates, loan உதவி, rail, repair, community, jobs, VAHAN, wallet, mutual funds மற்றும் பல சேவைகள் உள்ளன. Insurance, Mutual Funds, Flights, Hotels, Holiday Packages ஆகியவை partner page-ஐ திறக்கும். எந்த சேவையில் உதவி வேண்டும் என்று சொல்லுங்கள்.",
+          te: "DBest Super Platformలో cab booking, Store (కిరాణా, ఆహారం, digital products), PAN/DL/ITR మరియు certificates, loan సహాయం, rail, repair, community, jobs, VAHAN, wallet, mutual funds వంటి సేవలు ఉన్నాయి. Insurance, Mutual Funds, Flights, Hotels, Holiday Packages కోసం partner page తెరుచుకుంటుంది. ఏ సేవలో సహాయం కావాలో చెప్పండి."
+        };
+        return { reply: platformReplies[requestLanguage] || platformReplies.en };
+      }
+      var sectionMap = [
+        { re: /\b(wallet|cashback|rewards?|wallet balance)\b|वॉलेट|कैशबैक|इनाम/u, id: "wallet", label: "Wallet", hindi: "Wallet", desc: "DBest wallet section has rewards and cashback options; check your account for your current balance and eligibility.", descHi: "DBest Wallet mein rewards aur cashback ke options hain; current balance aur eligibility apne account mein dekhein." },
+        { re: /\b(vahan|vehicle registration|vehicle documentation|rc transfer|rc renewal)\b|वाहन|आरसी|गाड़ी के कागज़/u, id: "vahan", label: "VAHAN services", hindi: "VAHAN services", desc: "DBest VAHAN section is for vehicle registration and RC/documentation assistance.", descHi: "DBest VAHAN section vehicle registration aur RC/documentation assistance ke liye hai." },
+        { re: /\b(friendz|community|local partner network)\b|कम्युनिटी|समुदाय/u, id: "friends", label: "Friendz Network", hindi: "Friendz Network", desc: "Friendz Network connects users with DBest community and local-network options.", descHi: "Friendz Network DBest community aur local network ke options deta hai." },
+        { re: /\b(repair shop|repairing shop|repair service|appliance repair)\b|रिपेयरिंग शॉप|मरम्मत सेवा/u, id: "repair", label: "Repairing Shop", hindi: "Repairing Shop", desc: "DBest Repairing Shop offers phone, AC, and appliance repair request flows.", descHi: "DBest Repairing Shop phone, AC aur appliance repair requests ke liye hai." },
+        { re: /\b(rail service|confirm rail|rail booking|train ticket|pnr assistance)\b|रेल सेवा|रेल टिकट/u, id: "rail", label: "Confirm Rail", hindi: "Confirm Rail", desc: "Confirm Rail opens rail enquiry, booking assistance, and PNR assistance options.", descHi: "Confirm Rail mein rail enquiry, booking assistance aur PNR madad ke options hain." },
+        { re: /\b(browse store|open store|store section|digital products|product catalogue|product catalog|store catalog|store catalogue|browse products|available products|products available|what products|which products|product list)\b|स्टोर खोल|डिजिटल उत्पाद/u, id: "store", label: "Store", hindi: "Store", desc: "DBest Store includes grocery, food, and digital-product shopping.", descHi: "DBest Store mein kirana, food aur digital product shopping hai." },
+        { re: /\b(browse travel|travel section|travel services)\b|यात्रा सेवाएं|यात्रा सेवा/u, id: "travel", label: "Travel services", hindi: "Travel services", desc: "DBest travel section helps users open hotel, holiday, and itinerary options.", descHi: "DBest travel section mein hotel, holiday aur itinerary options dekhein." },
+        { re: /\b(browse services|other services|real estate|add my business)\b|अन्य सेवाएं|व्यवसाय जोड़/u, id: "other", label: "Other Services", hindi: "Other Services", desc: "DBest Other Services covers additional business, real-estate, and service requests.", descHi: "DBest Other Services mein business, real estate aur anya service requests hain." }
+      ];
+      for (var sectionIndex = 0; sectionIndex < sectionMap.length; sectionIndex++) {
+        var sectionItem = sectionMap[sectionIndex];
+        if (!sectionItem.re.test(lower)) continue;
+        var sectionReply = requestLanguage === "hi"
+          ? "Main " + sectionItem.hindi + " khol raha hoon. " + sectionItem.descHi
+          : requestLanguage === "bn" ? "DBest-এর " + sectionItem.label + " বিভাগ খুলছি। সেখানে বর্তমান বিকল্পগুলি দেখুন।"
+          : requestLanguage === "or" ? "DBest ର " + sectionItem.label + " ବିଭାଗ ଖୋଲୁଛି। ସେଠାରେ ଥିବା ବିକଳ୍ପ ଦେଖନ୍ତୁ।"
+          : requestLanguage === "ta" ? "DBest " + sectionItem.label + " பகுதியைத் திறக்கிறேன். அங்குள்ள விருப்பங்களைப் பாருங்கள்."
+          : requestLanguage === "te" ? "DBest " + sectionItem.label + " విభాగాన్ని తెరుస్తున్నాను. అక్కడి ఎంపికలను చూడండి."
+          : sectionItem.desc + " I’m opening this section now.";
+        var sectionLabel = requestLanguage === "hi" ? sectionItem.hindi + " kholen"
+          : requestLanguage === "bn" ? sectionItem.label + " খুলুন"
+          : requestLanguage === "or" ? sectionItem.label + " ଖୋଲନ୍ତୁ"
+          : requestLanguage === "ta" ? sectionItem.label + " திறக்கவும்"
+          : requestLanguage === "te" ? sectionItem.label + " తెరవండి"
+          : "Open " + sectionItem.label;
+        return { reply: sectionReply, action: { label: sectionLabel, run: function () { shut(); if (typeof window.openService === "function") window.openService(sectionItem.id); } } };
+      }
+            var genericReplies = {
+        en: "I can answer questions about DBest services, products, and membership, or help start a task. What would you like to know or do?",
+        hi: "Main DBest ki services, products aur membership ke baare mein bata sakta hoon, ya koi kaam shuru karne mein madad kar sakta hoon. Aap kya jaanna ya karna chahte hain?",
+        bn: "আমি DBest-এর পরিষেবা, পণ্য ও সদস্যতা সম্পর্কে বলতে পারি, অথবা কোনো কাজ শুরু করতে সাহায্য করতে পারি। আপনি কী জানতে বা করতে চান?",
+        or: "ମୁଁ DBest ସେବା, ଉତ୍ପାଦ ଓ ସଦସ୍ୟତା ବିଷୟରେ କହିପାରିବି କିମ୍ବା କାମ ଆରମ୍ଭରେ ସାହାଯ୍ୟ କରିପାରିବି। ଆପଣ କ'ଣ ଜାଣିବା କିମ୍ବା କରିବାକୁ ଚାହାନ୍ତି?",
+        ta: "DBest சேவைகள், தயாரிப்புகள், உறுப்பினர் திட்டங்கள் பற்றி சொல்லவும் ஒரு பணியைத் தொடங்க உதவவும் முடியும். நீங்கள் என்ன தெரிந்துகொள்ள அல்லது செய்ய விரும்புகிறீர்கள்?",
+        te: "DBest సేవలు, ఉత్పత్తులు, సభ్యత్వం గురించి చెప్పగలను లేదా పని ప్రారంభించడంలో సహాయం చేయగలను. మీరు ఏమి తెలుసుకోవాలి లేదా చేయాలి?"
+      };
+      return { reply: genericReplies[detectLanguageCode(text, "en")] || genericReplies.en };
     }
-    if (context.role === "partner") {
-      var kinds = Array.isArray(context.partnerKind) ? context.partnerKind.map(function (x) { return String(x).toLowerCase(); }) : [String(context.partnerKind || "").toLowerCase()];
-      if (kinds.indexOf("vaahak") >= 0) return { reply: "Your signed-in Vaahak workspace is verified. Open it to review assigned rides and update the job through its normal controls.", action: { label: "Open Vaahak", url: "/vaahak" } };
-      if (kinds.indexOf("vendor") >= 0) return { reply: "Your signed-in vendor workspace is verified. Open it to manage eligible catalogue items and vendor orders.", action: { label: "Open Vendor workspace", url: "/Vendor" } };
-      return { reply: "Your signed-in partner workspace is verified. Open the Partner section to review assigned work and use its normal approval and update controls.", action: { label: "Open Partner workspace", url: "/ServicePartner" } };
-    }
+    if (context.role === "partner") return { reply: "I can help with your partner work. Tell me whether you need Vendor Orders or Catalogue, Vaahak rides or earnings, or Service Partner jobs." };
     if (context.role === "owner") return { reply: "Your signed-in Owner workspace is verified. Open Owner Console to review the current controls and reports. Genie will not change live settings without your confirmation in that console.", action: { label: "Open Owner Console", url: "/owner" } };
     return { reply: "Sign in to your DBest account, then open Genie again so I can verify the correct workspace." };
+  }
+
+  async function requestIntentPlan(text) {
+    var auth = currentSessionToken(); if (!auth) throw Error("session_required");
+    var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
+    var response = await fetch("/api/runtime-config?mode=saathi-assist", { method: "POST", headers: headers, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15000), body: JSON.stringify({ action: "plan", message: text, history: conversationHistory.slice(-6), aiConsent: true }) });
+    var data = await response.json().catch(function () { return {}; });
+    if (!response.ok || !data.plan) throw Error(data.error || "intent_plan_unavailable");
+    return data.plan;
+  }
+  function plannedHandoff(plan, text, context) {
+    if (!plan || typeof plan !== "object") return null;
+    var task = String(plan.task || "clarify").toLowerCase(), reply = String(plan.reply || "").trim();
+    if (task === "clarify" || task === "unsupported") return { reply: reply || "Tell me what you want to do, and I’ll guide you to the right DBest task." };
+    if (context.role === "partner" && task === "partner_section") {
+      var kinds = Array.isArray(context.partnerKind) ? context.partnerKind.map(function (x) { return String(x).toLowerCase().replace(/[ -]/g, "_"); }) : [String(context.partnerKind || "").toLowerCase().replace(/[ -]/g, "_")];
+      var section = String(plan.section || "").toLowerCase();
+      var labels = { orders: "Open Vendor Orders", catalogue: "Open Catalogue & Stock", history: "Open Order History", store: "Open Store & Profile", assigned_work: "Open Assigned Work", dashboard: "Open Dashboard", earnings: "Open Earnings", profile: "Open Profile" };
+      var run = function () {
+        shut();
+        if (kinds.indexOf("vendor") >= 0 && typeof window.showSection === "function") { window.showSection(({ orders: "current", catalogue: "catalogue", history: "history", store: "account" })[section] || "current"); return; }
+        if (kinds.indexOf("vaahak") >= 0 && window.DBEST_VAAHAK_DASH_TABS && typeof window.DBEST_VAAHAK_DASH_TABS.render === "function") { window.DBEST_VAAHAK_DASH_TABS.render(({ assigned_work: "dashboard", dashboard: "dashboard", earnings: "earnings", history: "history", profile: "profile" })[section] || "dashboard"); return; }
+        if ((kinds.indexOf("service_partner") >= 0 || kinds.indexOf("servicepartner") >= 0) && section === "assigned_work" && window.DBEST_SERVICE_JOB_EXECUTION && typeof window.DBEST_SERVICE_JOB_EXECUTION.render === "function") { window.DBEST_SERVICE_JOB_EXECUTION.render(); return; }
+        if (kinds.indexOf("vendor") >= 0) location.href = "/Vendor";
+        else if (kinds.indexOf("vaahak") >= 0) location.href = "/vaahak";
+        else location.href = "/ServicePartnerDashboard";
+      };
+      return { reply: reply || "I’ve identified the relevant area in your partner workspace. Review the records and use the workspace’s controls to confirm any updates.", action: { label: labels[section] || "Open Partner Workspace", run: run } };
+    }
+    if (context.role === "customer" || context.role === "visitor") {
+      if (task === "marketplace_order") {
+        var type = ["grocery", "medicine", "restaurant", "electronics"].indexOf(String(plan.marketType || "").toLowerCase()) >= 0 ? String(plan.marketType).toLowerCase() : "grocery";
+        var items = Array.isArray(plan.items) ? plan.items.map(function (item) { return { query: String(item.query || "").trim().slice(0, 80), qty: Math.max(1, Math.min(50, Number(item.qty) || 1)) }; }).filter(function (item) { return item.query.length >= 2; }).slice(0, 10) : [];
+        if (!items.length) { pendingMarket = { type: type }; return { reply: reply || "Which exact products and quantities should I find? For example: 2 kg rice and 1 litre milk." }; }
+        pendingMarket = null; return marketOrderAction(type, items, detectLanguageCode(text, "en"));
+      }
+      if (task === "cab_booking") {
+        var prior = pendingRide || {}, parsedRoute = routeFrom(text) || {};
+        var pickup = String(plan.pickup || parsedRoute.pickup || prior.pickup || "").trim().slice(0, 100);
+        var drop = String(plan.drop || parsedRoute.drop || prior.drop || "").trim().slice(0, 100);
+        var date = String(plan.date || parseDate(text) || prior.date || "").trim();
+        var time = String(plan.time || parseTime(text) || prior.time || "").trim();
+        if (!pickup || !drop || !time || !date) { pendingRide = { pickup: pickup, drop: drop, time: time, date: date }; return { reply: reply || (!pickup || !drop ? "Where should the cab pick you up and drop you?" : !time ? "What pickup time should I use?" : "What date should I schedule it for? You can say today, tomorrow, or give a date.") }; }
+        pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
+      }
+      if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home); }
+      if (task === "dbest_form") { var form = internalFormMatch(text) || internalFormMatch(String(plan.form || "")); if (form && form.index !== null) return serviceFormHandoff(form.id, form.index, form.title, form.values); if (form) return { reply: reply || "Which DBest form do you need?", action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } } }; }
+      if (task === "external_home") {
+        var service = String(plan.service || "").toLowerCase(), ext = { flights: "flights", hotels: "flights", insurance: "insurance", mutual_funds: "mf", mf: "mf" }[service];
+        if (ext) return { reply: reply || "I’ll open the configured DBest partner home page. Review its live options and complete the next steps there.", action: { label: "Open partner home page", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(ext, "/"); else openPartnerHomepage(ext); } } };
+      }
+    }
+    return { reply: reply || "I understand the request, but need one more detail to open the correct DBest flow. What item or service should I use?" };
   }
 
   var busy = false;
@@ -759,6 +983,8 @@
     if (busy) return;
     var text = input.value.trim();
     if (!text || text.length > 500) return;
+    var userLanguage = detectLanguageCode(text, pendingVoiceLanguage || "en");
+    pendingVoiceLanguage = "";
     if (recognition && microphone.classList.contains("listening")) recognition.stop();
     input.value = "";
     speechStatus.textContent = "";
@@ -766,19 +992,34 @@
     busy = true; send.disabled = true;
     try {
       var context = await verifiedContext();
-      var out = handoff(text, context), reply = out.reply;
-      if (consent.checked && context.role !== "visitor" && !out.action) {
+      var out = handoff(text, context), reply = out.reply, plannerGeneratedReply = false;
+      // Preserve specific cab and marketplace follow-ups instead of letting a generic plan override them.
+      if (consent.checked && context.role !== "visitor" && !out.action && !pendingRide && !pendingMarket) {
+        var planned = false;
         try {
-          var auth=currentSessionToken(), headers={"Content-Type":"application/json"}; if(auth)headers[auth[0]]=auth[1];
-          var response=await fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"chat",message:text,history:conversationHistory.slice(-6),aiConsent:true})});
-          var data=await response.json().catch(function(){return {}});
-          if(response.ok&&typeof data.reply==="string"&&data.reply.trim())reply=data.reply.trim();
-          else if(data.error==="rate_limit_reached")reply="I’m receiving requests too quickly. Please wait a moment and try again. " + reply;
+          var plan = await requestIntentPlan(text), plannedOut = plannedHandoff(plan, text, context);
+          if (plannedOut) { out = plannedOut; reply = plannedOut.reply; planned = true; plannerGeneratedReply = true; }
+        } catch (_) {}
+        if (!planned) {
+          try {
+            var auth=currentSessionToken(), headers={"Content-Type":"application/json"}; if(auth)headers[auth[0]]=auth[1];
+            var response=await fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"chat",message:text,history:conversationHistory.slice(-6),aiConsent:true})});
+            var data=await response.json().catch(function(){return {}});
+            if(response.ok&&typeof data.reply==="string"&&data.reply.trim())reply=data.reply.trim();
+            else if(data.error==="rate_limit_reached")reply="I’m receiving requests too quickly. Please wait a moment and try again. " + reply;
+          } catch (_) {}
+        }
+      }
+      if (consent.checked && context.role !== "visitor" && userLanguage !== "en") {
+        try {
+          var localized = await requestLocalization(text, reply, out.action && out.action.label, userLanguage);
+          reply = localized.reply;
+          if (out.action && localized.actionLabel) out.action.label = localized.actionLabel;
         } catch (_) {}
       }
       conversationHistory.push({role:"user",content:text},{role:"assistant",content:reply});
       conversationHistory=conversationHistory.slice(-6);
-      addMessage(reply, "assistant", out.action);
+      addMessage(reply, "assistant", out.action, userLanguage);
     } catch (_) {
       addMessage("I couldn’t verify the signed-in DBest workspace. Refresh your session and try again.", "assistant");
     } finally { busy = false; send.disabled = false; input.focus(); }
