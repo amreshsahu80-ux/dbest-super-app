@@ -1,9 +1,9 @@
 (function () {
   "use strict";
 
-  if (window.__dbestGenieInstalled) return;
+  if (window.__dbestSaathiInstalled) return;
   if (!/^\/(?:index\.html)?$/.test(location.pathname)) return;
-  window.__dbestGenieInstalled = true;
+  window.__dbestSaathiInstalled = true;
 
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
@@ -146,13 +146,13 @@
     };
     microphone.addEventListener("click", function () {
       if (mediaRecorder && mediaRecorder.state === "recording") { mediaRecorder.stop(); return; }
-      if (window.DBestNativeGenie && typeof window.DBestNativeGenie.startVoice === "function") {
+      if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.startVoice === "function") {
         var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
         var nativeLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
         dictationPrefix = input.value ? input.value.trimEnd() + " " : "";
         microphone.classList.add("listening");
         speechStatus.textContent = "Opening Android voice input…";
-        try { window.DBestNativeGenie.startVoice(nativeLang); }
+        try { window.DBestNativeSaathi.startVoice(nativeLang); }
         catch (_) { microphone.classList.remove("listening"); updateMicLabel(); startRecorder(); }
         return;
       }
@@ -364,9 +364,9 @@
     function deviceSpeak(value) {
       var locale = (localStorage.getItem("d2_lang") || "en").toLowerCase();
       var targetLang = ({hi:"hi-IN",or:"or-IN",od:"or-IN",bn:"bn-IN",ta:"ta-IN",te:"te-IN"})[locale] || "en-IN";
-      if (window.DBestNativeGenie && typeof window.DBestNativeGenie.speak === "function") {
+      if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.speak === "function") {
         speechStatus.textContent = "Speaking reply…";
-        try { window.DBestNativeGenie.speak(value, targetLang); return true; }
+        try { window.DBestNativeSaathi.speak(value, targetLang); return true; }
         catch (_) { speechStatus.textContent = "Your phone could not start voice playback. Check media volume and try Listen again."; return false; }
       }
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
