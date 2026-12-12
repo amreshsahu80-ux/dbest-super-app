@@ -10,7 +10,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-partner";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261212-intent-agent";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -216,6 +216,8 @@
   function stopRecorderTracks() { if (recorderStream) { recorderStream.getTracks().forEach(function(track){track.stop();}); recorderStream=null; } }
   var consentRow = document.createElement("label"); consentRow.className = "dbest-saathi-consent";
   var consent = document.createElement("input"); consent.type = "checkbox";
+  try { consent.checked = localStorage.getItem("dbest_genie_ai_consent") === "1"; } catch (_) {}
+  consent.addEventListener("change", function () { try { if (consent.checked) localStorage.setItem("dbest_genie_ai_consent", "1"); else localStorage.removeItem("dbest_genie_ai_consent"); } catch (_) {} });
   consentRow.append(consent, document.createTextNode("Use AI replies, microphone transcription & voice playback (sends this request/audio to AI Gateway)"));
   var conversationHistory = [];
   var quick = document.createElement("nav");
@@ -356,14 +358,13 @@
       speak.setAttribute("aria-label", "Listen to this reply");
       function fallbackToDeviceVoice() {
         if (deviceFallbackStarted) return;
-        deviceFallbackStarted = true;
-        speechStatus.textContent = "Natural voice is unavailable right now. Playing with your phone’s voice.";
-        deviceSpeak(text);
+        deviceFallbackStarted = true; speechFailed = true;
+        speak.textContent = "Use phone voice";
+        speechStatus.textContent = "Natural voice could not play. Tap “Use phone voice” only if you want Android text-to-speech.";
       }
       function playGeneratedAudio(audio) {
         var playback = audio.play();
         if (playback && typeof playback.catch === "function") playback.catch(function () {
-          speak.textContent = "Use device voice";
           fallbackToDeviceVoice();
         });
       }
@@ -777,14 +778,62 @@
       }
       return { reply: "I can help with Cab, Marketplace orders, DBest Forms, or Home Jobs. For Insurance, Mutual Funds, Flights, Hotels, or Holiday Packages, I’ll open the partner home page. Tell me the task you want to start." };
     }
-    if (context.role === "partner") {
-      var kinds = Array.isArray(context.partnerKind) ? context.partnerKind.map(function (x) { return String(x).toLowerCase(); }) : [String(context.partnerKind || "").toLowerCase()];
-      if (kinds.indexOf("vaahak") >= 0) return { reply: "Your signed-in Vaahak workspace is verified. Open it to review assigned rides and update the job through its normal controls.", action: { label: "Open Vaahak", url: "/vaahak" } };
-      if (kinds.indexOf("vendor") >= 0) return { reply: "Your signed-in vendor workspace is verified. Open it to manage eligible catalogue items and vendor orders.", action: { label: "Open Vendor workspace", url: "/Vendor" } };
-      return { reply: "Your signed-in partner workspace is verified. Open the Partner section to review assigned work and use its normal approval and update controls.", action: { label: "Open Partner workspace", url: "/ServicePartner" } };
-    }
+    if (context.role === "partner") return { reply: "I can help with your partner work. Tell me whether you need Vendor Orders or Catalogue, Vaahak rides or earnings, or Service Partner jobs." };
     if (context.role === "owner") return { reply: "Your signed-in Owner workspace is verified. Open Owner Console to review the current controls and reports. Genie will not change live settings without your confirmation in that console.", action: { label: "Open Owner Console", url: "/owner" } };
     return { reply: "Sign in to your DBest account, then open Genie again so I can verify the correct workspace." };
+  }
+
+  async function requestIntentPlan(text) {
+    var auth = currentSessionToken(); if (!auth) throw Error("session_required");
+    var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
+    var response = await fetch("/api/runtime-config?mode=saathi-assist", { method: "POST", headers: headers, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15000), body: JSON.stringify({ action: "plan", message: text, history: conversationHistory.slice(-6), aiConsent: true }) });
+    var data = await response.json().catch(function () { return {}; });
+    if (!response.ok || !data.plan) throw Error(data.error || "intent_plan_unavailable");
+    return data.plan;
+  }
+  function plannedHandoff(plan, text, context) {
+    if (!plan || typeof plan !== "object") return null;
+    var task = String(plan.task || "clarify").toLowerCase(), reply = String(plan.reply || "").trim();
+    if (task === "clarify" || task === "unsupported") return { reply: reply || "Tell me what you want to do, and I’ll guide you to the right DBest task." };
+    if (context.role === "partner" && task === "partner_section") {
+      var kinds = Array.isArray(context.partnerKind) ? context.partnerKind.map(function (x) { return String(x).toLowerCase().replace(/[ -]/g, "_"); }) : [String(context.partnerKind || "").toLowerCase().replace(/[ -]/g, "_")];
+      var section = String(plan.section || "").toLowerCase();
+      var labels = { orders: "Open Vendor Orders", catalogue: "Open Catalogue & Stock", history: "Open Order History", store: "Open Store & Profile", assigned_work: "Open Assigned Work", dashboard: "Open Dashboard", earnings: "Open Earnings", profile: "Open Profile" };
+      var run = function () {
+        shut();
+        if (kinds.indexOf("vendor") >= 0 && typeof window.showSection === "function") { window.showSection(({ orders: "current", catalogue: "catalogue", history: "history", store: "account" })[section] || "current"); return; }
+        if (kinds.indexOf("vaahak") >= 0 && window.DBEST_VAAHAK_DASH_TABS && typeof window.DBEST_VAAHAK_DASH_TABS.render === "function") { window.DBEST_VAAHAK_DASH_TABS.render(({ assigned_work: "dashboard", dashboard: "dashboard", earnings: "earnings", history: "history", profile: "profile" })[section] || "dashboard"); return; }
+        if ((kinds.indexOf("service_partner") >= 0 || kinds.indexOf("servicepartner") >= 0) && section === "assigned_work" && window.DBEST_SERVICE_JOB_EXECUTION && typeof window.DBEST_SERVICE_JOB_EXECUTION.render === "function") { window.DBEST_SERVICE_JOB_EXECUTION.render(); return; }
+        if (kinds.indexOf("vendor") >= 0) location.href = "/Vendor";
+        else if (kinds.indexOf("vaahak") >= 0) location.href = "/vaahak";
+        else location.href = "/ServicePartnerDashboard";
+      };
+      return { reply: reply || "I’ve identified the relevant area in your partner workspace. Review the records and use the workspace’s controls to confirm any updates.", action: { label: labels[section] || "Open Partner Workspace", run: run } };
+    }
+    if (context.role === "customer" || context.role === "visitor") {
+      if (task === "marketplace_order") {
+        var type = ["grocery", "medicine", "restaurant", "electronics"].indexOf(String(plan.marketType || "").toLowerCase()) >= 0 ? String(plan.marketType).toLowerCase() : "grocery";
+        var items = Array.isArray(plan.items) ? plan.items.map(function (item) { return { query: String(item.query || "").trim().slice(0, 80), qty: Math.max(1, Math.min(50, Number(item.qty) || 1)) }; }).filter(function (item) { return item.query.length >= 2; }).slice(0, 10) : [];
+        if (!items.length) { pendingMarket = { type: type }; return { reply: reply || "Which exact products and quantities should I find? For example: 2 kg rice and 1 litre milk." }; }
+        pendingMarket = null; return marketOrderAction(type, items);
+      }
+      if (task === "cab_booking") {
+        var prior = pendingRide || {}, parsedRoute = routeFrom(text) || {};
+        var pickup = String(plan.pickup || parsedRoute.pickup || prior.pickup || "").trim().slice(0, 100);
+        var drop = String(plan.drop || parsedRoute.drop || prior.drop || "").trim().slice(0, 100);
+        var date = String(plan.date || parseDate(text) || prior.date || "").trim();
+        var time = String(plan.time || parseTime(text) || prior.time || "").trim();
+        if (!pickup || !drop || !time || !date) { pendingRide = { pickup: pickup, drop: drop, time: time, date: date }; return { reply: reply || (!pickup || !drop ? "Where should the cab pick you up and drop you?" : !time ? "What pickup time should I use?" : "What date should I schedule it for? You can say today, tomorrow, or give a date.") }; }
+        pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1" }) } };
+      }
+      if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home); }
+      if (task === "dbest_form") { var form = internalFormMatch(text) || internalFormMatch(String(plan.form || "")); if (form && form.index !== null) return serviceFormHandoff(form.id, form.index, form.title, form.values); if (form) return { reply: reply || "Which DBest form do you need?", action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } } }; }
+      if (task === "external_home") {
+        var service = String(plan.service || "").toLowerCase(), ext = { flights: "flights", hotels: "flights", insurance: "insurance", mutual_funds: "mf", mf: "mf" }[service];
+        if (ext) return { reply: reply || "I’ll open the configured DBest partner home page. Review its live options and complete the next steps there.", action: { label: "Open partner home page", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(ext, "/"); else openPartnerHomepage(ext); } } };
+      }
+    }
+    return { reply: reply || "I understand the request, but need one more detail to open the correct DBest flow. What item or service should I use?" };
   }
 
   var busy = false;
@@ -802,13 +851,20 @@
       var context = await verifiedContext();
       var out = handoff(text, context), reply = out.reply;
       if (consent.checked && context.role !== "visitor" && !out.action) {
+        var planned = false;
         try {
-          var auth=currentSessionToken(), headers={"Content-Type":"application/json"}; if(auth)headers[auth[0]]=auth[1];
-          var response=await fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"chat",message:text,history:conversationHistory.slice(-6),aiConsent:true})});
-          var data=await response.json().catch(function(){return {}});
-          if(response.ok&&typeof data.reply==="string"&&data.reply.trim())reply=data.reply.trim();
-          else if(data.error==="rate_limit_reached")reply="I’m receiving requests too quickly. Please wait a moment and try again. " + reply;
+          var plan = await requestIntentPlan(text), plannedOut = plannedHandoff(plan, text, context);
+          if (plannedOut) { out = plannedOut; reply = plannedOut.reply; planned = true; }
         } catch (_) {}
+        if (!planned) {
+          try {
+            var auth=currentSessionToken(), headers={"Content-Type":"application/json"}; if(auth)headers[auth[0]]=auth[1];
+            var response=await fetch("/api/runtime-config?mode=saathi-assist",{method:"POST",headers:headers,credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(15000),body:JSON.stringify({action:"chat",message:text,history:conversationHistory.slice(-6),aiConsent:true})});
+            var data=await response.json().catch(function(){return {}});
+            if(response.ok&&typeof data.reply==="string"&&data.reply.trim())reply=data.reply.trim();
+            else if(data.error==="rate_limit_reached")reply="I’m receiving requests too quickly. Please wait a moment and try again. " + reply;
+          } catch (_) {}
+        }
       }
       conversationHistory.push({role:"user",content:text},{role:"assistant",content:reply});
       conversationHistory=conversationHistory.slice(-6);
