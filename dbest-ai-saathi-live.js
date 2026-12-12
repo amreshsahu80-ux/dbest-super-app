@@ -553,12 +553,13 @@
   }
   function parseMarketItems(text) {
     var parts = String(text || "")
+      .replace(/^\s*(?:(?:do you have|is there|are there|find(?: me)?|show(?: me)?|search(?: for)?|what is the price of|price of|available)\s+)/i, "").replace(/^\s*(?:a|an|the)\s+/i, "")
       .replace(/\bchawal\b|चावल/giu,"rice").replace(/\bchini\b|चीनी/giu,"sugar")
       .replace(/\bdoodh\b|दूध/giu,"milk").replace(/\baata\b|आटा/giu,"atta")
       .replace(/\btel\b|तेल/giu,"oil").replace(/\bsabun\b|साबुन/giu,"soap")
       .split(/[,;+&]|\b(?:and|or|aur|evam)\b|और|तथा/giu);
     return parts.map(function (part) {
-      var s = String(part || "").replace(/\b(?:please|order|buy|purchase|get|deliver|send|i|we|want|need|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|mujhe|main|mere|ghar|ke|liye|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|ऑर्डर|किराना|दवा|दवाइयाँ|दवाइयां|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)\b/giu, " ").replace(/:/g, " ").replace(/^[\\s,-]+|[\\s,-]+$/g, "").replace(/\\s+/g, " ").trim(), qty = 1, m;
+      var s = String(part || "").replace(/\b(?:please|order|buy|purchase|get|deliver|send|i|we|want|need|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|mujhe|main|mere|ghar|ke|liye|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|ऑर्डर|किराना|दवा|दवाइयाँ|दवाइयां|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)\b/giu, " ").replace(/:/g, " ").replace(/^[\s,-]+|[\s,-]+$/g, "").replace(/\s+/g, " ").trim(), qty = 1, m;
       m = s.match(/^\s*(\d+)\s*(?:x|×)\s*/i);
       if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
       else {
@@ -583,12 +584,22 @@
       return { query: s.slice(0, 80), qty: qty };
     }).filter(Boolean).slice(0, 10);
   }
-  function marketOrderAction(type, items) {
+  function marketOrderAction(type, items, language) {
     var queries = items.map(function (item) { return item.query; });
     var total = items.map(function (item) { return (item.qty > 1 ? item.qty + " × " : "") + item.query; }).join(", ");
+    var replies = {
+      en: "I’ll look for " + total + " from eligible nearby sellers and prepare the DBest checkout. Review the matched items, quantities, address, delivery charge, and total; then continue to secure payment yourself.",
+      hi: total + " ko paas ke eligible sellers mein dhoondhkar DBest checkout taiyar karunga. Mile hue items, quantity, address, delivery charge aur total check karke payment aap khud karein.",
+      bn: total + " কাছাকাছি উপযুক্ত বিক্রেতাদের কাছে খুঁজে DBest checkout প্রস্তুত করব। পাওয়া পণ্য, পরিমাণ, ঠিকানা, delivery charge ও মোট দেখে payment আপনি নিজে সম্পন্ন করুন।",
+      or: total + " ପାଇଁ ନିକଟସ୍ଥ ଉପଯୁକ୍ତ ବିକ୍ରେତା ଖୋଜି DBest checkout ପ୍ରସ୍ତୁତ କରିବି। ମିଳିଥିବା ସାମଗ୍ରୀ, ପରିମାଣ, ଠିକଣା, delivery charge ଓ ମୋଟ ଦେଖି payment ଆପଣ ନିଜେ କରନ୍ତୁ।",
+      ta: total + " பொருட்களை அருகிலுள்ள விற்பனையாளர்களிடம் தேடி DBest checkout தயார் செய்கிறேன். கிடைத்த பொருட்கள், அளவு, முகவரி, delivery charge, மொத்தத்தை சரிபார்த்து payment-ஐ நீங்களே செய்யுங்கள்.",
+      te: total + " కోసం సమీపంలోని విక్రేతల వద్ద వెతికి DBest checkout సిద్ధం చేస్తాను. దొరికిన వస్తువులు, పరిమాణం, చిరునామా, delivery charge, మొత్తం చూసి payment మీరు స్వయంగా చేయండి."
+    };
+    var labels = { en: "Find items & prepare checkout", hi: "Items dhoondhein aur checkout taiyar karein", bn: "পণ্য খুঁজুন ও checkout প্রস্তুত করুন", or: "ସାମଗ୍ରୀ ଖୋଜନ୍ତୁ ଓ checkout ପ୍ରସ୍ତୁତ କରନ୍ତୁ", ta: "பொருட்களைத் தேடி checkout தயார் செய்யவும்", te: "వస్తువులు వెతికి checkout సిద్ధం చేయండి" };
+    language = language || "en";
     return {
-      reply: "I’ll look for " + total + " from eligible nearby sellers and prepare the DBest checkout. Review the matched items, quantities, address, delivery charge, and total; then continue to secure payment yourself.",
-      action: { label: "Find items & prepare checkout", url: makeUrl("store", {
+      reply: replies[language] || replies.en,
+      action: { label: labels[language] || labels.en, url: makeUrl("store", {
         saathiMarketType: type,
         saathiSearch: queries.join(" "),
         saathiItems: JSON.stringify(items),
@@ -709,18 +720,18 @@
     var lower = text.toLowerCase();
     if ((context.role === "customer" || context.role === "visitor") && pendingMarket) {
       var followupItems = parseMarketItems(text);
-      if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems); }
+      if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems, detectLanguageCode(text, "en")); }
     }
     if (context.role === "customer" || context.role === "visitor") {
       var requestLanguage = detectLanguageCode(text, "en");
-      if (/\b(membership|member(?:ship)? plans?|member details|membership details|membership benefits)\b|सदस्यता|সদস্যতা|உறுப்பினர்|సభ్యత్వం|ಸದಸ್ಯತ್ವ|sadasyata/iu.test(lower)) {
+      if (/\b(membership|member(?:ship)? plans?|member details|membership details|membership benefits|membership fee|membership price|membership cost)\b|सदস্যতা|सदस्यता|உறுப்பினர்|సభ్యత్వం|ಸದಸ್ಯತ್ವ|sadasyata/iu.test(lower)) {
         var membershipReplies = {
-          hi: "Bilkul. DBest membership ke plans, fees aur benefits compare karne ke liye neeche tap karein. Wahan Starter, Guest, Promoter, Prime aur Leader ki details milengi.",
-          en: "Sure. Tap below to compare DBest membership plans, fees, and benefits, including Starter, Guest, Promoter, Prime, and Leader.",
-          bn: "অবশ্যই। DBest সদস্যতার প্ল্যান, ফি ও সুবিধাগুলি তুলনা করতে নিচে ট্যাপ করুন। সেখানে Starter, Guest, Promoter, Prime এবং Leader-এর বিবরণ পাবেন।",
-          or: "ନିଶ୍ଚୟ। DBest ସଦସ୍ୟତା ଯୋଜନା, ଶୁଳ୍କ ଓ ସୁବିଧା ତୁଳନା କରିବାକୁ ତଳେ ଟାପ୍ କରନ୍ତୁ। ସେଠାରେ Starter, Guest, Promoter, Prime ଓ Leader ବିବରଣୀ ମିଳିବ।",
-          ta: "நிச்சயமாக. DBest உறுப்பினர் திட்டங்கள், கட்டணம் மற்றும் பலன்களை ஒப்பிட கீழே தட்டவும். Starter, Guest, Promoter, Prime, Leader விவரங்களைப் பார்க்கலாம்.",
-          te: "తప్పకుండా. DBest సభ్యత్వ ప్లాన్లు, ఫీజులు, ప్రయోజనాలను పోల్చడానికి కింద నొక్కండి. Starter, Guest, Promoter, Prime, Leader వివరాలు అక్కడ చూడవచ్చు."
+          hi: "DBest में Starter मुफ़्त है (बिना KYC और शुल्क; इसमें वॉलेट, कैशबैक या भुगतान नहीं हैं)। Guest ₹49/वर्ष, Promoter ₹299/वर्ष, Prime ₹599 आजीवन और Leader ₹999 आजीवन है। Promoter promotion और earning के लिए, Prime growth और team के लिए, तथा Leader network leadership के लिए है; कमाई की गारंटी नहीं है। नीचे पूरी तुलना देखें।",
+          en: "Starter is free (no KYC or fee; no wallet, cashback, or payouts). Guest is ₹49/year, Promoter ₹299/year, Prime ₹599 lifetime, and Leader ₹999 lifetime. Promoter is for promoting and earning, Prime for growth and team, and Leader for network leadership; earnings are not guaranteed. Tap below for the full comparison.",
+          bn: "DBest-এ Starter বিনামূল্যে (KYC বা ফি নেই; wallet, cashback বা payout নেই)। Guest ₹49/বছর, Promoter ₹299/বছর, Prime ₹599 আজীবন এবং Leader ₹999 আজীবন। Promoter promotion ও earning-এর জন্য, Prime growth ও team-এর জন্য এবং Leader network leadership-এর জন্য; আয়ের নিশ্চয়তা নেই। বিস্তারিত তুলনা দেখতে নিচে ট্যাপ করুন।",
+          or: "DBest ରେ Starter ମାଗଣା (KYC କିମ୍ବା ଶୁଳ୍କ ନାହିଁ; wallet, cashback କିମ୍ବା payout ନାହିଁ)। Guest ₹49/ବର୍ଷ, Promoter ₹299/ବର୍ଷ, Prime ₹599 ଆଜୀବନ ଏବଂ Leader ₹999 ଆଜୀବନ। Promoter promotion ଓ earning ପାଇଁ, Prime growth ଓ team ପାଇଁ ଏବଂ Leader network leadership ପାଇଁ; ଆୟର ନିଶ୍ଚିତତା ନାହିଁ। ପୂରା ତୁଳନା ପାଇଁ ତଳେ ଟାପ୍ କରନ୍ତୁ।",
+          ta: "DBest-இல் Starter இலவசம் (KYC அல்லது கட்டணம் இல்லை; wallet, cashback, payout இல்லை). Guest ₹49/ஆண்டு, Promoter ₹299/ஆண்டு, Prime ₹599 வாழ்நாள், Leader ₹999 வாழ்நாள். Promoter promotion மற்றும் earning-க்கு, Prime growth மற்றும் team-க்கு, Leader network leadership-க்கு; வருமானம் உறுதி செய்யப்படாது. முழு ஒப்பீட்டிற்கு கீழே தட்டவும்.",
+          te: "DBestలో Starter ఉచితం (KYC లేదా ఫీజు లేదు; wallet, cashback, payouts లేవు). Guest ₹49/సంవత్సరం, Promoter ₹299/సంవత్సరం, Prime ₹599 జీవితకాలం, Leader ₹999 జీవితకాలం. Promoter promotion, earning కోసం; Prime growth, team కోసం; Leader network leadership కోసం. ఆదాయం హామీ కాదు. పూర్తి పోలిక కోసం కింద నొక్కండి."
         };
         var membershipLabels = { hi: "Membership plans dekhein", en: "View membership plans", bn: "সদস্যতার প্ল্যান দেখুন", or: "ସଦସ୍ୟତା ଯୋଜନା ଦେଖନ୍ତୁ", ta: "உறுப்பினர் திட்டங்களைப் பார்க்கவும்", te: "సభ్యత్వ ప్లాన్లు చూడండి" };
         return { reply: membershipReplies[requestLanguage] || membershipReplies.en, action: { label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
@@ -758,23 +769,67 @@
         reply: "Which local service do you need—electrician, plumber, maid / house help, refrigerator mechanic, or AC mechanic?",
         action: { label: "Browse Home Jobs & Local Services", run: function () { shut(); if (typeof window.openService === "function") window.openService("jobs"); } }
       };
-      if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
-        var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
+      if (/\b(?:what|which|show|list|browse)\b.{0,24}\b(?:products?|catalogue|catalog)\b|\b(?:products?|catalogue|catalog)\b.{0,20}\bavailable\b/u.test(lower) && !/\b(iphone|samsung|xiaomi|redmi|oneplus|laptop|camera|headphones?|earbuds?|tablet)\b/i.test(lower)) {
+        var storeReplies = { en: "I’m opening DBest Store so you can browse the current grocery, food, and digital-product catalogue.", hi: "DBest Store khol raha hoon. Wahan current kirana, food aur digital product catalogue browse karein.", bn: "DBest Store খুলছি। সেখানে বর্তমান grocery, food এবং digital-product catalogue দেখুন।", or: "DBest Store ଖୋଲୁଛି। ସେଠାରେ ଏବେର grocery, food ଓ digital-product catalogue ଦେଖନ୍ତୁ।", ta: "DBest Store-ஐத் திறக்கிறேன். அங்கு தற்போதைய grocery, food, digital product பட்டியலைப் பாருங்கள்.", te: "DBest Store తెరుస్తున్నాను. అక్కడ ప్రస్తుతం ఉన్న grocery, food, digital-product జాబితాను చూడండి." };
+        var storeLabels = { en: "Browse DBest Store", hi: "DBest Store dekhein", bn: "DBest Store দেখুন", or: "DBest Store ଦେଖନ୍ତୁ", ta: "DBest Store பார்க்கவும்", te: "DBest Store చూడండి" };
+        return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { label: storeLabels[requestLanguage] || storeLabels.en, run: function () { shut(); if (typeof window.openService === "function") window.openService("store"); } } };
+      }
+      if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment|available|availability|in stock|find|search|price of|do you have|iphone|samsung|laptop|headphones|earbuds|mobile)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
+        var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile|samsung|xiaomi|redmi|oneplus|tablet|camera)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
         var items = parseMarketItems(text);
         if (!items.length) {
           pendingMarket = { type: type };
           return { reply: "Which exact items and quantities should I find? For example: “2 kg rice, 1 kg sugar, and 1 litre milk.” I’ll match available nearby sellers and take you to checkout for review." };
         }
         pendingMarket = null;
-        return marketOrderAction(type, items);
+        return marketOrderAction(type, items, requestLanguage);
       }
-      var genericReplies = {
-        en: "I can help with Cab, Marketplace orders, DBest Forms, or Home Jobs. For Insurance, Mutual Funds, Flights, Hotels, or Holiday Packages, I’ll open the partner home page. Tell me the task you want to start.",
-        hi: "Main Cab, Marketplace orders, DBest Forms aur Home Jobs mein madad kar sakta hoon. Insurance, Mutual Funds, Flights, Hotels ya Holiday Packages ke liye partner page kholunga. Aap kya shuru karna chahte hain?",
-        bn: "আমি ক্যাব, Marketplace অর্ডার, DBest ফর্ম এবং Home Jobs-এ সাহায্য করতে পারি। Insurance, Mutual Funds, Flights, Hotels বা Holiday Packages-এর জন্য পার্টনার পেজ খুলব। আপনি কী শুরু করতে চান?",
-        or: "ମୁଁ Cab, Marketplace ଅର୍ଡର, DBest Forms ଓ Home Jobs ରେ ସାହାଯ୍ୟ କରିପାରିବି। Insurance, Mutual Funds, Flights, Hotels କିମ୍ବା Holiday Packages ପାଇଁ partner page ଖୋଲିବି। ଆପଣ କ'ଣ ଆରମ୍ଭ କରିବାକୁ ଚାହାନ୍ତି?",
-        ta: "Cab, Marketplace ஆர்டர்கள், DBest Forms மற்றும் Home Jobs-ல் உதவ முடியும். Insurance, Mutual Funds, Flights, Hotels அல்லது Holiday Packages-க்கு partner பக்கத்தைத் திறப்பேன். எதைத் தொடங்க விரும்புகிறீர்கள்?",
-        te: "Cab, Marketplace ఆర్డర్లు, DBest Forms, Home Jobs‌లో సహాయం చేయగలను. Insurance, Mutual Funds, Flights, Hotels లేదా Holiday Packages కోసం partner పేజీని తెరుస్తాను. మీరు ఏది ప్రారంభించాలనుకుంటున్నారు?"
+      if (/\b(what is dbest|about dbest|dbest super platform|dbest services|what services|which services|products and services|what can genie|what can you do|dbest products?|product list|platform features)\b|डीबेस्ट क्या|डीबेस्ट की सेवाएं|डीबेस्ट की सेवाएँ/u.test(lower)) {
+        var platformReplies = {
+          hi: "DBest Super Platform में Cab bookings, Store (किराना, भोजन और डिजिटल उत्पाद), PAN/DL/ITR व प्रमाणपत्र, लोन सहायता, Rail, Repair, Community, Jobs, VAHAN, Wallet, Mutual Funds और अन्य सेवाएँ हैं। Insurance, Mutual Funds, Flights, Hotels और Holiday Packages के लिए partner page खुलता है। बताइए किस सेवा में मदद चाहिए।",
+          en: "DBest Super Platform brings together cab bookings; Store (groceries, food, digital products); PAN/DL/ITR and certificates; loan assistance; rail; repairs; community; jobs; VAHAN; wallet; mutual funds; and more. Insurance, Mutual Funds, Flights, Hotels, and Holiday Packages open partner pages. Tell me which service you want help with.",
+          bn: "DBest Super Platform-এ cab booking, Store (মুদিখানা, খাবার ও digital product), PAN/DL/ITR ও certificate, loan সহায়তা, rail, repair, community, jobs, VAHAN, wallet, mutual funds এবং আরও পরিষেবা রয়েছে। Insurance, Mutual Funds, Flights, Hotels ও Holiday Packages-এর জন্য partner page খোলে। কোন পরিষেবায় সাহায্য চান বলুন।",
+          or: "DBest Super Platform ରେ cab booking, Store (କିରାଣା, ଖାଦ୍ୟ ଓ digital product), PAN/DL/ITR ଓ certificate, loan ସହାୟତା, rail, repair, community, jobs, VAHAN, wallet, mutual funds ଏବଂ ଅନ୍ୟ ସେବା ରହିଛି। Insurance, Mutual Funds, Flights, Hotels ଓ Holiday Packages ପାଇଁ partner page ଖୋଲେ। କେଉଁ ସେବାରେ ସାହାଯ୍ୟ ଚାହୁଁଛନ୍ତି କୁହନ୍ତୁ।",
+          ta: "DBest Super Platform-ல் cab booking, Store (மளிகை, உணவு, digital products), PAN/DL/ITR மற்றும் certificates, loan உதவி, rail, repair, community, jobs, VAHAN, wallet, mutual funds மற்றும் பல சேவைகள் உள்ளன. Insurance, Mutual Funds, Flights, Hotels, Holiday Packages ஆகியவை partner page-ஐ திறக்கும். எந்த சேவையில் உதவி வேண்டும் என்று சொல்லுங்கள்.",
+          te: "DBest Super Platformలో cab booking, Store (కిరాణా, ఆహారం, digital products), PAN/DL/ITR మరియు certificates, loan సహాయం, rail, repair, community, jobs, VAHAN, wallet, mutual funds వంటి సేవలు ఉన్నాయి. Insurance, Mutual Funds, Flights, Hotels, Holiday Packages కోసం partner page తెరుచుకుంటుంది. ఏ సేవలో సహాయం కావాలో చెప్పండి."
+        };
+        return { reply: platformReplies[requestLanguage] || platformReplies.en };
+      }
+      var sectionMap = [
+        { re: /\b(wallet|cashback|rewards?|wallet balance)\b|वॉलेट|कैशबैक|इनाम/u, id: "wallet", label: "Wallet", hindi: "Wallet", desc: "DBest wallet section has rewards and cashback options; check your account for your current balance and eligibility.", descHi: "DBest Wallet mein rewards aur cashback ke options hain; current balance aur eligibility apne account mein dekhein." },
+        { re: /\b(vahan|vehicle registration|vehicle documentation|rc transfer|rc renewal)\b|वाहन|आरसी|गाड़ी के कागज़/u, id: "vahan", label: "VAHAN services", hindi: "VAHAN services", desc: "DBest VAHAN section is for vehicle registration and RC/documentation assistance.", descHi: "DBest VAHAN section vehicle registration aur RC/documentation assistance ke liye hai." },
+        { re: /\b(friendz|community|local partner network)\b|कम्युनिटी|समुदाय/u, id: "friends", label: "Friendz Network", hindi: "Friendz Network", desc: "Friendz Network connects users with DBest community and local-network options.", descHi: "Friendz Network DBest community aur local network ke options deta hai." },
+        { re: /\b(repair shop|repairing shop|repair service|appliance repair)\b|रिपेयरिंग शॉप|मरम्मत सेवा/u, id: "repair", label: "Repairing Shop", hindi: "Repairing Shop", desc: "DBest Repairing Shop offers phone, AC, and appliance repair request flows.", descHi: "DBest Repairing Shop phone, AC aur appliance repair requests ke liye hai." },
+        { re: /\b(rail service|confirm rail|rail booking|train ticket|pnr assistance)\b|रेल सेवा|रेल टिकट/u, id: "rail", label: "Confirm Rail", hindi: "Confirm Rail", desc: "Confirm Rail opens rail enquiry, booking assistance, and PNR assistance options.", descHi: "Confirm Rail mein rail enquiry, booking assistance aur PNR madad ke options hain." },
+        { re: /\b(browse store|open store|store section|digital products|product catalogue|product catalog|store catalog|store catalogue|browse products|available products|products available|what products|which products|product list)\b|स्टोर खोल|डिजिटल उत्पाद/u, id: "store", label: "Store", hindi: "Store", desc: "DBest Store includes grocery, food, and digital-product shopping.", descHi: "DBest Store mein kirana, food aur digital product shopping hai." },
+        { re: /\b(browse travel|travel section|travel services)\b|यात्रा सेवाएं|यात्रा सेवा/u, id: "travel", label: "Travel services", hindi: "Travel services", desc: "DBest travel section helps users open hotel, holiday, and itinerary options.", descHi: "DBest travel section mein hotel, holiday aur itinerary options dekhein." },
+        { re: /\b(browse services|other services|real estate|add my business)\b|अन्य सेवाएं|व्यवसाय जोड़/u, id: "other", label: "Other Services", hindi: "Other Services", desc: "DBest Other Services covers additional business, real-estate, and service requests.", descHi: "DBest Other Services mein business, real estate aur anya service requests hain." }
+      ];
+      for (var sectionIndex = 0; sectionIndex < sectionMap.length; sectionIndex++) {
+        var sectionItem = sectionMap[sectionIndex];
+        if (!sectionItem.re.test(lower)) continue;
+        var sectionReply = requestLanguage === "hi"
+          ? "Main " + sectionItem.hindi + " khol raha hoon. " + sectionItem.descHi
+          : requestLanguage === "bn" ? "DBest-এর " + sectionItem.label + " বিভাগ খুলছি। সেখানে বর্তমান বিকল্পগুলি দেখুন।"
+          : requestLanguage === "or" ? "DBest ର " + sectionItem.label + " ବିଭାଗ ଖୋଲୁଛି। ସେଠାରେ ଥିବା ବିକଳ୍ପ ଦେଖନ୍ତୁ।"
+          : requestLanguage === "ta" ? "DBest " + sectionItem.label + " பகுதியைத் திறக்கிறேன். அங்குள்ள விருப்பங்களைப் பாருங்கள்."
+          : requestLanguage === "te" ? "DBest " + sectionItem.label + " విభాగాన్ని తెరుస్తున్నాను. అక్కడి ఎంపికలను చూడండి."
+          : sectionItem.desc + " I’m opening this section now.";
+        var sectionLabel = requestLanguage === "hi" ? sectionItem.hindi + " kholen"
+          : requestLanguage === "bn" ? sectionItem.label + " খুলুন"
+          : requestLanguage === "or" ? sectionItem.label + " ଖୋଲନ୍ତୁ"
+          : requestLanguage === "ta" ? sectionItem.label + " திறக்கவும்"
+          : requestLanguage === "te" ? sectionItem.label + " తెరవండి"
+          : "Open " + sectionItem.label;
+        return { reply: sectionReply, action: { label: sectionLabel, run: function () { shut(); if (typeof window.openService === "function") window.openService(sectionItem.id); } } };
+      }
+            var genericReplies = {
+        en: "I can answer questions about DBest services, products, and membership, or help start a task. What would you like to know or do?",
+        hi: "Main DBest ki services, products aur membership ke baare mein bata sakta hoon, ya koi kaam shuru karne mein madad kar sakta hoon. Aap kya jaanna ya karna chahte hain?",
+        bn: "আমি DBest-এর পরিষেবা, পণ্য ও সদস্যতা সম্পর্কে বলতে পারি, অথবা কোনো কাজ শুরু করতে সাহায্য করতে পারি। আপনি কী জানতে বা করতে চান?",
+        or: "ମୁଁ DBest ସେବା, ଉତ୍ପାଦ ଓ ସଦସ୍ୟତା ବିଷୟରେ କହିପାରିବି କିମ୍ବା କାମ ଆରମ୍ଭରେ ସାହାଯ୍ୟ କରିପାରିବି। ଆପଣ କ'ଣ ଜାଣିବା କିମ୍ବା କରିବାକୁ ଚାହାନ୍ତି?",
+        ta: "DBest சேவைகள், தயாரிப்புகள், உறுப்பினர் திட்டங்கள் பற்றி சொல்லவும் ஒரு பணியைத் தொடங்க உதவவும் முடியும். நீங்கள் என்ன தெரிந்துகொள்ள அல்லது செய்ய விரும்புகிறீர்கள்?",
+        te: "DBest సేవలు, ఉత్పత్తులు, సభ్యత్వం గురించి చెప్పగలను లేదా పని ప్రారంభించడంలో సహాయం చేయగలను. మీరు ఏమి తెలుసుకోవాలి లేదా చేయాలి?"
       };
       return { reply: genericReplies[detectLanguageCode(text, "en")] || genericReplies.en };
     }
@@ -815,7 +870,7 @@
         var type = ["grocery", "medicine", "restaurant", "electronics"].indexOf(String(plan.marketType || "").toLowerCase()) >= 0 ? String(plan.marketType).toLowerCase() : "grocery";
         var items = Array.isArray(plan.items) ? plan.items.map(function (item) { return { query: String(item.query || "").trim().slice(0, 80), qty: Math.max(1, Math.min(50, Number(item.qty) || 1)) }; }).filter(function (item) { return item.query.length >= 2; }).slice(0, 10) : [];
         if (!items.length) { pendingMarket = { type: type }; return { reply: reply || "Which exact products and quantities should I find? For example: 2 kg rice and 1 litre milk." }; }
-        pendingMarket = null; return marketOrderAction(type, items);
+        pendingMarket = null; return marketOrderAction(type, items, detectLanguageCode(text, "en"));
       }
       if (task === "cab_booking") {
         var prior = pendingRide || {}, parsedRoute = routeFrom(text) || {};
