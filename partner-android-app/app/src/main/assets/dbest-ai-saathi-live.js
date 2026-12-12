@@ -10,7 +10,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261212-intent-agent";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-side-drawer-v1";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -52,7 +52,7 @@
   var head = document.createElement("header");
   head.className = "dbest-saathi-head";
   var title = document.createElement("div");
-  title.innerHTML = "<strong>Genie</strong><small>Your DBest task assistant</small>";
+  title.innerHTML = "<strong>Genie</strong><small>Hukum mere Aaka</small>";
   var close = document.createElement("button");
   close.type = "button";
   close.className = "dbest-saathi-close";
@@ -69,7 +69,7 @@
   input.type = "text";
   input.maxLength = 500;
   input.autocomplete = "off";
-  input.placeholder = "Tell me what you want to do…";
+  input.placeholder = "Ask Genie…";
   input.setAttribute("aria-label", "Message Genie");
   var microphone = document.createElement("button");
   microphone.type = "button";
@@ -218,7 +218,7 @@
   var consent = document.createElement("input"); consent.type = "checkbox";
   try { consent.checked = localStorage.getItem("dbest_genie_ai_consent") === "1"; } catch (_) {}
   consent.addEventListener("change", function () { try { if (consent.checked) localStorage.setItem("dbest_genie_ai_consent", "1"); else localStorage.removeItem("dbest_genie_ai_consent"); } catch (_) {} });
-  consentRow.append(consent, document.createTextNode("Use AI replies, microphone transcription & voice playback (sends this request/audio to AI Gateway)"));
+  consentRow.append(consent, document.createTextNode("AI mode shares your text or audio with Genie."));
   var conversationHistory = [];
   var quick = document.createElement("nav");
   quick.className = "dbest-saathi-quick";
@@ -228,7 +228,7 @@
   });
   var privacy = document.createElement("small");
   privacy.className = "dbest-saathi-privacy";
-  privacy.textContent = "Never share passwords, OTPs, card, Aadhaar, PAN, or medical details. Genie does not confirm bookings or payments.";
+  privacy.textContent = "Never share passwords, OTPs, or card details. You confirm bookings and payments.";
   panel.append(head, messages, quick, form, speechStatus, consentRow, privacy);
   document.body.append(launcher, panel);
 
@@ -499,8 +499,8 @@
     launcher.hidden = true;
     if (!messages.childElementCount) {
       addMessage(partnerWorkspace
-        ? "Namaste! I’m here to help with your signed-in DBest partner workspace. Ask about your work or next steps; use the portal controls to confirm changes."
-        : "Namaste! I can help with cab and Marketplace tasks, or open DBestfly, Insurance, and Mutual Funds partner flows. You review and confirm there.", "assistant");
+        ? "Namaste! How can I help with your DBest partner workspace?"
+        : "Namaste! How can I help you with DBest today?", "assistant");
     }
     input.focus();
   }
