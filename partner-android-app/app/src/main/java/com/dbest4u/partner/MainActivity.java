@@ -630,6 +630,7 @@ public final class MainActivity extends ComponentActivity {
     }
 
 
+    private void showHome() {
         cancelPendingFileChooser();
         cancelPendingLocationPrompt();
         showingBrowser = false;
