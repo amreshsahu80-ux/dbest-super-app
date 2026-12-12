@@ -2,7 +2,8 @@
   "use strict";
 
   if (window.__dbestSaathiInstalled) return;
-  var partnerWorkspace = /^\/(?:Vendor|vaahak|ServicePartnerDashboard)(?:\/|$)/i.test(location.pathname);
+  var partnerWorkspace = window.__DBEST_FORCE_PARTNER_SAATHI === true ||
+    /^\/(?:Vendor|vaahak|ServicePartnerDashboard|vendor\.html|vendor-alert-wrapper\.html|vaahak-standalone-v2\.html|service-partner-alert-wrapper\.html)(?:\/|$)/i.test(location.pathname);
   if (!partnerWorkspace && !/^\/(?:index\.html)?$/.test(location.pathname)) return;
   window.__dbestSaathiInstalled = true;
 

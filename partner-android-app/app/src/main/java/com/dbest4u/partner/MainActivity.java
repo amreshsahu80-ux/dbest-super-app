@@ -436,13 +436,11 @@ public final class MainActivity extends ComponentActivity {
                 // A Join flow may redirect to the signed-in workspace. Reflect the
                 // actual destination instead of retaining a stale "Join" title.
                 Uri loaded = Uri.parse(url);
-                if (genieAutoOpenPending && isDbest(loaded)) {
-                    // Preserve the pending chat launch when sign-in redirects away from
-                    // the requested workspace URL and removes its query string.
-                    if (!"1".equals(loaded.getQueryParameter("openGenie"))) {
-                        v.evaluateJavascript("try{sessionStorage.setItem('dbest_partner_genie_auto_open','1')}catch(e){}", null);
-                    }
+                if (genieAutoOpenPending && isSelectedPartnerWorkspace(loaded)) {
+                    // Explicitly run the bundled assistant after the selected Partner
+                    // workspace finishes loading; wrappers/auth redirects may not run it.
                     genieAutoOpenPending = false;
+                    injectAndOpenPartnerGenie(v);
                 }
                 if (isDbest(loaded) && browserTitle != null && currentRole != null) {
                     String path = loaded.getPath() == null ? "" : loaded.getPath().toLowerCase(java.util.Locale.ROOT);
@@ -745,6 +743,38 @@ public final class MainActivity extends ComponentActivity {
         resetWorkspaceHistoryOnLoad = true;
         genieAutoOpenPending = route.contains("openGenie=1");
         webView.loadUrl(ORIGIN + route);
+    }
+
+    private boolean isSelectedPartnerWorkspace(Uri uri) {
+        if (uri == null || !isDbest(uri)) return false;
+        String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(java.util.Locale.ROOT);
+        if ("Vendor".equals(currentRole)) return path.equals("/vendor") || path.equals("/vendor.html") || path.equals("/vendor-alert-wrapper.html");
+        if ("Vaahak".equals(currentRole)) return path.equals("/vaahak") || path.equals("/vaahak-standalone-v2.html");
+        if ("Service Partner".equals(currentRole)) return path.equals("/servicepartnerdashboard") || path.equals("/service-partner-alert-wrapper.html");
+        return false;
+    }
+
+    private void injectAndOpenPartnerGenie(WebView target) {
+        String source = readPartnerGenieScript();
+        if (source.isEmpty()) {
+            Toast.makeText(this, "Genie could not load. Please reopen the workspace.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String script = "window.__DBEST_FORCE_PARTNER_SAATHI=true;" + source
+                + ";if(window.DBEST_AI_SAATHI&&window.DBEST_AI_SAATHI.open){window.DBEST_AI_SAATHI.open();}";
+        target.evaluateJavascript(script, null);
+    }
+
+    private String readPartnerGenieScript() {
+        try (java.io.InputStream input = getAssets().open("dbest-ai-saathi-live.js");
+             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return new String(output.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException error) {
+            return "";
+        }
     }
 
     private void showHome() {
