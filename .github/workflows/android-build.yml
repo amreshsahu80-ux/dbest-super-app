@@ -24,6 +24,11 @@ jobs:
           gradle-version: '8.13'
       - name: Build release AAB
         run: gradle :app:bundleRelease
+
+      - name: Validate bundle with Google bundletool
+        run: |
+          curl --fail --silent --show-error --location -o /tmp/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          java -jar /tmp/bundletool.jar build-apks --bundle=app/build/outputs/bundle/release/app-release.aab --output=/tmp/dbest-main.apks --mode=universal --overwrite
       - name: Upload unsigned AAB
         uses: actions/upload-artifact@v4
         with:
