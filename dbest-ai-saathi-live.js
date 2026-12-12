@@ -330,7 +330,7 @@
     if (/[\u0900-\u097F]/u.test(text)) return "hi";
     var words = text.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
     var vocab = {
-      hi: ["hai","hain","ho","kya","kaise","mujhe","chahiye","karo","aap","mera","meri","ko","se","mein","nahi","nahin","abhi","kal","aaj","batao","haan","ji"],
+      hi: ["main","mein","ki","ka","ke","hai","hain","ho","kya","kaise","mujhe","chahta","chahti","chahte","hun","hoon","jankari","jaankari","chahiye","karo","aap","mera","meri","ko","se","nahi","nahin","abhi","kal","aaj","batao","haan","ji","sadasyata"],
       or: ["mu","mora","mo","kana","kemiti","karantu","achhi","karibi","kahinki","apananka"],
       bn: ["ami","apni","tumi","kemon","korben","chai","bhalo","hobe","amar","kothay","din"],
       ta: ["naan","neenga","ungal","venum","epdi","irukku","pannunga","sollunga","enakku"],
@@ -712,6 +712,19 @@
       if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems); }
     }
     if (context.role === "customer" || context.role === "visitor") {
+      var requestLanguage = detectLanguageCode(text, "en");
+      if (/\b(membership|member(?:ship)? plans?|member details|membership details|membership benefits)\b|सदस्यता|সদস্যতা|உறுப்பினர்|సభ్యత్వం|ಸದಸ್ಯತ್ವ|sadasyata/iu.test(lower)) {
+        var membershipReplies = {
+          hi: "Bilkul. DBest membership ke plans, fees aur benefits compare karne ke liye neeche tap karein. Wahan Starter, Guest, Promoter, Prime aur Leader ki details milengi.",
+          en: "Sure. Tap below to compare DBest membership plans, fees, and benefits, including Starter, Guest, Promoter, Prime, and Leader.",
+          bn: "অবশ্যই। DBest সদস্যতার প্ল্যান, ফি ও সুবিধাগুলি তুলনা করতে নিচে ট্যাপ করুন। সেখানে Starter, Guest, Promoter, Prime এবং Leader-এর বিবরণ পাবেন।",
+          or: "ନିଶ୍ଚୟ। DBest ସଦସ୍ୟତା ଯୋଜନା, ଶୁଳ୍କ ଓ ସୁବିଧା ତୁଳନା କରିବାକୁ ତଳେ ଟାପ୍ କରନ୍ତୁ। ସେଠାରେ Starter, Guest, Promoter, Prime ଓ Leader ବିବରଣୀ ମିଳିବ।",
+          ta: "நிச்சயமாக. DBest உறுப்பினர் திட்டங்கள், கட்டணம் மற்றும் பலன்களை ஒப்பிட கீழே தட்டவும். Starter, Guest, Promoter, Prime, Leader விவரங்களைப் பார்க்கலாம்.",
+          te: "తప్పకుండా. DBest సభ్యత్వ ప్లాన్లు, ఫీజులు, ప్రయోజనాలను పోల్చడానికి కింద నొక్కండి. Starter, Guest, Promoter, Prime, Leader వివరాలు అక్కడ చూడవచ్చు."
+        };
+        var membershipLabels = { hi: "Membership plans dekhein", en: "View membership plans", bn: "সদস্যতার প্ল্যান দেখুন", or: "ସଦସ୍ୟତା ଯୋଜନା ଦେଖନ୍ତୁ", ta: "உறுப்பினர் திட்டங்களைப் பார்க்கவும்", te: "సభ్యత్వ ప్లాన్లు చూడండి" };
+        return { reply: membershipReplies[requestLanguage] || membershipReplies.en, action: { label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
+      }
       if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
         return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
@@ -755,7 +768,15 @@
         pendingMarket = null;
         return marketOrderAction(type, items);
       }
-      return { reply: "I can help with Cab, Marketplace orders, DBest Forms, or Home Jobs. For Insurance, Mutual Funds, Flights, Hotels, or Holiday Packages, I’ll open the partner home page. Tell me the task you want to start." };
+      var genericReplies = {
+        en: "I can help with Cab, Marketplace orders, DBest Forms, or Home Jobs. For Insurance, Mutual Funds, Flights, Hotels, or Holiday Packages, I’ll open the partner home page. Tell me the task you want to start.",
+        hi: "Main Cab, Marketplace orders, DBest Forms aur Home Jobs mein madad kar sakta hoon. Insurance, Mutual Funds, Flights, Hotels ya Holiday Packages ke liye partner page kholunga. Aap kya shuru karna chahte hain?",
+        bn: "আমি ক্যাব, Marketplace অর্ডার, DBest ফর্ম এবং Home Jobs-এ সাহায্য করতে পারি। Insurance, Mutual Funds, Flights, Hotels বা Holiday Packages-এর জন্য পার্টনার পেজ খুলব। আপনি কী শুরু করতে চান?",
+        or: "ମୁଁ Cab, Marketplace ଅର୍ଡର, DBest Forms ଓ Home Jobs ରେ ସାହାଯ୍ୟ କରିପାରିବି। Insurance, Mutual Funds, Flights, Hotels କିମ୍ବା Holiday Packages ପାଇଁ partner page ଖୋଲିବି। ଆପଣ କ'ଣ ଆରମ୍ଭ କରିବାକୁ ଚାହାନ୍ତି?",
+        ta: "Cab, Marketplace ஆர்டர்கள், DBest Forms மற்றும் Home Jobs-ல் உதவ முடியும். Insurance, Mutual Funds, Flights, Hotels அல்லது Holiday Packages-க்கு partner பக்கத்தைத் திறப்பேன். எதைத் தொடங்க விரும்புகிறீர்கள்?",
+        te: "Cab, Marketplace ఆర్డర్లు, DBest Forms, Home Jobs‌లో సహాయం చేయగలను. Insurance, Mutual Funds, Flights, Hotels లేదా Holiday Packages కోసం partner పేజీని తెరుస్తాను. మీరు ఏది ప్రారంభించాలనుకుంటున్నారు?"
+      };
+      return { reply: genericReplies[detectLanguageCode(text, "en")] || genericReplies.en };
     }
     if (context.role === "partner") return { reply: "I can help with your partner work. Tell me whether you need Vendor Orders or Catalogue, Vaahak rides or earnings, or Service Partner jobs." };
     if (context.role === "owner") return { reply: "Your signed-in Owner workspace is verified. Open Owner Console to review the current controls and reports. Genie will not change live settings without your confirmation in that console.", action: { label: "Open Owner Console", url: "/owner" } };
