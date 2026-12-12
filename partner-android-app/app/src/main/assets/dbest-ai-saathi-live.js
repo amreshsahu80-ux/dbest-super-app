@@ -10,7 +10,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-no-autofocus-v4";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-consolidated-v1";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -218,7 +218,7 @@
   var consent = document.createElement("input"); consent.type = "checkbox";
   try { consent.checked = localStorage.getItem("dbest_genie_ai_consent") === "1"; } catch (_) {}
   consent.addEventListener("change", function () { try { if (consent.checked) localStorage.setItem("dbest_genie_ai_consent", "1"); else localStorage.removeItem("dbest_genie_ai_consent"); } catch (_) {} });
-  consentRow.append(consent, document.createTextNode("AI mode shares your text or audio with Genie."));
+  consentRow.append(consent, document.createTextNode("Enable smart replies & natural voice (shares text/audio with DBest AI Gateway)."));
   var conversationHistory = [];
   var quick = document.createElement("nav");
   quick.className = "dbest-saathi-quick";
