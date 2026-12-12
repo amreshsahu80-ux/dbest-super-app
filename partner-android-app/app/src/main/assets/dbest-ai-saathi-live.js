@@ -486,10 +486,21 @@
   launcher.addEventListener("click", open);
   close.addEventListener("click", shut);
   var genieParams = new URLSearchParams(location.search);
-  if (partnerWorkspace && genieParams.get("openGenie") === "1") {
-    genieParams.delete("openGenie");
-    var remainingQuery = genieParams.toString();
-    history.replaceState(history.state, "", location.pathname + (remainingQuery ? "?" + remainingQuery : "") + location.hash);
+  var genieOpenRequested = partnerWorkspace && genieParams.get("openGenie") === "1";
+  if (partnerWorkspace) {
+    try {
+      if (genieOpenRequested) sessionStorage.setItem("dbest_partner_genie_auto_open", "1");
+      genieOpenRequested = genieOpenRequested ||
+        sessionStorage.getItem("dbest_partner_genie_auto_open") === "1";
+      if (genieOpenRequested) sessionStorage.removeItem("dbest_partner_genie_auto_open");
+    } catch (_) {}
+  }
+  if (partnerWorkspace && genieOpenRequested) {
+    if (genieParams.get("openGenie") === "1") {
+      genieParams.delete("openGenie");
+      var remainingQuery = genieParams.toString();
+      history.replaceState(history.state, "", location.pathname + (remainingQuery ? "?" + remainingQuery : "") + location.hash);
+    }
     window.setTimeout(open, 500);
   }
   document.addEventListener("keydown", function (event) {

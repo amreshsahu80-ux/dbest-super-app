@@ -83,6 +83,7 @@ public final class MainActivity extends ComponentActivity {
     // even if the originating workspace is closed in the meantime.
     private boolean locationPermissionRequestInFlight;
     private boolean showingBrowser;
+    private boolean genieAutoOpenPending;
     private boolean resetWorkspaceHistoryOnLoad;
     private String currentRole = "";
     private Uri pendingCameraUri;
@@ -213,8 +214,21 @@ public final class MainActivity extends ComponentActivity {
         homeActions.setGravity(Gravity.CENTER);
         homeActions.setPadding(dp(12), dp(8), dp(12), dp(8));
         homeActions.setBackground(bordered(Color.WHITE, 0xFFE1E8F2, 18));
-        Button genie = button("✦  Genie", Color.WHITE, BLUE);
-        genie.setContentDescription("Open Genie for a partner workspace");
+        LinearLayout genie = row();
+        genie.setGravity(Gravity.CENTER);
+        genie.setPadding(dp(12), dp(5), dp(12), dp(5));
+        genie.setBackground(rounded(BLUE, 24));
+        genie.setContentDescription("Open Genie for a partner workspace — Hukum mere Aaka");
+        genie.setFocusable(true);
+        genie.setClickable(true);
+        TextView genieStar = txt("✦", 18, Color.WHITE, true);
+        genie.addView(genieStar, new LinearLayout.LayoutParams(-2, -2));
+        spaceWidth(genie, dp(8));
+        LinearLayout genieCopy = column();
+        genieCopy.setGravity(Gravity.CENTER_VERTICAL);
+        genieCopy.addView(txt("Genie", 16, Color.WHITE, true));
+        genieCopy.addView(txt("Hukum mere Aaka", 10, 0xFFDDE8FF, false));
+        genie.addView(genieCopy, new LinearLayout.LayoutParams(-2, -2));
         genie.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
                 .setTitle("Choose a Genie workspace")
                 .setItems(new String[]{"Vendor", "Vaahak", "Service Partner"}, (dialog, which) -> {
@@ -224,7 +238,7 @@ public final class MainActivity extends ComponentActivity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show());
-        homeActions.addView(genie, new LinearLayout.LayoutParams(0, dp(48), 1));
+        homeActions.addView(genie, new LinearLayout.LayoutParams(0, dp(56), 1));
         spaceWidth(homeActions, dp(10));
         page.addView(homeActions);
         space(page, 14);
@@ -422,6 +436,14 @@ public final class MainActivity extends ComponentActivity {
                 // A Join flow may redirect to the signed-in workspace. Reflect the
                 // actual destination instead of retaining a stale "Join" title.
                 Uri loaded = Uri.parse(url);
+                if (genieAutoOpenPending && isDbest(loaded)) {
+                    // Preserve the pending chat launch when sign-in redirects away from
+                    // the requested workspace URL and removes its query string.
+                    if (!"1".equals(loaded.getQueryParameter("openGenie"))) {
+                        v.evaluateJavascript("try{sessionStorage.setItem('dbest_partner_genie_auto_open','1')}catch(e){}", null);
+                    }
+                    genieAutoOpenPending = false;
+                }
                 if (isDbest(loaded) && browserTitle != null && currentRole != null) {
                     String path = loaded.getPath() == null ? "" : loaded.getPath().toLowerCase(java.util.Locale.ROOT);
                     String role = currentRole.replace(" · Join", "");
@@ -721,6 +743,7 @@ public final class MainActivity extends ComponentActivity {
         // A different role must not inherit the previous workspace back stack.
         // Clear old entries once the new main frame finishes loading.
         resetWorkspaceHistoryOnLoad = true;
+        genieAutoOpenPending = route.contains("openGenie=1");
         webView.loadUrl(ORIGIN + route);
     }
 
