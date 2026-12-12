@@ -79,3 +79,6 @@
 .dbest-saathi-messages{min-height:0!important;flex:1 1 auto!important;overflow-y:auto!important;overscroll-behavior:contain}
 .dbest-saathi-head,.dbest-saathi-quick,.dbest-saathi-form,.dbest-saathi-consent,.dbest-saathi-privacy{flex:0 0 auto}
 @media(min-width:700px){.dbest-saathi-panel{left:auto!important;right:28px!important;top:auto!important;bottom:88px!important;transform:none!important;width:min(420px,calc(100vw - 56px))!important;height:min(560px,72dvh)!important;min-height:380px!important;max-height:calc(100dvh - 120px)!important}}
+
+/* Keep the launcher tappable; CSS display styling must respect the hidden state. */
+.dbest-saathi-panel[hidden],.dbest-saathi-launcher[hidden]{display:none!important;pointer-events:none!important}
