@@ -33,7 +33,7 @@ import java.util.UUID;
 public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://dbest4u.com/";
     // Bump with each release that must discard a previously saved WebView page or stale Genie scripts.
-    private static final int WEBVIEW_CACHE_SCHEMA = 9;
+    private static final int WEBVIEW_CACHE_SCHEMA = 10;
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
