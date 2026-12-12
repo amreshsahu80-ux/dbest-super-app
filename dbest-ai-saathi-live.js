@@ -8,7 +8,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-side-drawer-v1";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-small-window-v2";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
