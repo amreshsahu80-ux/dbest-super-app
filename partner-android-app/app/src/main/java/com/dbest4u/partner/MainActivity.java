@@ -689,6 +689,7 @@ public final class MainActivity extends ComponentActivity {
             return;
         }
 
+        if (code == LOCATION_REQUEST) {
             locationPermissionRequestInFlight = false;
             GeolocationPermissions.Callback pending = locationCallback;
             String origin = locationOrigin;
@@ -740,7 +741,10 @@ public final class MainActivity extends ComponentActivity {
             pendingCameraFile = null;
             pendingCameraUri = null;
             pending.onReceiveValue(selected);
+        }
+    }
 
+    @Override protected void onDestroy() {
         if (partnerTestPush != null) partnerTestPush.shutdown();
         cancelPendingLocationPrompt();
         cancelPendingFileChooser();
