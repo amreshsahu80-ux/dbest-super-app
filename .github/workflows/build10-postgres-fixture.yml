@@ -1,0 +1,83 @@
+name: Build 10 disposable PostgreSQL correction QA
+on:
+  pull_request:
+    paths:
+      - 'qa/build10-samsung-point-staging-correction-REVIEW-ONLY.sql'
+      - 'qa/build10-electronics-staging-acceptance-gates.sql'
+      - '.github/workflows/build10-postgres-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: build10_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture-only
+      PGDATABASE: build10_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute correction against synthetic records only
+        shell: bash
+        run: |
+          set -euo pipefail
+          sql=qa/build10-samsung-point-staging-correction-REVIEW-ONLY.sql
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public.app_settings(key text PRIMARY KEY,value jsonb);
+          CREATE TABLE public.marketplace_vendors_live(id text PRIMARY KEY,name text,type text,updated_at timestamptz,owner_approval text,active boolean,agreement_status text,operational_hold boolean,profile_meta jsonb);
+          CREATE TABLE public.marketplace_catalog_live(vendor_id text,market_type text,active boolean,stock integer);
+          INSERT INTO public.app_settings VALUES ('marketplace_categories','{"categories":[{"key":"electronics","active":true}]}');
+          INSERT INTO public.marketplace_vendors_live VALUES ('VND8597199','Samsung Point','other','2026-01-01 UTC','Approved',true,'Fully Signed',false,'{"preserve":"fixture"}');
+          INSERT INTO public.marketplace_catalog_live VALUES ('VND8597199','electronics',true,1);
+          SQL
+          run_case() {
+            { echo 'BEGIN;'; echo "SET LOCAL dbest.build10_isolated_staging_approved = 'yes';"; echo "SET LOCAL dbest.build10_expected_updated_at = '$1';"; cat "$sql"; echo 'ROLLBACK;'; } | psql -X -v ON_ERROR_STOP=1
+          }
+          expect_failure() {
+            if run_case "$1" > /tmp/build10-case.log 2>&1; then
+              echo "Unexpected success"; exit 1
+            fi
+            cat /tmp/build10-case.log
+            grep -F "$2" /tmp/build10-case.log
+          }
+          expect_failure '2025-01-01 UTC' 'vendor changed or catalogue incompatible'
+          psql -X -v ON_ERROR_STOP=1 -c "UPDATE app_settings SET value = '{\"categories\":[{\"key\":\"electronics\",\"active\":false}]}'"
+          expect_failure '2026-01-01 UTC' 'Electronics registry not uniquely active'
+          psql -X -v ON_ERROR_STOP=1 -c "UPDATE app_settings SET value = '{\"categories\":[{\"key\":\"electronics\",\"active\":true}]}'; UPDATE marketplace_catalog_live SET market_type='grocery'"
+          expect_failure '2026-01-01 UTC' 'incompatible catalogue category'
+          psql -X -v ON_ERROR_STOP=1 -c "UPDATE marketplace_catalog_live SET market_type='electronics'"
+          { echo 'BEGIN;'; echo "SET LOCAL dbest.build10_isolated_staging_approved = 'yes';"; echo "SET LOCAL dbest.build10_expected_updated_at = '2026-01-01 UTC';"; cat "$sql"; cat <<'SQL'
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM marketplace_vendors_live WHERE id='VND8597199' AND type='electronics' AND profile_meta='{"preserve":"fixture","business_category":"electronics"}'::jsonb) THEN
+              RAISE EXCEPTION 'fixture persistence failed';
+            END IF;
+          END $$;
+          SQL
+          cat qa/build10-electronics-staging-acceptance-gates.sql
+          cat <<'SQL'
+          ROLLBACK;
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM marketplace_vendors_live WHERE id='VND8597199' AND type='other' AND profile_meta='{"preserve":"fixture"}'::jsonb AND updated_at='2026-01-01 UTC') THEN
+              RAISE EXCEPTION 'fixture rollback failed';
+            END IF;
+            IF (SELECT count(*) FROM marketplace_catalog_live) <> 1 OR NOT EXISTS (SELECT 1 FROM marketplace_catalog_live WHERE vendor_id='VND8597199' AND market_type='electronics' AND active IS TRUE AND stock=1) THEN
+              RAISE EXCEPTION 'fixture catalogue changed';
+            END IF;
+          END $$;
+          SQL
+          } | psql -X -A -t -v ON_ERROR_STOP=1 | tee /tmp/build10-gates.log
+          grep -Fx 'electronics_registry_unique_active|1|PASS' /tmp/build10-gates.log
+          grep -Fx 'samsung_point_staging_fixture|1|PASS' /tmp/build10-gates.log
+          grep -Fx 'samsung_point_sellable_catalogue|1|PASS' /tmp/build10-gates.log
