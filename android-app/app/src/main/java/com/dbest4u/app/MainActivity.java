@@ -296,7 +296,7 @@ public class MainActivity extends ComponentActivity {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceLocale);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingVoiceLocale);
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Saathi");
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Genie");
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
         try { startActivityForResult(intent, VOICE_RESULT_REQUEST); }
         catch (ActivityNotFoundException e) { deliverVoiceError("no_recognizer"); }
