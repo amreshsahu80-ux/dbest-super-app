@@ -213,18 +213,18 @@ public final class MainActivity extends ComponentActivity {
         homeActions.setGravity(Gravity.CENTER);
         homeActions.setPadding(dp(12), dp(8), dp(12), dp(8));
         homeActions.setBackground(bordered(Color.WHITE, 0xFFE1E8F2, 18));
-        Button saathi = button("✦  Saathi", Color.WHITE, BLUE);
-        saathi.setContentDescription("Open Saathi for a partner workspace");
-        saathi.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Choose a Saathi workspace")
+        Button genie = button("✦  Genie", Color.WHITE, BLUE);
+        genie.setContentDescription("Open Genie for a partner workspace");
+        genie.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Choose a Genie workspace")
                 .setItems(new String[]{"Vendor", "Vaahak", "Service Partner"}, (dialog, which) -> {
-                    if (which == 0) openPortal("Vendor", "/Vendor");
-                    else if (which == 1) openPortal("Vaahak", "/vaahak");
-                    else openPortal("Service Partner", "/ServicePartnerDashboard");
+                    if (which == 0) openPortal("Vendor", "/Vendor?openGenie=1");
+                    else if (which == 1) openPortal("Vaahak", "/vaahak?openGenie=1");
+                    else openPortal("Service Partner", "/ServicePartnerDashboard?openGenie=1");
                 })
                 .setNegativeButton("Cancel", null)
                 .show());
-        homeActions.addView(saathi, new LinearLayout.LayoutParams(0, dp(48), 1));
+        homeActions.addView(genie, new LinearLayout.LayoutParams(0, dp(48), 1));
         spaceWidth(homeActions, dp(10));
         page.addView(homeActions);
         space(page, 14);
@@ -593,7 +593,7 @@ public final class MainActivity extends ComponentActivity {
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceLocale);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingVoiceLocale);
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Saathi");
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Genie");
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
         try { startActivityForResult(intent, VOICE_RESULT_REQUEST); }
         catch (ActivityNotFoundException e) { deliverVoiceError("no_recognizer"); }
