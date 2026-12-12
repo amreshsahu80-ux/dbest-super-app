@@ -17,7 +17,7 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261212-genie-android-refresh-hindi-v2';
+        const BUILD='20261212-genie-no-autofocus-owner-cache-v3';
         const r=await fetch('./index-26.html?v='+BUILD,{cache:'no-store'});
         if(!r.ok)throw new Error('Unable to load application');
         let html=await r.text();
