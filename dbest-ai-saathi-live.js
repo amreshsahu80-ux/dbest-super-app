@@ -664,12 +664,12 @@
     var queries = items.map(function (item) { return item.query; });
     var total = items.map(function (item) { return (item.qty > 1 ? item.qty + " × " : "") + item.query; }).join(", ");
     var replies = {
-      en: "I’ll look for " + total + " from eligible nearby sellers and prepare the DBest checkout. Review the matched items, quantities, address, delivery charge, and total; then continue to secure payment yourself.",
-      hi: total + " ko paas ke eligible sellers mein dhoondhkar DBest checkout taiyar karunga. Mile hue items, quantity, address, delivery charge aur total check karke payment aap khud karein.",
-      bn: total + " কাছাকাছি উপযুক্ত বিক্রেতাদের কাছে খুঁজে DBest checkout প্রস্তুত করব। পাওয়া পণ্য, পরিমাণ, ঠিকানা, delivery charge ও মোট দেখে payment আপনি নিজে সম্পন্ন করুন।",
-      or: total + " ପାଇଁ ନିକଟସ୍ଥ ଉପଯୁକ୍ତ ବିକ୍ରେତା ଖୋଜି DBest checkout ପ୍ରସ୍ତୁତ କରିବି। ମିଳିଥିବା ସାମଗ୍ରୀ, ପରିମାଣ, ଠିକଣା, delivery charge ଓ ମୋଟ ଦେଖି payment ଆପଣ ନିଜେ କରନ୍ତୁ।",
-      ta: total + " பொருட்களை அருகிலுள்ள விற்பனையாளர்களிடம் தேடி DBest checkout தயார் செய்கிறேன். கிடைத்த பொருட்கள், அளவு, முகவரி, delivery charge, மொத்தத்தை சரிபார்த்து payment-ஐ நீங்களே செய்யுங்கள்.",
-      te: total + " కోసం సమీపంలోని విక్రేతల వద్ద వెతికి DBest checkout సిద్ధం చేస్తాను. దొరికిన వస్తువులు, పరిమాణం, చిరునామా, delivery charge, మొత్తం చూసి payment మీరు స్వయంగా చేయండి."
+      en: "I’ll search nearby sellers for " + total + ". If your location is available and every item matches, I’ll prepare the cart for your review. Check quantities, address, delivery charge, and total before choosing payment.",
+      hi: total + " ko paas ke sellers mein dhoondhunga. Location available hui aur sab items mil gaye, to cart review ke liye taiyar hoga. Payment se pehle quantity, address, delivery charge aur total check karein.",
+      bn: total + " কাছাকাছি বিক্রেতাদের কাছে খুঁজব। আপনার অবস্থান পাওয়া গেলে এবং সব পণ্য মিললে cart review-এর জন্য তৈরি হবে। payment-এর আগে পরিমাণ, ঠিকানা, delivery charge ও মোট দেখে নিন।",
+      or: total + " ପାଇଁ ନିକଟସ୍ଥ ବିକ୍ରେତାଙ୍କ ଠାରେ ଖୋଜିବି। ଆପଣଙ୍କ ସ୍ଥାନ ମିଳିଲେ ଏବଂ ସମସ୍ତ ସାମଗ୍ରୀ ମିଳିଲେ cart review ପାଇଁ ପ୍ରସ୍ତୁତ ହେବ। payment ପୂର୍ବରୁ ପରିମାଣ, ଠିକଣା, delivery charge ଓ ମୋଟ ଦେଖନ୍ତୁ।",
+      ta: total + " பொருட்களை அருகிலுள்ள விற்பனையாளர்களிடம் தேடுகிறேன். உங்கள் இடம் கிடைத்து எல்லாப் பொருட்களும் பொருந்தினால், cart-ஐ review செய்யத் தயார் செய்வேன். payment-க்கு முன் அளவு, முகவரி, delivery charge, மொத்தத்தைச் சரிபார்க்கவும்.",
+      te: total + " కోసం సమీప విక్రేతల వద్ద వెతుకుతాను. మీ స్థానం అందుబాటులో ఉండి అన్ని వస్తువులు దొరికితే, cart review కోసం సిద్ధం చేస్తాను. payment ఎంచుకునే ముందు పరిమాణం, చిరునామా, delivery charge, మొత్తం పరిశీలించండి."
     };
     var labels = { en: "Find items & prepare checkout", hi: "Items dhoondhein aur checkout taiyar karein", bn: "পণ্য খুঁজুন ও checkout প্রস্তুত করুন", or: "ସାମଗ୍ରୀ ଖୋଜନ୍ତୁ ଓ checkout ପ୍ରସ୍ତୁତ କରନ୍ତୁ", ta: "பொருட்களைத் தேடி checkout தயார் செய்யவும்", te: "వస్తువులు వెతికి checkout సిద్ధం చేయండి" };
     language = language || "en";
@@ -768,10 +768,25 @@
     if (/\b(ac service|ac repair|air conditioner|ac mechanic|air conditioning)\b|एसी|एयर कंडीशन/u.test(s)) return { index: 4, request: /install/u.test(s) ? "Installation" : /uninstall/u.test(s) ? "Uninstallation" : /not cooling|cooling issue|ठंडा/u.test(s) ? "Not Cooling" : /leak/u.test(s) ? "Water Leakage" : /gas/u.test(s) ? "Gas / Cooling Check" : /noise|electrical/u.test(s) ? "Noise / Electrical Issue" : "AC General Service" };
     return null;
   }
-  function homeServiceHandoff(match) {
+  function homeServiceHandoff(match, requestText) {
     var titles = ["Maid / House Help", "Electrician", "Plumber", "Refrigerator Mechanic", "AC Mechanic"];
+    var requestValues = { requestType: match.request };
+    var issue = String(requestText || "").trim();
+    if (issue) requestValues.details = issue;
+    var requestDate = parseDate(issue);
+    if (requestDate) requestValues.preferredDate = requestDate;
+    var requestedTime = parseTime(issue);
+    if (requestedTime) {
+      var hour = Number(requestedTime.slice(0, 2));
+      requestValues.preferredSlot = hour >= 8 && hour < 11 ? "8 AM – 11 AM"
+        : hour >= 11 && hour < 14 ? "11 AM – 2 PM"
+        : hour >= 14 && hour < 17 ? "2 PM – 5 PM"
+        : hour >= 17 && hour < 20 ? "5 PM – 8 PM" : "";
+    } else if (/\b(asap|as soon as possible)\b|जितनी जल्दी|ତୁରନ୍ତ|যত তাড়াতাড়ি সম্ভব|விரைவாக|వీలైనంత త్వరగా/iu.test(issue)) {
+      requestValues.preferredSlot = "As Soon As Possible";
+    }
     return {
-      reply: "I’ve opened the " + titles[match.index] + " request. The form has no upfront service charge; DBest confirms the professional, visit timing, and applicable charge before work begins. Complete and review the address, date, time, and issue, then submit the request.",
+      reply: "I’ve opened the " + titles[match.index] + " request and filled in the issue and any visit timing you mentioned. Complete any missing address, city, PIN code, date, or time, then review and submit the request. DBest confirms the professional and any applicable charge before work begins; there is no upfront payment.",
       action: {
         autoStart: true,
         label: "Open " + titles[match.index] + " request",
@@ -781,7 +796,7 @@
             var controller = window.DBEST_HYPERLOCAL_HOME;
             if (controller && typeof controller.open === "function") {
               controller.open(match.index);
-              setHomeRequestWhenReady(match.request, 30);
+              prefillServiceFormWhenReady(requestValues, 30);
             }
           };
           openForm();
@@ -875,7 +890,7 @@
         return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { autoStart: true, label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
       }
       var homeTask = homeServiceMatch(text);
-      if (homeTask) return homeServiceHandoff(homeTask);
+      if (homeTask) return homeServiceHandoff(homeTask, text);
       var formTask = internalFormMatch(text);
       if (formTask && formTask.index !== null) return serviceFormHandoff(formTask.id, formTask.index, formTask.title, formTask.values);
       if (formTask && formTask.index === null) return {
@@ -1001,7 +1016,7 @@
         if (!pickup || !drop || !time || !date) { pendingRide = { pickup: pickup, drop: drop, time: time, date: date }; return { reply: reply || (!pickup || !drop ? "Where should the cab pick you up and drop you?" : !time ? "What pickup time should I use?" : "What date should I schedule it for? You can say today, tomorrow, or give a date.") }; }
         pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { autoStart: true, label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
       }
-      if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home); }
+      if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home, text); }
       if (task === "dbest_form") { var form = internalFormMatch(text) || internalFormMatch(String(plan.form || ""), plan.form); if (form && form.index !== null) return serviceFormHandoff(form.id, form.index, form.title, form.values); if (form) return { reply: reply || "Which DBest form do you need?", action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } } }; }
       if (task === "external_home") {
         var service = String(plan.service || "").toLowerCase(), ext = { flights: "flights", hotels: "flights", insurance: "insurance", mutual_funds: "mf", mf: "mf" }[service];
