@@ -926,10 +926,10 @@
     return { reply: "Sign in to your DBest account, then open Genie again so I can verify the correct workspace." };
   }
 
-  async function requestIntentPlan(text) {
+  async function requestIntentPlan(text, language) {
     var auth = currentSessionToken(); if (!auth) throw Error("session_required");
     var headers = { "Content-Type": "application/json" }; headers[auth[0]] = auth[1];
-    var response = await fetch("/api/runtime-config?mode=saathi-assist", { method: "POST", headers: headers, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15000), body: JSON.stringify({ action: "plan", message: text, history: conversationHistory.slice(-6), aiConsent: true }) });
+    var response = await fetch("/api/runtime-config?mode=saathi-assist", { method: "POST", headers: headers, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15000), body: JSON.stringify({ action: "plan", message: text, history: conversationHistory.slice(-6), aiConsent: true, language: language || detectLanguageCode(text, "en") }) });
     var data = await response.json().catch(function () { return {}; });
     if (!response.ok || !data.plan) throw Error(data.error || "intent_plan_unavailable");
     return data.plan;
@@ -999,7 +999,7 @@
       if (consent.checked && context.role !== "visitor" && !out.action && !pendingRide && !pendingMarket) {
         var planned = false;
         try {
-          var plan = await requestIntentPlan(text), plannedOut = plannedHandoff(plan, text, context);
+          var plan = await requestIntentPlan(text, userLanguage), plannedOut = plannedHandoff(plan, text, context);
           if (plannedOut) { out = plannedOut; reply = plannedOut.reply; planned = true; plannerGeneratedReply = true; }
         } catch (_) {}
         if (!planned) {
@@ -1012,7 +1012,7 @@
           } catch (_) {}
         }
       }
-      if (consent.checked && context.role !== "visitor" && userLanguage !== "en") {
+      if (consent.checked && context.role !== "visitor" && userLanguage !== "en" && !plannerGeneratedReply) {
         try {
           var localized = await requestLocalization(text, reply, out.action && out.action.label, userLanguage);
           reply = localized.reply;
