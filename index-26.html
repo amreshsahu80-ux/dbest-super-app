@@ -4565,13 +4565,21 @@ if(__genieCabParams.get("openService")==="car"){
       if(Number.isFinite(__genieAt.getTime())){rideDraft.schedule="Schedule Later";rideDraft.scheduledDate=__genieDate;rideDraft.scheduledTime=__genieTime;rideDraft.scheduledAt=__genieAt.toISOString()}
     }
     setTimeout(()=>{
-      try{
-        const cabTile=Array.prototype.slice.call(document.querySelectorAll("[onclick]")).find(function(element){return String(element.getAttribute("onclick")||"").replace(/\s+/g,"").includes("openService('car')")});
-        if(cabTile)cabTile.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
-        else if(window.DBEST_CAB_ENTRY_CAPTURE&&typeof window.DBEST_CAB_ENTRY_CAPTURE.open==="function")window.DBEST_CAB_ENTRY_CAPTURE.open();
-        else openService("car");
-      }catch(e){console.error("Genie cab route failed",e)}
-    },1200);
+      let tries=0;
+      const launchTimer=setInterval(()=>{
+        tries++;
+        const capture=window.DBEST_CAB_ENTRY_CAPTURE;
+        if(capture&&typeof capture.open==="function"){
+          clearInterval(launchTimer);
+          try{capture.open()}catch(e){console.error("Genie cab route failed",e)}
+          return;
+        }
+        if(tries>=40){
+          clearInterval(launchTimer);
+          console.error("Genie cab route failed: approved cab entry did not become available");
+        }
+      },250);
+    },300);
   }catch(e){console.error("Genie cab request could not be prepared",e)}
 }
 </script></body></html>
