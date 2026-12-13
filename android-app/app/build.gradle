@@ -2,6 +2,7 @@ plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
 
 android {
     // Genie consolidated internal journeys; main app only.
+    // Banking Loans follows the internal form path in Genie.
     namespace 'com.dbest4u.app'
     compileSdk 36
 
