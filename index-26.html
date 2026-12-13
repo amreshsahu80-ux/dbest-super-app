@@ -4025,11 +4025,17 @@ async function dbestLoadPublishedVendorOffers(type){
   const url='https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/dbest-nearby-vendor-catalogue-preview?'+new URLSearchParams({category,lat:String(commerceLocation.lat),lng:String(commerceLocation.lng)});
   const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Offers unavailable');
   const data=await r.json();if(!data.ok)throw Error('Offers unavailable');
-  const searchTerm=String(marketState?.search||'').trim().toLocaleLowerCase();
-  const visibleItems=(Array.isArray(data.items)?data.items:[]).filter(offer=>!searchTerm||[offer.name,offer.vendorName,offer.category,offer.brand,offer.sku].some(value=>String(value||'').toLocaleLowerCase().includes(searchTerm)));
+  // Genie may request several distinct items at once (for example, rice and cooking oil).
+  // Treat those as alternatives for the result list; requiring one offer to contain the
+  // entire combined search string hides every individual product before cart matching.
+  let requestedQueries=[];
+  try{const requested=JSON.parse(new URLSearchParams(location.search).get('saathiItems')||'[]');if(Array.isArray(requested))requestedQueries=requested.map(item=>String(item&&item.query||'').trim()).filter(Boolean)}catch(_){ }
+  const searchTerms=requestedQueries.length?requestedQueries:[String(marketState?.search||'').trim()].filter(Boolean);
+  const normalizeSearch=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const visibleItems=(Array.isArray(data.items)?data.items:[]).filter(offer=>!searchTerms.length||searchTerms.some(term=>{const haystack=normalizeSearch([offer.name,offer.vendorName,offer.category,offer.brand,offer.sku].join(' ')),tokens=normalizeSearch(term).split(/\s+/).filter(Boolean);return tokens.length&&tokens.every(token=>haystack.split(/\s+/).some(word=>word===token||word.startsWith(token)))}));
   window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:false,items:visibleItems,error:''};
   host.replaceChildren();
-  if(!visibleItems.length){const empty=document.createElement('div');empty.className='notice';empty.textContent=searchTerm?'No nearby seller offers match this search. Check the DBest Master Catalogue below or try another search.':'No nearby eligible offers found yet.';host.appendChild(empty)}
+  if(!visibleItems.length){const empty=document.createElement('div');empty.className='notice';empty.textContent=searchTerms.length?'No nearby eligible offers match the requested items. Try the DBest Master Catalogue below or change your search.':'No nearby eligible offers found yet.';host.appendChild(empty)}
   const groups=new Map();
   for(const offer of visibleItems){if(!offer.sku||!offer.vendorId||Number(offer.stock)<=0)continue;const list=groups.get(offer.sku)||[];if(!list.some(x=>x.vendorId===offer.vendorId))list.push(offer);groups.set(offer.sku,list);}
   for(const candidates of groups.values()){
@@ -4062,7 +4068,6 @@ async function dbestLoadPublishedVendorOffers(type){
    renderOfferControls();
    body.append(name,price,sellerLabel,sellerChoices,offerControls);card.append(imageWrap,body);host.append(card);
   }
-  if(!data.items?.length)host.textContent='No eligible sellers within 15 km.';
   dbestReconcileMasterCards();
  }catch(e){window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:false,items:[],error:String(e&&e.message||'offers_unavailable')};host.textContent='Vendor offers temporarily unavailable.'}
 }
