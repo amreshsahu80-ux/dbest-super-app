@@ -974,6 +974,7 @@
       return { reply: reply || "I’ve identified the relevant area in your partner workspace. Review the records and use the workspace’s controls to confirm any updates.", action: { label: labels[section] || "Open Partner Workspace", run: run } };
     }
     if (context.role === "customer" || context.role === "visitor") {
+      if (task === "platform_question") return { reply: reply || "I can answer questions about DBest and guide you to its services. Tell me what you’d like to know." };
       if (task === "marketplace_order") {
         var type = ["grocery", "medicine", "restaurant", "electronics"].indexOf(String(plan.marketType || "").toLowerCase()) >= 0 ? String(plan.marketType).toLowerCase() : "grocery";
         var items = Array.isArray(plan.items) ? plan.items.map(function (item) { return { query: String(item.query || "").trim().slice(0, 80), qty: Math.max(1, Math.min(50, Number(item.qty) || 1)) }; }).filter(function (item) { return item.query.length >= 2; }).slice(0, 10) : [];
