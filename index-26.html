@@ -1470,7 +1470,7 @@ function applyServiceControl(){
   });
 }
 function serviceVisible(id){return serviceControl[id]?.visible!==false}
-const externalIds=["insurance","flights","mf","loans"];
+const externalIds=["insurance","flights","mf"];
 let users=JSON.parse(localStorage.getItem("d2_users")||"null")||[ 
 {id:"PR1001",name:"Demo Leader Promoter",mobile:"9000001001",email:"leader1001@dbest.demo",tier:"leader",ref:"DB1001",upline:"",status:"Active",kyc:"Approved",card:true,photo:"",paymentStatus:"Approved",paidAmount:999,paymentRef:"DEMO-LDR-1001"},
 {id:"PR2001",name:"Demo Prime 1",mobile:"9000002001",email:"prime2001@dbest.demo",tier:"prime",ref:"DB2001",upline:"DB1001",status:"Active",kyc:"Approved",card:true,photo:"",paymentStatus:"Approved",paidAmount:599,paymentRef:"DEMO-PRI-2001"},
