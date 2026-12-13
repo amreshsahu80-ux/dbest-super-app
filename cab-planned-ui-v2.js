@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const BASE='20260905-selected-realmap-v6';
+const BASE='20261112-cab-release-polish-qa';
 const VERSION='20260929-live-fare-v4';
 const PACKS=[['2|20','2 Hours / 20 km'],['4|40','4 Hours / 40 km'],['8|80','8 Hours / 80 km'],['12|120','12 Hours / 120 km']];
 const VEH=[
