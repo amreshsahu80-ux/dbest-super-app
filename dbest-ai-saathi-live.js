@@ -717,6 +717,24 @@
       field.dispatchEvent(new Event("change", { bubbles: true }));
     });
   }
+  function prefillServiceFormWhenReady(values, attempts) {
+    var form = document.querySelector(".serviceFormPage form.serviceFormCard");
+    if (form) { prefillServiceForm(values || {}); return true; }
+    if (attempts > 0) { setTimeout(function () { prefillServiceFormWhenReady(values, attempts - 1); }, 100); }
+    return false;
+  }
+  function setHomeRequestWhenReady(requestType, attempts) {
+    var form = document.querySelector(".serviceFormPage form.serviceFormCard");
+    var request = form && form.elements.namedItem("requestType");
+    if (request) {
+      request.value = requestType;
+      request.dispatchEvent(new Event("input", { bubbles: true }));
+      request.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    }
+    if (attempts > 0) { setTimeout(function () { setHomeRequestWhenReady(requestType, attempts - 1); }, 100); }
+    return false;
+  }
   function serviceFormHandoff(id, index, title, values) {
     return {
       reply: "I’ve opened the " + title + " form in DBest. Add any required details and documents, review the displayed fee and application, then submit to reach secure payment. You decide whether to pay.",
@@ -727,13 +745,13 @@
           shut();
           if (typeof window.openContentForm === "function") {
             window.openContentForm(id, index);
-            setTimeout(function () { prefillServiceForm(values || {}); }, 40);
+            prefillServiceFormWhenReady(values || {}, 30);
           } else if (typeof window.openService === "function") {
             window.openService(id);
             setTimeout(function () {
               if (typeof window.openContentForm === "function") {
                 window.openContentForm(id, index);
-                setTimeout(function () { prefillServiceForm(values || {}); }, 40);
+                prefillServiceFormWhenReady(values || {}, 30);
               }
             }, 300);
           }
@@ -763,14 +781,7 @@
             var controller = window.DBEST_HYPERLOCAL_HOME;
             if (controller && typeof controller.open === "function") {
               controller.open(match.index);
-              setTimeout(function () {
-                var serviceForm = document.querySelector(".serviceFormPage form.serviceFormCard");
-                var request = serviceForm && serviceForm.elements.namedItem("requestType");
-                if (request) {
-                  request.value = match.request;
-                  request.dispatchEvent(new Event("change", { bubbles: true }));
-                }
-              }, 40);
+              setHomeRequestWhenReady(match.request, 30);
             }
           };
           openForm();
@@ -845,13 +856,13 @@
         return { reply: membershipReply, action: { label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
       }
       if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { autoStart: true, label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (/\b(tour package|holiday package|travel package|holiday)\b|टूर पैकेज|छुट्टी पैकेज/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { autoStart: true, label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (/\b(flight|air ticket|book.{0,18}flight)\b|उड़ान|हवाई जहाज़|விமானம்|విమాన/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { autoStart: true, label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (isCab(text) || pendingRide) {
         var route = routeFrom(text) || pendingRide;
@@ -871,8 +882,8 @@
         reply: "Which DBest form do you need? I can open PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair, or Job forms.",
         action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } }
       };
-      if (/\b(mutual\s+fund|sip|investment|invest)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return { reply: "I’ll open your configured DBest Mutual Funds partner portal. Review the available products and official documents there; I can’t recommend a fund or place an investment. Complete KYC and any investment only in the partner’s official flow.", action: { label: "Continue to Mutual Funds partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("mf","/"); else openPartnerHomepage("mf"); } } };
-      if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open your configured DBest Insurance partner portal. Compare the live options and review policy wording, exclusions, waiting periods, and premium there before deciding.", action: { label: "Continue to Insurance partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("insurance","/"); else openPartnerHomepage("insurance"); } } };
+      if (/\b(mutual\s+fund|sip|investment|invest)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return { reply: "I’ll open your configured DBest Mutual Funds partner portal. Review the available products and official documents there; I can’t recommend a fund or place an investment. Complete KYC and any investment only in the partner’s official flow.", action: { autoStart: true, label: "Continue to Mutual Funds partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("mf","/"); else openPartnerHomepage("mf"); } } };
+      if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open your configured DBest Insurance partner portal. Compare the live options and review policy wording, exclusions, waiting periods, and premium there before deciding.", action: { autoStart: true, label: "Continue to Insurance partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("insurance","/"); else openPartnerHomepage("insurance"); } } };
       if (/\b(home job|home service|local service|electrician|plumber|maid|house help|refrigerator repair|ac repair)\b|बिजली|प्लंबर|कामवाली/u.test(lower)) return {
         reply: "Which local service do you need—electrician, plumber, maid / house help, refrigerator mechanic, or AC mechanic?",
         action: { label: "Browse Home Jobs & Local Services", run: function () { shut(); if (typeof window.openService === "function") window.openService("jobs"); } }
