@@ -260,6 +260,21 @@ function open(restore=false){
    loadNearbyPlaces(S.p.lat,S.p.lng).catch(()=>{});
  }else if(!saathiDraft)useGps(false);else pickupStatus('Saathi filled your route. Tap ◎ if you want to use your current GPS pickup instead.');
  nearbyWatchdog();initSearchProvider().catch(()=>{});$('cab6EntryLocate').onclick=()=>useGps(true);renderEntryMap();
+ if(saathiDraft&&saathiParams.get('saathiFindRides')==='1'){
+  setTimeout(()=>{
+   const go=$('cab6Go');if(!go)return;
+   go.click();
+   if(saathiParams.get('saathiConfirm')==='1'){
+    let tries=0;const reviewTimer=setInterval(()=>{
+     tries++;
+     if(document.querySelector('.cab6Vehicles')){
+      clearInterval(reviewTimer);
+      try{reviewSuggested()}catch(e){console.warn('Genie cab review routing failed',e)}
+     }else if(tries>=150)clearInterval(reviewTimer)
+    },400)
+   }
+  },300)
+ }
 }
 function bindSearchPage(){
  renderRecents();const addStop=$('cab6AddStop');if(addStop)addStop.onclick=()=>{const list=$('cab6Stops'),count=list?.querySelectorAll('.cab6StopRow').length||0;if(count>=3)return say('Maximum 3 stops allowed.');const row=document.createElement('div');row.className='cab6StopRow';row.innerHTML='<div class="cab6Field"><input class="cab6StopInput" autocomplete="off" placeholder="Enter stop '+(count+1)+'"></div><button type="button" class="cab6StopRemove" aria-label="Remove stop">✕</button>';row.querySelector('.cab6StopRemove').onclick=()=>row.remove();list.appendChild(row)};qa('[data-trip]').forEach(btn=>btn.onclick=()=>{qa('[data-trip]').forEach(x=>x.classList.toggle('on',x===btn));S.tripType=btn.dataset.trip||'oneway';const round=S.tripType==='roundtrip',pool=S.tripType==='carpool';$('cab6RoundNote')?.classList.toggle('show',round);$('cab6PoolBox')?.classList.toggle('show',pool);if(round)S.selected='sedan';if(pool){S.mode='ride';S.schedule='later';if($('cab6Go'))$('cab6Go').textContent='Find / Create Pool';const sch=q('[data-q="schedule"]');if(sch)sch.classList.add('on');$('cab6Schedule')?.classList.add('show');if($('cab6Stops'))$('cab6Stops').innerHTML='';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display='none'}else{if($('cab6Go'))$('cab6Go').textContent='Search Cabs';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display='';}});const nh=$('cab6NightHalt');if(nh)nh.onchange=e=>S.nightHalt=!!e.target.checked;$('cab6Gps').onclick=()=>useGps(true);$('cab6Swap').onclick=()=>{pickupUserRevision++;pickupGpsSeq++;const a=$('cab6P').value;$('cab6P').value=$('cab6D').value;$('cab6D').value=a;const t=S.p;S.p=S.d;S.d=t};
