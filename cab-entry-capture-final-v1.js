@@ -68,4 +68,5 @@ document.addEventListener('click',e=>{
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',scheduleWarm,{once:true});else scheduleWarm();
 window.DBEST_CAB_ENTRY_CAPTURE={version:V,open:openApproved,ensure:ensureApproved,warm};
+if(window.DBEST_GENIE_CAB_ROUTE_PENDING){window.DBEST_GENIE_CAB_ROUTE_PENDING=false;openApproved()}
 })();
