@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const V='20261005-local-smart-search-v9';
+const V='20261112-cab-release-polish-qa';
 if(window.DBEST_CAB_ENTRY_CAPTURE?.version===V)return;
-const ASSET_V='20261005-local-smart-search-v9';
+const ASSET_V='20261112-cab-release-polish-qa';
 let opening=false,ensurePromise=null;
 
 function preload(src){
@@ -41,7 +41,7 @@ function optimizeImages(){
   try{document.querySelectorAll('#dbestSelectedCabModal img,#dbestCabSelectedModal img,.dbestCabSelected img,.cabSelected img,.cab6Page img').forEach(img=>{img.loading='lazy';img.decoding='async'})}catch(_){ }
 }
 async function openApproved(){
-  if(opening)return;opening=true;
+  if(opening)return;opening=true;window.DBEST_GENIE_CAB_ROUTE_HANDLED=true;
   try{
     const u=await ensureApproved();
     if(u&&typeof u.open==='function'){
@@ -68,4 +68,5 @@ document.addEventListener('click',e=>{
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',scheduleWarm,{once:true});else scheduleWarm();
 window.DBEST_CAB_ENTRY_CAPTURE={version:V,open:openApproved,ensure:ensureApproved,warm};
+if(window.DBEST_GENIE_CAB_ROUTE_PENDING){window.DBEST_GENIE_CAB_ROUTE_PENDING=false;openApproved()}
 })();

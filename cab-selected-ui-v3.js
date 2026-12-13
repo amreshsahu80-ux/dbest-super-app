@@ -215,7 +215,18 @@ function open(restore=false){
   hint.textContent=handoffMessage;
   const searchPage=$('cab6P')?.closest('.cab6Search');
   if(searchPage)searchPage.insertBefore(hint,searchPage.querySelector('.cab6EntryHandle')||searchPage.firstChild);
-  if(pickup&&drop)setTimeout(()=>{const searchButton=$('cab6Go');if(searchButton)searchButton.click()},450);
+  if(pickup&&drop)setTimeout(()=>{
+   const searchButton=$('cab6Go');if(searchButton)searchButton.click();
+   if(saathiParams.get('saathiFindRides')==='1'&&saathiParams.get('saathiConfirm')==='1'){
+    let tries=0;const reviewTimer=setInterval(()=>{
+     tries++;
+     if(document.querySelector('.cab6Vehicles')){
+      clearInterval(reviewTimer);
+      try{reviewSuggested()}catch(e){console.warn('Genie cab review routing failed',e)}
+     }else if(tries>=150)clearInterval(reviewTimer)
+    },400)
+   }
+  },450);
  }
  const noteInput=$('cab6PickupNote');
  if(noteInput){noteInput.value=S.pickupNote||'';noteInput.oninput=()=>{S.pickupNote=noteInput.value.slice(0,160)}}
@@ -260,7 +271,7 @@ function open(restore=false){
    loadNearbyPlaces(S.p.lat,S.p.lng).catch(()=>{});
  }else if(!saathiDraft)useGps(false);else pickupStatus('Saathi filled your route. Tap ◎ if you want to use your current GPS pickup instead.');
  nearbyWatchdog();initSearchProvider().catch(()=>{});$('cab6EntryLocate').onclick=()=>useGps(true);renderEntryMap();
-}
+ }
 function bindSearchPage(){
  renderRecents();const addStop=$('cab6AddStop');if(addStop)addStop.onclick=()=>{const list=$('cab6Stops'),count=list?.querySelectorAll('.cab6StopRow').length||0;if(count>=3)return say('Maximum 3 stops allowed.');const row=document.createElement('div');row.className='cab6StopRow';row.innerHTML='<div class="cab6Field"><input class="cab6StopInput" autocomplete="off" placeholder="Enter stop '+(count+1)+'"></div><button type="button" class="cab6StopRemove" aria-label="Remove stop">✕</button>';row.querySelector('.cab6StopRemove').onclick=()=>row.remove();list.appendChild(row)};qa('[data-trip]').forEach(btn=>btn.onclick=()=>{qa('[data-trip]').forEach(x=>x.classList.toggle('on',x===btn));S.tripType=btn.dataset.trip||'oneway';const round=S.tripType==='roundtrip',pool=S.tripType==='carpool';$('cab6RoundNote')?.classList.toggle('show',round);$('cab6PoolBox')?.classList.toggle('show',pool);if(round)S.selected='sedan';if(pool){S.mode='ride';S.schedule='later';if($('cab6Go'))$('cab6Go').textContent='Find / Create Pool';const sch=q('[data-q="schedule"]');if(sch)sch.classList.add('on');$('cab6Schedule')?.classList.add('show');if($('cab6Stops'))$('cab6Stops').innerHTML='';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display='none'}else{if($('cab6Go'))$('cab6Go').textContent='Search Cabs';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display='';}});const nh=$('cab6NightHalt');if(nh)nh.onchange=e=>S.nightHalt=!!e.target.checked;$('cab6Gps').onclick=()=>useGps(true);$('cab6Swap').onclick=()=>{pickupUserRevision++;pickupGpsSeq++;const a=$('cab6P').value;$('cab6P').value=$('cab6D').value;$('cab6D').value=a;const t=S.p;S.p=S.d;S.d=t};
  qa('[data-q]').forEach(b=>b.onclick=()=>{const k=b.dataset.q;if(k==='schedule'){S.schedule=S.schedule==='later'?'now':'later';b.classList.toggle('on',S.schedule==='later');$('cab6Schedule').classList.toggle('show',S.schedule==='later')}else if(k==='other'){S.rider=S.rider==='other'?'self':'other';b.classList.toggle('on',S.rider==='other');$('cab6Other').classList.toggle('show',S.rider==='other')}else{S.mode=S.mode==='rental'?'ride':'rental';b.classList.toggle('on',S.mode==='rental');$('cab6Rental').classList.toggle('show',S.mode==='rental');$('cab6DropWrap').style.display=S.mode==='rental'?'none':'';if($('cab6Stops'))$('cab6Stops').style.display=S.mode==='rental'?'none':'';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display=S.mode==='rental'?'none':''}});
@@ -283,6 +294,7 @@ function bindSearchPage(){
 let searchProviderPromise=null,leafletPromise=null;
 function loadScript(src,id){return new Promise((ok,no)=>{const old=$(id);if(old){if(old.dataset.ready==='1')return ok();old.addEventListener('load',ok,{once:true});old.addEventListener('error',no,{once:true});return}const s=document.createElement('script');s.id=id;s.src=src;s.async=true;s.onload=()=>{s.dataset.ready='1';ok()};s.onerror=no;document.head.appendChild(s)})}
 function loadCss(href,id){if($(id))return;const l=document.createElement('link');l.id=id;l.rel='stylesheet';l.href=href;document.head.appendChild(l)}
+function cabBounded(value,ms,label){let timer;return Promise.race([Promise.resolve(value),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),ms)})]).finally(()=>clearTimeout(timer))}
 async function waitGoogleKey(ms=2200){const end=Date.now()+ms;while(Date.now()<end){const k=String(cfg().googleMapsApiKey||'').trim();if(k)return k;await new Promise(r=>setTimeout(r,120))}return String(cfg().googleMapsApiKey||'').trim()}
 async function initSearchProvider(){
  if(S.provider==='google'&&window.google?.maps?.Geocoder)return;
@@ -293,7 +305,7 @@ async function initSearchProvider(){
   const k=await waitGoogleKey(6500);
   if(k){
    try{
-    if(!window.google?.maps?.Geocoder)await loadScript('https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(k)+'&libraries=places&v=weekly','cab6-google');
+    if(!window.google?.maps?.Geocoder){let sdkTimer;try{await Promise.race([loadScript('https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(k)+'&libraries=places&v=weekly','cab6-google'),new Promise((_,reject)=>{sdkTimer=setTimeout(()=>reject(new Error('Google Maps SDK load timeout')),4500)})])}finally{clearTimeout(sdkTimer)}}
     if(window.google?.maps?.Geocoder){S.provider='google';return}
    }catch(e){console.warn('DBest Google Maps SDK unavailable',e)}
   }
@@ -654,7 +666,7 @@ async function cabGoogleSuggestions(query,origin,nearby){
  const maps=window.google?.maps;
  if(!maps?.places)return [];
  try{
-   const places=typeof maps.importLibrary==='function'?await maps.importLibrary('places'):maps.places;
+   const places=typeof maps.importLibrary==='function'?await cabBounded(maps.importLibrary('places'),3500,'Google Places library'):maps.places;
    if(places.AutocompleteSuggestion?.fetchAutocompleteSuggestions){
      const request={input:query,includedRegionCodes:['in'],region:'in'};
      if(origin){
@@ -664,7 +676,7 @@ async function cabGoogleSuggestions(query,origin,nearby){
      if(!cabDestinationSession&&places.AutocompleteSessionToken)
        cabDestinationSession=new places.AutocompleteSessionToken();
      if(cabDestinationSession)request.sessionToken=cabDestinationSession;
-     const out=await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+     const out=await cabBounded(places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request),3500,'Google autocomplete');
      return (out.suggestions||[]).map(s=>{
        const p=s.placePrediction;
        return p?{label:String(p.text?.text||p.mainText?.text||''),
@@ -674,7 +686,7 @@ async function cabGoogleSuggestions(query,origin,nearby){
    // Old Google API offers a location *bias*, not a hard boundary.
    // Suppress predictions lacking trustworthy distance while in local mode.
    if(typeof maps.places.AutocompleteService==='function'){
-     return await new Promise(resolve=>{
+     return await cabBounded(new Promise(resolve=>{
        const req={input:query,componentRestrictions:{country:'in'}};
        if(origin){req.origin=new maps.LatLng(origin.lat,origin.lng);req.location=req.origin;req.radius=CAB_DESTINATION_NEARBY_KM*1000}
        new maps.places.AutocompleteService().getPlacePredictions(req,(preds,status)=>{
@@ -684,7 +696,7 @@ async function cabGoogleSuggestions(query,origin,nearby){
          resolve(list.filter(p=>!nearby||(Number.isFinite(p.distanceMeters)&&p.distanceMeters<=CAB_DESTINATION_NEARBY_KM*1000))
            .sort((a,b)=>(a.distanceMeters??Infinity)-(b.distanceMeters??Infinity)).slice(0,8));
        });
-     });
+     }),3500,'Google autocomplete callback');
    }
  }catch(e){console.warn('Cab local Google suggestions unavailable',e)}
  return [];
@@ -741,7 +753,7 @@ async function resolvePlace(x){
  if(x?.googlePrediction){
    try{
      const place=x.googlePrediction.toPlace();
-     await place.fetchFields({fields:['formattedAddress','displayName','location']});
+     await cabBounded(place.fetchFields({fields:['formattedAddress','displayName','location']}),3500,'Google place details');
      cabDestinationSession=null;
      const lat=typeof place.location?.lat==='function'?place.location.lat():place.location?.lat;
      const lng=typeof place.location?.lng==='function'?place.location.lng():place.location?.lng;
@@ -752,14 +764,14 @@ async function resolvePlace(x){
  }
  if(x?.lat!=null&&Number.isFinite(+x.lat)&&Number.isFinite(+x.lng))return x;
  if(S.provider==='google'&&x?.placeId){
-   return await new Promise(resolve=>{
+   return await cabBounded(new Promise(resolve=>{
      const svc=new google.maps.places.PlacesService(document.createElement('div'));
      svc.getDetails({placeId:x.placeId,fields:['geometry','formatted_address','name']},(p,status)=>{
        const loc=p?.geometry?.location;
        resolve(status===google.maps.places.PlacesServiceStatus.OK&&loc?
          {label:p.formatted_address||p.name||x.label,lat:loc.lat(),lng:loc.lng()}:null);
      });
-   });
+   }),3500,'Google place details');
  }
  return null;
 }
@@ -776,11 +788,11 @@ async function geocodeText(v,kind='p'){
  await initSearchProvider();
  if(S.provider==='google'&&window.google?.maps?.Geocoder){
    try{
-     return await new Promise(resolve=>new google.maps.Geocoder().geocode(
+     const googleResult=await new Promise(resolve=>{let settled=false;const timer=setTimeout(()=>{settled=true;resolve(null)},4500);new google.maps.Geocoder().geocode(
        {address:v,componentRestrictions:{country:'IN'}},(rows,status)=>{
-         const r=rows?.[0],l=r?.geometry?.location;
+         if(settled)return;clearTimeout(timer);const r=rows?.[0],l=r?.geometry?.location;
          resolve(status==='OK'&&l?{label:r.formatted_address||v,lat:l.lat(),lng:l.lng()}:null);
-       }));
+       });});if(googleResult)return googleResult;
    }catch(e){}
  }
  const options=await searchLocations(v,'p');
@@ -851,7 +863,7 @@ async function routeOSRM(){
  const journey=async points=>{
   const coords=points.map(x=>`${x.lng},${x.lat}`).join(';');
   const url=`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
-  const response=await fetch(url,{cache:'no-store'});
+  const controller=new AbortController(),routeTimer=setTimeout(()=>controller.abort(),12000);let response;try{response=await fetch(url,{cache:'no-store',signal:controller.signal})}finally{clearTimeout(routeTimer)}
   if(!response.ok)throw new Error('Road route HTTP '+response.status);
   const json=await response.json(),route=json.routes?.[0];
   if(json.code!=='Ok'&&json.code!==undefined)throw new Error('Road route '+json.code);
@@ -961,7 +973,9 @@ function mapBlock(title,id='cab6Map'){return `<div class="cab6MapFrame"><div id=
 async function renderRealMap(id){
  const el=$(id);if(!el)return;
  try{const L=await initLeaflet();destroyMap();S.map=L.map(el,{zoomControl:true,attributionControl:true,preferCanvas:true});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(S.map);
- if(S.mode==='rental'){S.map.setView([S.p.lat,S.p.lng],14);L.circleMarker([S.p.lat,S.p.lng],{radius:8,weight:4,color:'#fff',fillColor:'#56dfea',fillOpacity:1}).addTo(S.map);return}
+ if(S.mode==='rental'){if(!S.p||!Number.isFinite(Number(S.p.lat))||!Number.isFinite(Number(S.p.lng))){el.innerHTML='<div style="height:100%;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#171d49,#292f70)"><b>Pickup saved</b></div>';return}S.map.setView([S.p.lat,S.p.lng],14);L.circleMarker([S.p.lat,S.p.lng],{radius:8,weight:4,color:'#fff',fillColor:'#56dfea',fillOpacity:1}).addTo(S.map);return}
+ const hasPickup=!!(S.p&&Number.isFinite(Number(S.p.lat))&&Number.isFinite(Number(S.p.lng))),hasDrop=!!(S.d&&Number.isFinite(Number(S.d.lat))&&Number.isFinite(Number(S.d.lng)));
+ if(!hasPickup||!hasDrop){el.innerHTML='<div style="height:100%;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#171d49,#292f70)"><b>Route ready</b></div>';return}
  const pts=(S.route?.geo||[]).map(c=>[c[1],c[0]]);if(pts.length){S.layer=L.polyline(pts,{weight:5,opacity:1,color:'#55ddea',lineCap:'round'}).addTo(S.map);S.map.fitBounds(S.layer.getBounds(),{padding:[42,42]})}else S.map.setView([(S.p.lat+S.d.lat)/2,(S.p.lng+S.d.lng)/2],13);
  L.circleMarker([S.p.lat,S.p.lng],{radius:8,weight:4,color:'#fff',fillColor:'#56dfea',fillOpacity:1}).addTo(S.map);(S.stops||[]).forEach((p,i)=>L.circleMarker([p.lat,p.lng],{radius:7,weight:3,color:'#fff',fillColor:'#f6a623',fillOpacity:1}).bindTooltip('Stop '+(i+1)).addTo(S.map));L.circleMarker([S.d.lat,S.d.lng],{radius:8,weight:4,color:'#fff',fillColor:'#56dfea',fillOpacity:1}).addTo(S.map);setTimeout(()=>S.map?.invalidateSize?.(),120)
  }catch(e){console.warn('Map render failed',e);el.innerHTML='<div style="height:100%;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#171d49,#292f70)"><b>Route ready</b></div>'}
@@ -977,6 +991,7 @@ function confirmRide(id){
  $('cab6ConfirmBook').onclick=()=>book(id);setTimeout(()=>renderRealMap('cab6Map'),40)
 }
 function book(id){const pay=q('input[name="cab6pay"]:checked')?.value||'cash';try{if(typeof window.bookRide==='function'){window.rideDraft=window.rideDraft||{};const round=S.mode!=='rental'&&S.tripType==='roundtrip';Object.assign(window.rideDraft,{quotedFare:fare(VEH.find(x=>x.id===id)||{base:0,km:0,min:0}),pickup:pickupDisplayLabel(),pickupInstructions:String(S.pickupNote||'').trim(),pickupCoords:(S.p&&Number.isFinite(S.p.lat)&&Number.isFinite(S.p.lng))?{lat:S.p.lat,lng:S.p.lng,label:pickupDisplayLabel()}:null,stops:(S.stops||[]).map(x=>x?.label||'').filter(Boolean),stopCoords:(S.stops||[]).filter(x=>Number.isFinite(x?.lat)&&Number.isFinite(x?.lng)).map(x=>({lat:x.lat,lng:x.lng,label:x.label||''})),drop:S.mode==='rental'?`${S.rentalHours} Hours / ${S.rentalKm} km`:S.d?.label||'',dropCoords:(S.mode!=='rental'&&S.d&&Number.isFinite(S.d.lat)&&Number.isFinite(S.d.lng))?{lat:S.d.lat,lng:S.d.lng,label:S.d.label||''}:null,distance:round?totalKm():S.route.km,roundTripDistance:round?totalKm():null,estimatedMinutes:round?totalMin():S.route.min,selected:id,schedule:S.schedule,scheduledAt:S.scheduledAt,rider:S.rider,riderName:S.riderName,riderMobile:S.riderMobile,mode:S.mode,bookingType:S.mode==='rental'?'Rental':(round?'Round Trip':'Ride'),tripType:round?'roundtrip':'oneway',roundTrip:round,sameVehicle:round,returnPickup:round?(S.d?.label||''):null,returnDrop:round?pickupDisplayLabel():null,nightHalt:round&&S.nightHalt,tollsExtra:round,rentalHours:S.rentalHours,rentalKm:S.rentalKm});const f=document.createElement('form');f.innerHTML=`<input name="payment" value="${esc(pay)}">`;return window.bookRide({preventDefault(){},target:f},id)}}catch(e){console.warn('Booking handoff failed',e)}say('Ride details are ready. Please retry booking.')}
-const api={version:VERSION,open,vehicles,confirm:confirmRide,returnToSearch,goCabHome};
+function reviewSuggested(){const list=visibleVehicles();if(!list.length)return false;const choice=list.slice().sort((a,b)=>fare(a)-fare(b)||String(a.name).localeCompare(String(b.name)))[0];if(!choice)return false;S.selected=choice.id;confirmRide(choice.id);return true}
+const api={version:VERSION,open,vehicles,confirm:confirmRide,reviewSuggested,returnToSearch,goCabHome};
 window.DBEST_CAB_SELECTED_UI=api;window.DBEST_CAB_GOOGLE=api;window.DBEST_CAB_MAPPLS_RENTAL=api;window.DBEST_ACTIVE_CAB_VERSION='SELECTED_REALMAP_V6';window.openRidePlatform=open;css();
 })();
