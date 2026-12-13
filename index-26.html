@@ -4564,7 +4564,14 @@ if(__genieCabParams.get("openService")==="car"){
       const __genieAt=new Date(__genieDate+"T"+__genieTime);
       if(Number.isFinite(__genieAt.getTime())){rideDraft.schedule="Schedule Later";rideDraft.scheduledDate=__genieDate;rideDraft.scheduledTime=__genieTime;rideDraft.scheduledAt=__genieAt.toISOString()}
     }
-    setTimeout(()=>{try{openService("car")}catch(e){console.error("Genie cab route failed",e)}},1200);
+    setTimeout(()=>{
+      try{
+        const cabTile=Array.prototype.slice.call(document.querySelectorAll("[onclick]")).find(function(element){return String(element.getAttribute("onclick")||"").replace(/\s+/g,"").includes("openService('car')")});
+        if(cabTile)cabTile.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+        else if(window.DBEST_CAB_ENTRY_CAPTURE&&typeof window.DBEST_CAB_ENTRY_CAPTURE.open==="function")window.DBEST_CAB_ENTRY_CAPTURE.open();
+        else openService("car");
+      }catch(e){console.error("Genie cab route failed",e)}
+    },1200);
   }catch(e){console.error("Genie cab request could not be prepared",e)}
 }
 </script></body></html>
