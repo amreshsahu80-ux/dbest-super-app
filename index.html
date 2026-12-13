@@ -58,17 +58,31 @@
         document.open();document.write(html);document.close();
         const __genieOuterRoute=new URLSearchParams(location.search);
         if(__genieOuterRoute.get('openService')==='car'){
-          const __launchGenieCab=()=>{
-            if(window.DBEST_GENIE_CAB_ROUTE_HANDLED)return;
-            window.DBEST_GENIE_CAB_ROUTE_PENDING=false;
-            const __cab=window.DBEST_CAB_ENTRY_CAPTURE||window.DBEST_CAB_SELECTED_UI;
-            if(__cab&&typeof __cab.open==='function'){
-              window.DBEST_GENIE_CAB_ROUTE_HANDLED=true;
-              try{__cab.open()}catch(e){console.error('Genie cab route failed',e)}
-            }else console.error('Genie cab route failed: selected cab UI did not load');
-          };
-          if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',__launchGenieCab,{once:true});
-          else setTimeout(__launchGenieCab,0);
+          window.DBEST_GENIE_CAB_ROUTE_PENDING=true;
+          let __routeChecks=0,__captureRequested=false;
+          const __routeTimer=setInterval(()=>{
+            if(window.DBEST_GENIE_CAB_ROUTE_HANDLED){clearInterval(__routeTimer);return}
+            const __capture=window.DBEST_CAB_ENTRY_CAPTURE;
+            if(__capture&&typeof __capture.open==='function'){
+              clearInterval(__routeTimer);
+              window.DBEST_GENIE_CAB_ROUTE_PENDING=false;
+              try{__capture.open()}catch(e){console.error('Genie cab route failed',e)}
+              return;
+            }
+            __routeChecks++;
+            if(__routeChecks>=10&&!__captureRequested){
+              __captureRequested=true;
+              const __script=document.createElement('script');
+              __script.src='/cab-entry-capture-final-v1.js?v=20261112-cab-release-polish-qa-genie-route';
+              __script.async=true;
+              __script.onerror=()=>console.error('Genie cab route handler failed to load');
+              (document.body||document.documentElement).appendChild(__script);
+            }
+            if(__routeChecks>=80){
+              clearInterval(__routeTimer);
+              console.error('Genie cab route timed out waiting for the cab handler');
+            }
+          },200);
         }
       }catch(err){document.body.innerHTML='<div style="font-family:system-ui,Arial;padding:24px"><h2>DBest Super Platform</h2><p>Application loading error. Please refresh.</p></div>';console.error(err)}
     })();
