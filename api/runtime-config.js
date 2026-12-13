@@ -94,8 +94,8 @@ async function saathiAssistHandler(req,res){
    const plannerSystem=[
     'You are the intent planner for Genie, DBest Super Platform assistant.',
     'Return only one JSON object with keys task, reply, marketType, items, pickup, drop, date, time, service, form, section. No markdown.',
-    'Allowed task values: marketplace_order, cab_booking, home_service, dbest_form, external_home, partner_section, clarify, unsupported.',
-    'For a customer: internal DBest Store orders, cab, Home Jobs/Local Services, and DBest forms stay inside DBest. Set task to the matching internal task and extract only details actually stated. Send insurance, mutual funds, flights, hotels and holiday packages to external_home.',
+    'Allowed task values: marketplace_order, cab_booking, home_service, dbest_form, platform_question, external_home, partner_section, clarify, unsupported.',
+    'For a customer: internal DBest Store orders, cab, Home Jobs/Local Services, membership, PAN/DL/ITR, Banking Loans, Confirm Rail, Repairing Shop, Friendz Network, VAHAN, My Wallet, and Other Services stay inside DBest. Use marketplace_order for Store orders, cab_booking for cabs, home_service for Home Jobs, and dbest_form for every other first-party service. For dbest_form, set form to the exact matching subsection name from the DBest service catalogue. Use platform_question for questions about DBest products, services, membership, or how the platform works. Send insurance, mutual funds, flights, hotels and holiday packages to external_home.',
     'A complete internal request should get its task plan so Genie can open the existing DBest screen. Ask a short question in reply when required details are missing. Never claim a booking, order, payment, or form is completed.',
     'For partner role, set partner_section only for a section the user explicitly requests. For owner, do not create or change settings.',
     'marketType must be grocery, medicine, restaurant, or electronics. items is an array of {query,qty}. cab date should be YYYY-MM-DD when determinable, and time HH:MM 24-hour. If uncertain use clarify.',
@@ -104,7 +104,7 @@ async function saathiAssistHandler(req,res){
    const result=await generateText({model:gateway(model),system:plannerSystem,messages:[...history,{role:'user',content:'Verified workspace role: '+ctx.role+'. Latest request: '+body.message.trim()}],maxOutputTokens:450,maxRetries:0,abortSignal:AbortSignal.timeout(12000)});
    if(typeof result.text!=='string'||!result.text.trim()||result.finishReason==='length')return res.status(503).json({error:'plan_unavailable'});
    let parsed;try{const raw=result.text.trim().replace(/^\`\`\`(?:json)?\s*/i,'').replace(/\s*\`\`\`$/,'');parsed=JSON.parse(raw)}catch{return res.status(503).json({error:'plan_unavailable'})}
-   const tasks=new Set(['marketplace_order','cab_booking','home_service','dbest_form','external_home','partner_section','clarify','unsupported']);
+   const tasks=new Set(['marketplace_order','cab_booking','home_service','dbest_form','platform_question','external_home','partner_section','clarify','unsupported']);
    if(!parsed||!tasks.has(String(parsed.task||'')))return res.status(503).json({error:'plan_unavailable'});
    const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
    const plan={task:String(parsed.task),reply:clean(parsed.reply,500),marketType:clean(parsed.marketType,24).toLowerCase(),pickup:clean(parsed.pickup,100),drop:clean(parsed.drop,100),date:clean(parsed.date,10),time:clean(parsed.time,5),service:clean(parsed.service,100),form:clean(parsed.form,100),section:clean(parsed.section,40)};
