@@ -308,7 +308,7 @@ async function initSearchProvider(){
   const k=await waitGoogleKey(6500);
   if(k){
    try{
-    if(!window.google?.maps?.Geocoder)await loadScript('https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(k)+'&libraries=places&v=weekly','cab6-google');
+    if(!window.google?.maps?.Geocoder){let sdkTimer;try{await Promise.race([loadScript('https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(k)+'&libraries=places&v=weekly','cab6-google'),new Promise((_,reject)=>{sdkTimer=setTimeout(()=>reject(new Error('Google Maps SDK load timeout')),4500)})])}finally{clearTimeout(sdkTimer)}}
     if(window.google?.maps?.Geocoder){S.provider='google';return}
    }catch(e){console.warn('DBest Google Maps SDK unavailable',e)}
   }
@@ -791,11 +791,11 @@ async function geocodeText(v,kind='p'){
  await initSearchProvider();
  if(S.provider==='google'&&window.google?.maps?.Geocoder){
    try{
-     return await new Promise(resolve=>new google.maps.Geocoder().geocode(
+     const googleResult=await new Promise(resolve=>{let settled=false;const timer=setTimeout(()=>{settled=true;resolve(null)},4500);new google.maps.Geocoder().geocode(
        {address:v,componentRestrictions:{country:'IN'}},(rows,status)=>{
-         const r=rows?.[0],l=r?.geometry?.location;
+         if(settled)return;clearTimeout(timer);const r=rows?.[0],l=r?.geometry?.location;
          resolve(status==='OK'&&l?{label:r.formatted_address||v,lat:l.lat(),lng:l.lng()}:null);
-       }));
+       });});if(googleResult)return googleResult;
    }catch(e){}
  }
  const options=await searchLocations(v,'p');
@@ -866,7 +866,7 @@ async function routeOSRM(){
  const journey=async points=>{
   const coords=points.map(x=>`${x.lng},${x.lat}`).join(';');
   const url=`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
-  const response=await fetch(url,{cache:'no-store'});
+  const controller=new AbortController(),routeTimer=setTimeout(()=>controller.abort(),12000);let response;try{response=await fetch(url,{cache:'no-store',signal:controller.signal})}finally{clearTimeout(routeTimer)}
   if(!response.ok)throw new Error('Road route HTTP '+response.status);
   const json=await response.json(),route=json.routes?.[0];
   if(json.code!=='Ok'&&json.code!==undefined)throw new Error('Road route '+json.code);
