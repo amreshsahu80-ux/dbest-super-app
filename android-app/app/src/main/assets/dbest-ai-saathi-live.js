@@ -800,7 +800,7 @@
     var catalogue = typeof services !== "undefined" && Array.isArray(services) ? services : [];
     for (var si = 0; si < catalogue.length; si++) {
       var item = catalogue[si], id = String(item && item[0] || "");
-      if (!id || ["insurance", "flights", "travel", "mf", "loans"].indexOf(id) >= 0) continue;
+      if (!id || ["insurance", "flights", "travel", "mf"].indexOf(id) >= 0) continue;
       try { if (typeof serviceVisible === "function" && !serviceVisible(id)) continue; } catch (_) {}
       var options = Array.isArray(item && item[5]) ? item[5] : [];
       for (var oi = 0; oi < options.length; oi++) {
