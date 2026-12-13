@@ -298,6 +298,7 @@ function bindSearchPage(){
 let searchProviderPromise=null,leafletPromise=null;
 function loadScript(src,id){return new Promise((ok,no)=>{const old=$(id);if(old){if(old.dataset.ready==='1')return ok();old.addEventListener('load',ok,{once:true});old.addEventListener('error',no,{once:true});return}const s=document.createElement('script');s.id=id;s.src=src;s.async=true;s.onload=()=>{s.dataset.ready='1';ok()};s.onerror=no;document.head.appendChild(s)})}
 function loadCss(href,id){if($(id))return;const l=document.createElement('link');l.id=id;l.rel='stylesheet';l.href=href;document.head.appendChild(l)}
+function cabBounded(value,ms,label){let timer;return Promise.race([Promise.resolve(value),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),ms)})]).finally(()=>clearTimeout(timer))}
 async function waitGoogleKey(ms=2200){const end=Date.now()+ms;while(Date.now()<end){const k=String(cfg().googleMapsApiKey||'').trim();if(k)return k;await new Promise(r=>setTimeout(r,120))}return String(cfg().googleMapsApiKey||'').trim()}
 async function initSearchProvider(){
  if(S.provider==='google'&&window.google?.maps?.Geocoder)return;
@@ -669,7 +670,7 @@ async function cabGoogleSuggestions(query,origin,nearby){
  const maps=window.google?.maps;
  if(!maps?.places)return [];
  try{
-   const places=typeof maps.importLibrary==='function'?await maps.importLibrary('places'):maps.places;
+   const places=typeof maps.importLibrary==='function'?await cabBounded(maps.importLibrary('places'),3500,'Google Places library'):maps.places;
    if(places.AutocompleteSuggestion?.fetchAutocompleteSuggestions){
      const request={input:query,includedRegionCodes:['in'],region:'in'};
      if(origin){
@@ -679,7 +680,7 @@ async function cabGoogleSuggestions(query,origin,nearby){
      if(!cabDestinationSession&&places.AutocompleteSessionToken)
        cabDestinationSession=new places.AutocompleteSessionToken();
      if(cabDestinationSession)request.sessionToken=cabDestinationSession;
-     const out=await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+     const out=await cabBounded(places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request),3500,'Google autocomplete');
      return (out.suggestions||[]).map(s=>{
        const p=s.placePrediction;
        return p?{label:String(p.text?.text||p.mainText?.text||''),
@@ -689,7 +690,7 @@ async function cabGoogleSuggestions(query,origin,nearby){
    // Old Google API offers a location *bias*, not a hard boundary.
    // Suppress predictions lacking trustworthy distance while in local mode.
    if(typeof maps.places.AutocompleteService==='function'){
-     return await new Promise(resolve=>{
+     return await cabBounded(new Promise(resolve=>{
        const req={input:query,componentRestrictions:{country:'in'}};
        if(origin){req.origin=new maps.LatLng(origin.lat,origin.lng);req.location=req.origin;req.radius=CAB_DESTINATION_NEARBY_KM*1000}
        new maps.places.AutocompleteService().getPlacePredictions(req,(preds,status)=>{
@@ -699,7 +700,7 @@ async function cabGoogleSuggestions(query,origin,nearby){
          resolve(list.filter(p=>!nearby||(Number.isFinite(p.distanceMeters)&&p.distanceMeters<=CAB_DESTINATION_NEARBY_KM*1000))
            .sort((a,b)=>(a.distanceMeters??Infinity)-(b.distanceMeters??Infinity)).slice(0,8));
        });
-     });
+     }),3500,'Google autocomplete callback');
    }
  }catch(e){console.warn('Cab local Google suggestions unavailable',e)}
  return [];
@@ -756,7 +757,7 @@ async function resolvePlace(x){
  if(x?.googlePrediction){
    try{
      const place=x.googlePrediction.toPlace();
-     await place.fetchFields({fields:['formattedAddress','displayName','location']});
+     await cabBounded(place.fetchFields({fields:['formattedAddress','displayName','location']}),3500,'Google place details');
      cabDestinationSession=null;
      const lat=typeof place.location?.lat==='function'?place.location.lat():place.location?.lat;
      const lng=typeof place.location?.lng==='function'?place.location.lng():place.location?.lng;
@@ -767,14 +768,14 @@ async function resolvePlace(x){
  }
  if(x?.lat!=null&&Number.isFinite(+x.lat)&&Number.isFinite(+x.lng))return x;
  if(S.provider==='google'&&x?.placeId){
-   return await new Promise(resolve=>{
+   return await cabBounded(new Promise(resolve=>{
      const svc=new google.maps.places.PlacesService(document.createElement('div'));
      svc.getDetails({placeId:x.placeId,fields:['geometry','formatted_address','name']},(p,status)=>{
        const loc=p?.geometry?.location;
        resolve(status===google.maps.places.PlacesServiceStatus.OK&&loc?
          {label:p.formatted_address||p.name||x.label,lat:loc.lat(),lng:loc.lng()}:null);
      });
-   });
+   }),3500,'Google place details');
  }
  return null;
 }
