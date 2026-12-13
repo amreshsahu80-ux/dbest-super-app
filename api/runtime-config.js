@@ -89,6 +89,8 @@ async function saathiAssistHandler(req,res){
   const {generateText,createGateway}=await import('ai'),gateway=createGateway({apiKey:process.env.AI_GATEWAY_API_KEY}),model=process.env.AI_GATEWAY_MODEL||'google/gemini-2.5-flash-lite';
   if(body.action==='plan'){
    if(typeof body.message!=='string'||!body.message.trim()||body.message.length>500||body.text!==undefined||saathiPrivateText(body.message))return res.status(400).json({error:'invalid_plan_request'});
+   const languageNames={en:'English',hi:'Hindi',or:'Odia',od:'Odia',bn:'Bengali',ta:'Tamil',te:'Telugu'};
+   const requestedLanguage=languageNames[String(body.language||'').toLowerCase()]||'the same language and script used in the latest user message';
    const plannerSystem=[
     'You are the intent planner for Genie, DBest Super Platform assistant.',
     'Return only one JSON object with keys task, reply, marketType, items, pickup, drop, date, time, service, form, section. No markdown.',
@@ -97,7 +99,7 @@ async function saathiAssistHandler(req,res){
     'A complete internal request should get its task plan so Genie can open the existing DBest screen. Ask a short question in reply when required details are missing. Never claim a booking, order, payment, or form is completed.',
     'For partner role, set partner_section only for a section the user explicitly requests. For owner, do not create or change settings.',
     'marketType must be grocery, medicine, restaurant, or electronics. items is an array of {query,qty}. cab date should be YYYY-MM-DD when determinable, and time HH:MM 24-hour. If uncertain use clarify.',
-    'Keep reply concise and in the latest user message language. Do not include sensitive data or request secrets.'
+    'Write reply concisely in '+requestedLanguage+'. Do not include sensitive data or request secrets.'
    ].join(' ');
    const result=await generateText({model:gateway(model),system:plannerSystem,messages:[...history,{role:'user',content:'Verified workspace role: '+ctx.role+'. Latest request: '+body.message.trim()}],maxOutputTokens:450,maxRetries:0,abortSignal:AbortSignal.timeout(12000)});
    if(typeof result.text!=='string'||!result.text.trim()||result.finishReason==='length')return res.status(503).json({error:'plan_unavailable'});
