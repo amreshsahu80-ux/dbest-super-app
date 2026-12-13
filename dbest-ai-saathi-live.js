@@ -675,7 +675,7 @@
     language = language || "en";
     return {
       reply: replies[language] || replies.en,
-      action: { label: labels[language] || labels.en, url: makeUrl("store", {
+      action: { autoStart: true, label: labels[language] || labels.en, url: makeUrl("store", {
         saathiMarketType: type,
         saathiSearch: queries.join(" "),
         saathiItems: JSON.stringify(items),
@@ -721,6 +721,7 @@
     return {
       reply: "I’ve opened the " + title + " form in DBest. Add any required details and documents, review the displayed fee and application, then submit to reach secure payment. You decide whether to pay.",
       action: {
+        autoStart: true,
         label: "Review " + title + " form",
         run: function () {
           shut();
@@ -754,6 +755,7 @@
     return {
       reply: "I’ve opened the " + titles[match.index] + " request. The form has no upfront service charge; DBest confirms the professional, visit timing, and applicable charge before work begins. Complete and review the address, date, time, and issue, then submit the request.",
       action: {
+        autoStart: true,
         label: "Open " + titles[match.index] + " request",
         run: function () {
           shut();
@@ -839,7 +841,7 @@
         if (!time) { pendingRide = { pickup: route.pickup, drop: route.drop, date: date }; return { reply: "What pickup time should I use?" }; }
         if (!date) { pendingRide = { pickup: route.pickup, drop: route.drop, time: time }; return { reply: "What date should I schedule it for? You can say today, tomorrow, or give a date." }; }
         pendingRide = null;
-        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
+        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { autoStart: true, label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
       }
       var homeTask = homeServiceMatch(text);
       if (homeTask) return homeServiceHandoff(homeTask);
@@ -858,7 +860,7 @@
       if (/\b(?:what|which|show|list|browse)\b.{0,24}\b(?:products?|catalogue|catalog)\b|\b(?:products?|catalogue|catalog)\b.{0,20}\bavailable\b/u.test(lower) && !/\b(iphone|samsung|xiaomi|redmi|oneplus|laptop|camera|headphones?|earbuds?|tablet)\b/i.test(lower)) {
         var storeReplies = { en: "I’m opening DBest Store so you can browse the current grocery, food, and digital-product catalogue.", hi: "DBest Store khol raha hoon. Wahan current kirana, food aur digital product catalogue browse karein.", bn: "DBest Store খুলছি। সেখানে বর্তমান grocery, food এবং digital-product catalogue দেখুন।", or: "DBest Store ଖୋଲୁଛି। ସେଠାରେ ଏବେର grocery, food ଓ digital-product catalogue ଦେଖନ୍ତୁ।", ta: "DBest Store-ஐத் திறக்கிறேன். அங்கு தற்போதைய grocery, food, digital product பட்டியலைப் பாருங்கள்.", te: "DBest Store తెరుస్తున్నాను. అక్కడ ప్రస్తుతం ఉన్న grocery, food, digital-product జాబితాను చూడండి." };
         var storeLabels = { en: "Browse DBest Store", hi: "DBest Store dekhein", bn: "DBest Store দেখুন", or: "DBest Store ଦେଖନ୍ତୁ", ta: "DBest Store பார்க்கவும்", te: "DBest Store చూడండి" };
-        return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { label: storeLabels[requestLanguage] || storeLabels.en, run: function () { shut(); if (typeof window.openService === "function") window.openService("store"); } } };
+        return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { autoStart: true, label: storeLabels[requestLanguage] || storeLabels.en, run: function () { shut(); if (typeof window.openService === "function") window.openService("store"); } } };
       }
       if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment|available|availability|in stock|find|search|price of|do you have|iphone|samsung|laptop|headphones|earbuds|mobile)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
         var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile|samsung|xiaomi|redmi|oneplus|tablet|camera)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
@@ -907,7 +909,7 @@
           : requestLanguage === "ta" ? sectionItem.label + " திறக்கவும்"
           : requestLanguage === "te" ? sectionItem.label + " తెరవండి"
           : "Open " + sectionItem.label;
-        return { reply: sectionReply, action: { label: sectionLabel, run: function () { shut(); if (typeof window.openService === "function") window.openService(sectionItem.id); } } };
+        return { reply: sectionReply, action: { autoStart: true, label: sectionLabel, run: function () { shut(); if (typeof window.openService === "function") window.openService(sectionItem.id); } } };
       }
             var genericReplies = {
         en: "I can answer questions about DBest services, products, and membership, or help start a task. What would you like to know or do?",
@@ -965,7 +967,7 @@
         var date = String(plan.date || parseDate(text) || prior.date || "").trim();
         var time = String(plan.time || parseTime(text) || prior.time || "").trim();
         if (!pickup || !drop || !time || !date) { pendingRide = { pickup: pickup, drop: drop, time: time, date: date }; return { reply: reply || (!pickup || !drop ? "Where should the cab pick you up and drop you?" : !time ? "What pickup time should I use?" : "What date should I schedule it for? You can say today, tomorrow, or give a date.") }; }
-        pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
+        pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { autoStart: true, label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
       }
       if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home); }
       if (task === "dbest_form") { var form = internalFormMatch(text) || internalFormMatch(String(plan.form || "")); if (form && form.index !== null) return serviceFormHandoff(form.id, form.index, form.title, form.values); if (form) return { reply: reply || "Which DBest form do you need?", action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } } }; }
@@ -1020,6 +1022,15 @@
       conversationHistory.push({role:"user",content:text},{role:"assistant",content:reply});
       conversationHistory=conversationHistory.slice(-6);
       addMessage(reply, "assistant", out.action, userLanguage);
+      if (out.action && out.action.autoStart) {
+        try {
+          if (typeof out.action.run === "function") out.action.run();
+          else if (typeof out.action.url === "string") {
+            var target = new URL(out.action.url, location.href);
+            if (target.origin === location.origin) { shut(); location.assign(target.href); }
+          }
+        } catch (_) {}
+      }
     } catch (_) {
       addMessage("I couldn’t verify the signed-in DBest workspace. Refresh your session and try again.", "assistant");
     } finally { busy = false; send.disabled = false; input.focus(); }
