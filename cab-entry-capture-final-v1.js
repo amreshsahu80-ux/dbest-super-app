@@ -41,7 +41,7 @@ function optimizeImages(){
   try{document.querySelectorAll('#dbestSelectedCabModal img,#dbestCabSelectedModal img,.dbestCabSelected img,.cabSelected img,.cab6Page img').forEach(img=>{img.loading='lazy';img.decoding='async'})}catch(_){ }
 }
 async function openApproved(){
-  if(opening)return;opening=true;
+  if(opening)return;opening=true;window.DBEST_GENIE_CAB_ROUTE_HANDLED=true;
   try{
     const u=await ensureApproved();
     if(u&&typeof u.open==='function'){
