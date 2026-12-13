@@ -2,6 +2,7 @@
 'use strict';
 const cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),KEY=String(cfg.supabasePublishableKey||'');
 const supportsPush=!!(BASE&&KEY&&('serviceWorker'in navigator)&&('PushManager'in window)&&('Notification'in window));
+let autoSetupStarted=false;
 const API=BASE+'/functions/v1/push-notification-live';
 const path=location.pathname.toLowerCase();
 function ident(){
