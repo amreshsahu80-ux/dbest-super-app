@@ -778,7 +778,7 @@
       }
     };
   }
-  function internalFormMatch(text) {
+  function internalFormMatch(text, formHint) {
     var s = String(text || "").toLowerCase();
     if (/\b(pan)\b|पैन/u.test(s)) return { id: "govt", index: 0, title: "PAN Application", values: { applicationType: /correct|update|correction/u.test(s) ? "Correction / Update" : /reprint/u.test(s) ? "Reprint" : "New PAN" } };
     if (/\b(driving licen[cs]e|learner.?s? licen[cs]e|dl application)\b|ड्राइविंग लाइसेंस|लर्नर लाइसेंस/u.test(s)) return { id: "govt", index: 1, title: "Driving Licence", values: { serviceType: /renew/u.test(s) ? "Renewal" : /duplicate/u.test(s) ? "Duplicate" : /address change/u.test(s) ? "Address Change" : /learner/u.test(s) ? "Learner Licence" : "New Permanent DL" } };
@@ -792,6 +792,26 @@
     if (/\b(appliance repair|washing machine repair|repair my washing machine)\b|वॉशिंग मशीन/u.test(s)) return { id: "repair", index: 2, title: "Appliance Repair", values: {} };
     if (/\b(ac repair|ac service)\b|एसी सर्विस/u.test(s)) return { id: "repair", index: 1, title: "AC Service", values: {} };
     if (/\b(forms?|applications?)\b|फॉर्म/u.test(s)) return { id: "govt", index: null, title: "DBest Forms", values: null };
+    // Resolve any active first-party application form from the DBest service catalogue.
+    // External partner portals remain deliberate handoffs and are excluded here.
+    var hints = [String(formHint || ""), String(text || "")].map(function (v) {
+      return v.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    }).filter(Boolean);
+    var catalogue = typeof services !== "undefined" && Array.isArray(services) ? services : [];
+    for (var si = 0; si < catalogue.length; si++) {
+      var item = catalogue[si], id = String(item && item[0] || "");
+      if (!id || ["insurance", "flights", "travel", "mf", "loans"].indexOf(id) >= 0) continue;
+      try { if (typeof serviceVisible === "function" && !serviceVisible(id)) continue; } catch (_) {}
+      var options = Array.isArray(item && item[5]) ? item[5] : [];
+      for (var oi = 0; oi < options.length; oi++) {
+        var label = String(options[oi] || ""), normalized = label.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+        if (!normalized) continue;
+        var matched = hints.some(function (hint) {
+          return hint === normalized || hint.indexOf(normalized) >= 0 || normalized.indexOf(hint) >= 0;
+        });
+        if (matched) return { id: id, index: oi, title: label, values: {} };
+      }
+    }
     return null;
   }
   function handoff(text, context) {
@@ -970,7 +990,7 @@
         pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { autoStart: true, label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
       }
       if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home); }
-      if (task === "dbest_form") { var form = internalFormMatch(text) || internalFormMatch(String(plan.form || "")); if (form && form.index !== null) return serviceFormHandoff(form.id, form.index, form.title, form.values); if (form) return { reply: reply || "Which DBest form do you need?", action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } } }; }
+      if (task === "dbest_form") { var form = internalFormMatch(text) || internalFormMatch(String(plan.form || ""), plan.form); if (form && form.index !== null) return serviceFormHandoff(form.id, form.index, form.title, form.values); if (form) return { reply: reply || "Which DBest form do you need?", action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } } }; }
       if (task === "external_home") {
         var service = String(plan.service || "").toLowerCase(), ext = { flights: "flights", hotels: "flights", insurance: "insurance", mutual_funds: "mf", mf: "mf" }[service];
         if (ext) return { reply: reply || "I’ll open the configured DBest partner home page. Review its live options and complete the next steps there.", action: { label: "Open partner home page", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(ext, "/"); else openPartnerHomepage(ext); } } };
