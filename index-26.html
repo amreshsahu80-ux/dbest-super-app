@@ -4554,4 +4554,17 @@ function ownerVaahakControl(){sectionScreen(`${sectionTopBar("🛵 Vaahak Partne
 function saveVaahakAgreementRevenue(e){e.preventDefault();let f=new FormData(e.target);partnerAgreementConfig.vaahak.ridePct=+f.get("ridePct")||0;partnerAgreementConfig.vaahak.deliveryFlat=+f.get("deliveryFlat")||0;partnerAgreementConfig.vaahak.settlement=String(f.get("settlement")||"Weekly");save();ownerVaahakControl()}
 applyServiceControl();applyMasterDesign();try{render()}catch(e){console.warn("DBest initial service render failed",e)}const __memberFastStart=session&&session.role!=="visitor"&&session.id;syncOwnerMasterConfig(true).finally(()=>{setTimeout(()=>handlePayUReturn(),20);if(__memberFastStart&&typeof memberDash==="function")requestAnimationFrame(()=>memberDash(session.id))});setInterval(()=>syncOwnerMasterConfig(true),60000);
 if(new URLSearchParams(location.search).get("marketplacePreview")==="1")setTimeout(()=>{try{openCommerceHub()}catch(e){console.warn("Marketplace preview route failed",e)}},0);
+const __genieCabParams=new URLSearchParams(location.search);
+if(__genieCabParams.get("openService")==="car"){
+  try{
+    rideDraft.pickup=__genieCabParams.get("saathiPickup")||rideDraft.pickup||"";
+    rideDraft.drop=__genieCabParams.get("saathiDrop")||rideDraft.drop||"";
+    const __genieDate=__genieCabParams.get("saathiDate")||"",__genieTime=__genieCabParams.get("saathiTime")||"";
+    if(/^\d{4}-\d{2}-\d{2}$/.test(__genieDate)&&/^\d{2}:\d{2}$/.test(__genieTime)){
+      const __genieAt=new Date(__genieDate+"T"+__genieTime);
+      if(Number.isFinite(__genieAt.getTime())){rideDraft.schedule="Schedule Later";rideDraft.scheduledDate=__genieDate;rideDraft.scheduledTime=__genieTime;rideDraft.scheduledAt=__genieAt.toISOString()}
+    }
+    setTimeout(()=>{try{openService("car")}catch(e){console.error("Genie cab route failed",e)}},1200);
+  }catch(e){console.error("Genie cab request could not be prepared",e)}
+}
 </script></body></html>
