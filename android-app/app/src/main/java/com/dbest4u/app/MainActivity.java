@@ -84,9 +84,14 @@ public class MainActivity extends ComponentActivity {
                 float dx = event.getX() / density - swipeDownX;
                 float dy = event.getY() / density - swipeDownY;
                 long elapsed = android.os.SystemClock.uptimeMillis() - swipeDownAt;
-                if (dx < -Math.max(56f, webView.getWidth() / density * 0.16f)
+                float threshold = Math.max(48f, webView.getWidth() / density * 0.14f);
+                float widthDp = webView.getWidth() / density;
+                boolean swipeLeft = dx <= -threshold;
+                boolean AndroidLeftEdgeBack = swipeDownX <= 28f && dx >= threshold;
+                boolean AndroidRightEdgeBack = swipeDownX >= widthDp - 28f && dx <= -threshold;
+                if ((swipeLeft || AndroidLeftEdgeBack || AndroidRightEdgeBack)
                         && Math.abs(dy) < Math.max(80f, webView.getHeight() / density * 0.12f)
-                        && elapsed < 1500 && android.os.SystemClock.uptimeMillis() - lastSwipeBackAt > 650) {
+                        && elapsed < 1800 && android.os.SystemClock.uptimeMillis() - lastSwipeBackAt > 650) {
                     lastSwipeBackAt = android.os.SystemClock.uptimeMillis();
                     dispatchSwipeBack(swipeDownX, swipeDownY, event.getX() / density, event.getY() / density);
                 }
