@@ -601,18 +601,41 @@
     return "/?" + query.toString();
   }
   function openSectionHandoff(service) {
-    var target = new URL(makeUrl(service), location.href);
-    if (target.origin !== location.origin) return false;
     shut();
-    if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.navigate === "function") {
-      window.DBestNativeSaathi.navigate(target.href);
-      return true;
+    if (typeof window.openService !== "function") return false;
+    window.openService(service);
+    return true;
+  }
+  function openMarketplaceHandoff(type, search, items) {
+    shut();
+    if (typeof window.openService !== "function") return;
+    window.openService("store");
+    setTimeout(function () {
+      if (typeof window.DBEST_SAATHI_OPEN_MARKETPLACE !== "function") return;
+      window.DBEST_SAATHI_OPEN_MARKETPLACE(type, search);
+      if (Array.isArray(items) && items.length && typeof window.DBEST_SAATHI_PREPARE_CHECKOUT === "function") {
+        Promise.resolve(window.DBEST_SAATHI_PREPARE_CHECKOUT(type, items)).then(function (ok) {
+          if (!ok && typeof window.toast === "function") window.toast("I couldn’t match every requested item nearby. No partial order was added; choose items from the results and try checkout.");
+        }).catch(function (error) { console.warn("Genie marketplace handoff failed", error); });
+      }
+    }, 80);
+  }
+  function openCabReview(pickup, drop, date, time) {
+    shut();
+    var draft = window.rideDraft || (window.rideDraft = { pickup: "", pickupCoords: null, drop: "", dropCoords: null, stops: [], distance: 0, schedule: "Now", selected: "" });
+    draft.pickup = pickup; draft.drop = drop;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time)) {
+      var scheduled = new Date(date + "T" + time);
+      if (Number.isFinite(scheduled.getTime())) { draft.schedule = "Schedule Later"; draft.scheduledDate = date; draft.scheduledTime = time; draft.scheduledAt = scheduled.toISOString(); }
     }
-    if (typeof window.openService === "function") {
-      window.openService(service);
-      return true;
-    }
-    return false;
+    var entry = window.DBEST_CAB_ENTRY_CAPTURE;
+    if (!entry || typeof entry.open !== "function") { if (typeof window.toast === "function") window.toast("Cab booking could not open. Please retry."); return; }
+    entry.open();
+    var tries = 0, reviewTimer = setInterval(function () {
+      tries++;
+      try { var ui = window.DBEST_CAB_SELECTED_UI; if (ui && typeof ui.reviewSuggested === "function" && ui.reviewSuggested()) { clearInterval(reviewTimer); return; } } catch (_) {}
+      if (tries >= 75) clearInterval(reviewTimer);
+    }, 400);
   }
   function parseTime(text) {
     var m = String(text).match(/\b(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b/i);
@@ -689,12 +712,9 @@
     language = language || "en";
     return {
       reply: replies[language] || replies.en,
-      action: { autoStart: true, label: labels[language] || labels.en, url: makeUrl("store", {
-        saathiMarketType: type,
-        saathiSearch: queries.join(" "),
-        saathiItems: JSON.stringify(items),
-        saathiCheckout: "1"
-      }) }
+      action: { autoStart: true, label: labels[language] || labels.en, run: function () {
+        openMarketplaceHandoff(type, queries.join(" "), items);
+      } }
     };
   }
   function isCab(text) { return /\b(cab|taxi|ride|book\s+(?:me\s+)?(?:a\s+)?car)\b|कैब|टैक्सी|ସାଥୀ|ক্যাব|டாக்ஸி|క్యాబ్/iu.test(text); }
@@ -875,7 +895,11 @@
         if (!time) { pendingRide = { pickup: route.pickup, drop: route.drop, date: date }; return { reply: "What pickup time should I use?" }; }
         if (!date) { pendingRide = { pickup: route.pickup, drop: route.drop, time: time }; return { reply: "What date should I schedule it for? You can say today, tomorrow, or give a date." }; }
         pendingRide = null;
-        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { autoStart: true, label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
+        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { autoStart: true, label: "Review cab options", run: function () { openCabReview(route.pickup, route.drop, date, time); } } };
+      }
+      if (/\b(order|buy|purchase|get|want|need)\b/i.test(lower) && /\b(biryani|pizza|burger|chow mein|noodles|fried rice|momos|dosa|idli|thali|paneer|chicken curry)\b/i.test(lower)) {
+        var mealItems = parseMarketItems(text);
+        if (mealItems.length) return marketOrderAction("restaurant", mealItems, requestLanguage);
       }
       var homeTask = homeServiceMatch(text);
       if (homeTask) return homeServiceHandoff(homeTask);
@@ -1002,7 +1026,7 @@
         var date = String(plan.date || parseDate(text) || prior.date || "").trim();
         var time = String(plan.time || parseTime(text) || prior.time || "").trim();
         if (!pickup || !drop || !time || !date) { pendingRide = { pickup: pickup, drop: drop, time: time, date: date }; return { reply: reply || (!pickup || !drop ? "Where should the cab pick you up and drop you?" : !time ? "What pickup time should I use?" : "What date should I schedule it for? You can say today, tomorrow, or give a date.") }; }
-        pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { autoStart: true, label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }) } };
+        pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { autoStart: true, label: "Review cab options", run: function () { openCabReview(pickup, drop, date, time); } } };
       }
       if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home); }
       if (task === "dbest_form") {
