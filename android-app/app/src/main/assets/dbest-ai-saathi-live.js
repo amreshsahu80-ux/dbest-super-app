@@ -623,17 +623,26 @@
   function openCabReview(pickup, drop, date, time) {
     shut();
     var draft = window.rideDraft || (window.rideDraft = { pickup: "", pickupCoords: null, drop: "", dropCoords: null, stops: [], distance: 0, schedule: "Now", selected: "" });
-    draft.pickup = pickup; draft.drop = drop;
+    draft.pickup = pickup; draft.drop = drop; draft.scheduledDate = date; draft.scheduledTime = time;
     if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time)) {
       var scheduled = new Date(date + "T" + time);
-      if (Number.isFinite(scheduled.getTime())) { draft.schedule = "Schedule Later"; draft.scheduledDate = date; draft.scheduledTime = time; draft.scheduledAt = scheduled.toISOString(); }
+      if (Number.isFinite(scheduled.getTime())) { draft.schedule = "Schedule Later"; draft.scheduledAt = scheduled.toISOString(); }
     }
+    var target = new URL(makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }), location.href);
+    if (target.origin === location.origin && window.history && typeof window.history.replaceState === "function") window.history.replaceState(window.history.state, "", target.pathname + target.search + target.hash);
     var entry = window.DBEST_CAB_ENTRY_CAPTURE;
     if (!entry || typeof entry.open !== "function") { if (typeof window.toast === "function") window.toast("Cab booking could not open. Please retry."); return; }
     entry.open();
     var tries = 0, reviewTimer = setInterval(function () {
       tries++;
-      try { var ui = window.DBEST_CAB_SELECTED_UI; if (ui && typeof ui.reviewSuggested === "function" && ui.reviewSuggested()) { clearInterval(reviewTimer); return; } } catch (_) {}
+      try {
+        var ui = window.DBEST_CAB_SELECTED_UI;
+        if (ui && typeof ui.confirm === "function" && document.querySelector("#cab6Book")) {
+          clearInterval(reviewTimer);
+          ui.confirm("auto");
+          return;
+        }
+      } catch (_) {}
       if (tries >= 75) clearInterval(reviewTimer);
     }, 400);
   }
