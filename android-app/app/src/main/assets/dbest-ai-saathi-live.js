@@ -691,6 +691,16 @@
       return { query: s.slice(0, 80), qty: qty, vendorHint: vendorHint };
     }).filter(Boolean).slice(0, 10);
   }
+  function localizedCabText(language, key, pickup, drop, date, time) {
+    var phrases = {
+      route: { en: "Where should the cab pick you up, and where should it drop you?", hi: "कैब कहाँ से ले और कहाँ छोड़े?", bn: "ক্যাব কোথা থেকে নেবে এবং কোথায় নামাবে?", or: "କ୍ୟାବ୍ କେଉଁଠାରୁ ନେବ ଓ କେଉଁଠାରେ ଛାଡ଼ିବ?", ta: "கேப் எங்கிருந்து அழைத்துச் சென்று எங்கே இறக்க வேண்டும்?", te: "క్యాబ్ ఎక్కడి నుంచి తీసుకుని ఎక్కడ దించాలి?" },
+      time: { en: "What pickup time should I use?", hi: "पिकअप का समय क्या रखें?", bn: "পিকআপের সময় কত রাখব?", or: "ପିକଅପ୍ ସମୟ କେତେ ରଖିବି?", ta: "பிக்-அப் நேரம் என்ன?", te: "పికప్ సమయం ఎంత?" },
+      date: { en: "What date should I schedule it for? You can say today, tomorrow, or give a date.", hi: "किस तारीख़ के लिए बुक करूँ? आज, कल या तारीख़ बताएँ।", bn: "কোন তারিখে বুক করব? আজ, আগামীকাল বা একটি তারিখ বলুন।", or: "କେଉଁ ତାରିଖ ପାଇଁ ବୁକ୍ କରିବି? ଆଜି, ଆସନ୍ତାକାଲି କିମ୍ବା ତାରିଖ କୁହନ୍ତୁ।", ta: "எந்த தேதிக்கு திட்டமிட வேண்டும்? இன்று, நாளை அல்லது தேதியைச் சொல்லுங்கள்.", te: "ఏ తేదీకి షెడ్యూల్ చేయాలి? ఈరోజు, రేపు లేదా తేదీ చెప్పండి." },
+      ready: { en: "I’ve prepared {pickup} to {drop} for {date} at {time}. The route and fare are being calculated. Review the vehicle and estimate in DBest before confirming.", hi: "मैंने {date} को {time} के लिए {pickup} से {drop} तक की कैब तैयार की है। DBest में रूट और किराया देखकर पुष्टि करें।", bn: "{date} তারিখে {time}-এর জন্য {pickup} থেকে {drop} পর্যন্ত ক্যাবের অনুরোধ তৈরি করেছি। DBest-এ রুট ও ভাড়া দেখে নিশ্চিত করুন।", or: "{date} ଦିନ {time} ପାଇଁ {pickup} ରୁ {drop} ପର୍ଯ୍ୟନ୍ତ କ୍ୟାବ୍ ଅନୁରୋଧ ପ୍ରସ୍ତୁତ। DBest ରେ ରୁଟ୍ ଓ ଭଡ଼ା ଯାଞ୍ଚ କରି ନିଶ୍ଚିତ କରନ୍ତୁ।", ta: "{date} அன்று {time}-க்கு {pickup} முதல் {drop} வரை கேப் கோரிக்கையைத் தயார் செய்துள்ளேன். DBest-ல் வழி மற்றும் கட்டணத்தைப் பார்த்து உறுதிப்படுத்துங்கள்.", te: "{date} తేదీ {time}కు {pickup} నుంచి {drop} వరకు క్యాబ్ అభ్యర్థన సిద్ధం చేశాను. DBestలో మార్గం, ఛార్జీ చూసి నిర్ధారించండి." }
+    };
+    var text = (phrases[key] && (phrases[key][language] || phrases[key].en)) || "";
+    return text.replace("{pickup}", pickup || "").replace("{drop}", drop || "").replace("{date}", date || "").replace("{time}", time || "");
+  }
   function openCabReview(pickup, drop, date, time) {
     shut();
     var draft = window.rideDraft || (window.rideDraft = { pickup: "", pickupCoords: null, drop: "", dropCoords: null, stops: [], distance: 0, schedule: "Now", selected: "" });
@@ -820,14 +830,14 @@
     var entry = copy[kind], chosen = entry && (entry[language] || entry.en);
     if (!chosen) return { reply: "", action: null };
     var id = kind === "insurance" ? "insurance" : "mf";
-    return { reply: chosen[0], action: { label: chosen[1], run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(id, "/"); else openPartnerHomepage(id); } } };
+    return { reply: chosen[0], action: { autoStart: true, label: chosen[1], run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(id, "/"); else openPartnerHomepage(id); } } };
   }
-  function serviceFormHandoff(id, index, title, values) {
+  function serviceFormHandoff(id, index, title, values, language) {
     return {
-      reply: "I’ve opened the " + title + " form in DBest. Add any required details and documents, review the displayed fee and application, then submit to reach secure payment. You decide whether to pay.",
+      reply: language === "hi" ? title + " फॉर्म DBest में खुला है। विवरण और दस्तावेज़ भरें, शुल्क और आवेदन की समीक्षा करें। भुगतान की पुष्टि आप करेंगे।" : language === "bn" ? title + " ফর্ম DBest-এ খুলেছে। তথ্য ও নথি যোগ করে ফি এবং আবেদন দেখে নিন। পেমেন্ট আপনি নিশ্চিত করবেন।" : language === "or" ? title + " ଫର୍ମ DBest ରେ ଖୋଲିଛି। ବିବରଣୀ ଓ ଦଲିଲ ଯୋଡ଼ି ଶୁଳ୍କ ଏବଂ ଆବେଦନ ଯାଞ୍ଚ କରନ୍ତୁ। ପେମେଣ୍ଟ ଆପଣ ନିଶ୍ଚିତ କରିବେ।" : language === "ta" ? title + " படிவம் DBest-ல் திறக்கப்பட்டுள்ளது. விவரங்கள், ஆவணங்கள் சேர்த்து கட்டணம் மற்றும் விண்ணப்பத்தைச் சரிபார்க்கவும். கட்டணத்தை நீங்களே உறுதிப்படுத்துங்கள்." : language === "te" ? title + " ఫారమ్ DBestలో తెరవబడింది. వివరాలు, పత్రాలు జోడించి ఫీజు, దరఖాస్తు పరిశీలించండి. చెల్లింపును మీరే నిర్ధారించండి." : "I’ve opened the " + title + " form in DBest. Add any required details and documents, review the displayed fee and application, then submit to reach secure payment. You decide whether to pay.",
       action: {
         autoStart: true,
-        label: "Review " + title + " form",
+        label: language === "hi" ? title + " फॉर्म देखें" : language === "bn" ? title + " ফর্ম দেখুন" : language === "or" ? title + " ଫର୍ମ ଦେଖନ୍ତୁ" : language === "ta" ? title + " படிவத்தைப் பாருங்கள்" : language === "te" ? title + " ఫారమ్ చూడండి" : "Review " + title + " form",
         run: function () {
           shut();
           if (typeof window.openContentForm === "function") {
@@ -947,13 +957,13 @@
         };
         var wantsAdvice = /\b(which|what|best|right|suit|for me|beneficial|recommend)\b|kaun|kaunsa|kaunsi|mere liye|achha|accha|achchi|faydemand|faaydemand|fayda|faayda|sujhav|कौन|मेरे लिए|मेरे लिये|लाभदायक|कौन सा|कौनसी|किसके लिए|कौन सा प्लान|কোনটি|எது|ఏది/u.test(lower);
         var membershipReply = wantsAdvice ? (membershipAdviceReplies[requestLanguage] || membershipAdviceReplies.en) : (membershipReplies[requestLanguage] || membershipReplies.en);
-        return { reply: membershipReply, action: { label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
+        return { reply: membershipReply, action: { autoStart: true, label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
       }
       if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { autoStart: true, label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
-      if (/\b(tour package|holiday package|travel package|holiday)\b|टूर पैकेज|छुट्टी पैकेज/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
+      if (/(tour packages?|holiday packages?|travel packages?|holiday)|टूर पैकेज|छुट्टी पैकेज/u.test(lower)) {
+        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { autoStart: true, label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
       }
       if (/\b(flight|air ticket|book.{0,18}flight)\b|उड़ान|हवाई जहाज़|விமானம்|విమాన/u.test(lower)) {
         return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
@@ -962,22 +972,22 @@
         var route = routeFrom(text) || pendingRide;
         var time = parseTime(text) || pendingRide && pendingRide.time || "";
         var date = parseDate(text) || pendingRide && pendingRide.date || "";
-        if (!route) { pendingRide = { time: time, date: date }; return { reply: "Where should the cab pick you up, and where should it drop you?" }; }
-        if (!time) { pendingRide = { pickup: route.pickup, drop: route.drop, date: date }; return { reply: "What pickup time should I use?" }; }
-        if (!date) { pendingRide = { pickup: route.pickup, drop: route.drop, time: time }; return { reply: "What date should I schedule it for? You can say today, tomorrow, or give a date." }; }
+        if (!route) { pendingRide = { time: time, date: date }; return { reply: localizedCabText(requestLanguage, "route") }; }
+        if (!time) { pendingRide = { pickup: route.pickup, drop: route.drop, date: date }; return { reply: localizedCabText(requestLanguage, "time") }; }
+        if (!date) { pendingRide = { pickup: route.pickup, drop: route.drop, time: time }; return { reply: localizedCabText(requestLanguage, "date") }; }
         pendingRide = null;
-        return { reply: "I’ve prepared " + route.pickup + " to " + route.drop + " for " + date + " at " + time + ". Review the available vehicle and fare in DBest, then confirm and pay there.", action: { autoStart: true, label: "Review cab options", run: function () { openCabReview(route.pickup, route.drop, date, time); } } };
+        return { reply: localizedCabText(requestLanguage, "ready", route.pickup, route.drop, date, time), action: { autoStart: true, label: ({en:"Review cab options",hi:"कैब विकल्प देखें",bn:"ক্যাবের বিকল্প দেখুন",or:"କ୍ୟାବ୍ ବିକଳ୍ପ ଦେଖନ୍ତୁ",ta:"கேப் விருப்பங்களைப் பாருங்கள்",te:"క్యాబ్ ఎంపికలు చూడండి"})[requestLanguage] || "Review cab options", run: function () { openCabReview(route.pickup, route.drop, date, time); } } };
       }
       if (/\b(order|buy|purchase|get|want|need)\b/i.test(lower) && /\b(biryani|pizza|burger|chow mein|noodles|fried rice|momos|dosa|idli|thali|paneer|chicken curry)\b/i.test(lower)) {
         var mealItems = parseMarketItems(text);
         if (mealItems.length) return marketOrderAction("restaurant", mealItems, requestLanguage);
       }
-      if (/\b(mutual\s+fund|sip|investment|invest|nj\s+wealth)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return partnerHandoff("mf", requestLanguage);
+      if (/(mutuals+funds?|sip|investment|invest|njs+wealth)|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return partnerHandoff("mf", requestLanguage);
       if (/\b(insurance|insurance\s+dekho|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return partnerHandoff("insurance", requestLanguage);
       var homeTask = homeServiceMatch(text);
       if (homeTask) return homeServiceHandoff(homeTask);
       var formTask = internalFormMatch(text);
-      if (formTask && formTask.index !== null) return serviceFormHandoff(formTask.id, formTask.index, formTask.title, formTask.values);
+      if (formTask && formTask.index !== null) return serviceFormHandoff(formTask.id, formTask.index, formTask.title, formTask.values, requestLanguage);
       if (formTask && formTask.index === null) return {
         reply: "Which DBest form do you need? I can open PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair, or Job forms.",
         action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } }
@@ -1106,12 +1116,12 @@
         // form or explicitly ask to browse forms; never infer it from the plan.
         var form = internalFormMatch(text);
         if (!form) return null;
-        if (form.index !== null) return serviceFormHandoff(form.id, form.index, form.title, form.values);
+        if (form.index !== null) return serviceFormHandoff(form.id, form.index, form.title, form.values, detectLanguageCode(text, String(localStorage.getItem("d2_lang") || "en").toLowerCase()));
         return { reply: reply || "Which DBest form do you need?", action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } } };
       }
       if (task === "external_home") {
         var service = String(plan.service || "").toLowerCase(), ext = { flights: "flights", hotels: "flights", insurance: "insurance", mutual_funds: "mf", mf: "mf" }[service];
-        if (ext) return { reply: reply || "I’ll open the configured DBest partner home page. Review its live options and complete the next steps there.", action: { label: "Open partner home page", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(ext, "/"); else openPartnerHomepage(ext); } } };
+        if (ext) return { reply: reply || "I’ll open the configured DBest partner home page. Review its live options and complete the next steps there.", action: { autoStart: true, label: "Open partner home page", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(ext, "/"); else openPartnerHomepage(ext); } } };
       }
     }
     return { reply: reply || "I understand the request, but need one more detail to open the correct DBest flow. What item or service should I use?" };
