@@ -49,7 +49,13 @@
   var head = document.createElement("header");
   head.className = "dbest-saathi-head";
   var title = document.createElement("div");
-  title.innerHTML = "<strong>Genie</strong><small>Hukum mere Aaka</small>";
+  title.className = "dbest-saathi-head-brand";
+  var headMark = document.createElement("span"); headMark.className = "dbest-saathi-head-mark";
+  var headImage = document.createElement("img"); headImage.src = "/dbest-logo.png"; headImage.alt = "DBest"; headImage.draggable = false;
+  headMark.appendChild(headImage);
+  var headCopy = document.createElement("span"); headCopy.className = "dbest-saathi-head-copy";
+  headCopy.innerHTML = "<strong>Genie</strong><small>Hukum mere Aaka</small>";
+  title.append(headMark, headCopy);
   var close = document.createElement("button");
   close.type = "button";
   close.className = "dbest-saathi-close";
@@ -225,9 +231,11 @@
     var chip = document.createElement("button"); chip.type = "button"; chip.textContent = label;
     chip.addEventListener("click", function () { input.value = label; form.requestSubmit(); }); quick.appendChild(chip);
   });
-  var privacy = document.createElement("small");
+  var privacy = document.createElement("details");
   privacy.className = "dbest-saathi-privacy";
-  privacy.textContent = "Never share OTPs or card details. You confirm all bookings and payments.";
+  var privacySummary = document.createElement("summary"); privacySummary.textContent = "Safety & privacy";
+  var privacyCopy = document.createElement("span"); privacyCopy.textContent = "Never share OTPs or card details. You confirm all bookings and payments.";
+  privacy.append(privacySummary, privacyCopy);
   panel.append(head, messages, quick, form, speechStatus, consentRow, privacy);
   document.body.append(launcher, panel);
 
@@ -420,7 +428,7 @@
     bubble.textContent = text;
     row.appendChild(bubble);
     if (type === "assistant" && (window.speechSynthesis && window.SpeechSynthesisUtterance || window.Audio)) {
-      var speak = document.createElement("button"); speak.type = "button"; speak.className = "dbest-saathi-speak"; speak.textContent = "🔊 Listen";
+      var speak = document.createElement("button"); speak.type = "button"; speak.className = "dbest-saathi-speak"; speak.textContent = "🔊";
       var generatedAudio = null, speechFailed = false, deviceFallbackStarted = false;
       speak.setAttribute("aria-label", "Listen to this reply");
       function fallbackToDeviceVoice() {
