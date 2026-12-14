@@ -600,6 +600,20 @@
     Object.keys(params || {}).forEach(function (key) { if (params[key]) query.set(key, params[key]); });
     return "/?" + query.toString();
   }
+  function openSectionHandoff(service) {
+    var target = new URL(makeUrl(service), location.href);
+    if (target.origin !== location.origin) return false;
+    shut();
+    if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.navigate === "function") {
+      window.DBestNativeSaathi.navigate(target.href);
+      return true;
+    }
+    if (typeof window.openService === "function") {
+      window.openService(service);
+      return true;
+    }
+    return false;
+  }
   function parseTime(text) {
     var m = String(text).match(/\b(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b/i);
     if (!m) return "";
@@ -880,7 +894,7 @@
       if (/\b(?:what|which|show|list|browse)\b.{0,24}\b(?:products?|catalogue|catalog)\b|\b(?:products?|catalogue|catalog)\b.{0,20}\bavailable\b/u.test(lower) && !/\b(iphone|samsung|xiaomi|redmi|oneplus|laptop|camera|headphones?|earbuds?|tablet)\b/i.test(lower)) {
         var storeReplies = { en: "I’m opening DBest Store so you can browse the current grocery, food, and digital-product catalogue.", hi: "DBest Store khol raha hoon. Wahan current kirana, food aur digital product catalogue browse karein.", bn: "DBest Store খুলছি। সেখানে বর্তমান grocery, food এবং digital-product catalogue দেখুন।", or: "DBest Store ଖୋଲୁଛି। ସେଠାରେ ଏବେର grocery, food ଓ digital-product catalogue ଦେଖନ୍ତୁ।", ta: "DBest Store-ஐத் திறக்கிறேன். அங்கு தற்போதைய grocery, food, digital product பட்டியலைப் பாருங்கள்.", te: "DBest Store తెరుస్తున్నాను. అక్కడ ప్రస్తుతం ఉన్న grocery, food, digital-product జాబితాను చూడండి." };
         var storeLabels = { en: "Browse DBest Store", hi: "DBest Store dekhein", bn: "DBest Store দেখুন", or: "DBest Store ଦେଖନ୍ତୁ", ta: "DBest Store பார்க்கவும்", te: "DBest Store చూడండి" };
-        return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { autoStart: true, label: storeLabels[requestLanguage] || storeLabels.en, run: function () { shut(); if (typeof window.openService === "function") window.openService("store"); } } };
+        return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { autoStart: true, label: storeLabels[requestLanguage] || storeLabels.en, run: function () { openSectionHandoff("store"); } } };
       }
       if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment|available|availability|in stock|find|search|price of|do you have|iphone|samsung|laptop|headphones|earbuds|mobile)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
         var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile|samsung|xiaomi|redmi|oneplus|tablet|camera)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
@@ -929,7 +943,7 @@
           : requestLanguage === "ta" ? sectionItem.label + " திறக்கவும்"
           : requestLanguage === "te" ? sectionItem.label + " తెరవండి"
           : "Open " + sectionItem.label;
-        return { reply: sectionReply, action: { autoStart: true, label: sectionLabel, run: function () { shut(); if (typeof window.openService === "function") window.openService(sectionItem.id); } } };
+        return { reply: sectionReply, action: { autoStart: true, label: sectionLabel, run: function () { openSectionHandoff(sectionItem.id); } } };
       }
             var genericReplies = {
         en: "I can answer questions about DBest services, products, and membership, or help start a task. What would you like to know or do?",
