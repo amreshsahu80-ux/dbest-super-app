@@ -704,28 +704,19 @@
   function openCabReview(pickup, drop, date, time) {
     shut();
     var draft = window.rideDraft || (window.rideDraft = { pickup: "", pickupCoords: null, drop: "", dropCoords: null, stops: [], distance: 0, schedule: "Now", selected: "" });
-    draft.pickup = pickup; draft.drop = drop; draft.scheduledDate = date; draft.scheduledTime = time;
+    draft.pickup = pickup; draft.pickupCoords = null; draft.drop = drop; draft.dropCoords = null;
+    draft.scheduledDate = date; draft.scheduledTime = time;
     if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time)) {
       var scheduled = new Date(date + "T" + time);
       if (Number.isFinite(scheduled.getTime())) { draft.schedule = "Schedule Later"; draft.scheduledAt = scheduled.toISOString(); }
     }
-    var target = new URL(makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1", saathiConfirm: "1" }), location.href);
+    var target = new URL(makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiFindRides: "1" }), location.href);
     if (target.origin === location.origin && window.history && typeof window.history.replaceState === "function") window.history.replaceState(window.history.state, "", target.pathname + target.search + target.hash);
     var entry = window.DBEST_CAB_ENTRY_CAPTURE;
     if (!entry || typeof entry.open !== "function") { if (typeof window.toast === "function") window.toast("Cab booking could not open. Please retry."); return; }
+    // The cab screen resolves both locations, calculates the real road route and fares,
+    // then shows the available vehicle options. Never auto-select or confirm a vehicle.
     entry.open();
-    var tries = 0, reviewTimer = setInterval(function () {
-      tries++;
-      try {
-        var ui = window.DBEST_CAB_SELECTED_UI;
-        if (ui && typeof ui.confirm === "function" && document.querySelector("#cab6Book")) {
-          clearInterval(reviewTimer);
-          ui.confirm("auto");
-          return;
-        }
-      } catch (_) {}
-      if (tries >= 75) clearInterval(reviewTimer);
-    }, 400);
   }
   function parseTime(text) {
     var m = String(text).match(/\b(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b/i);
@@ -825,11 +816,19 @@
         or: ["NJ Wealth ଖୋଲୁଛି। ସେଠାରେ ମ୍ୟୁଚୁଆଲ୍ ଫଣ୍ଡ ସୂଚନା ଓ ଅଧିକାରିକ ଦଲିଲ ଦେଖନ୍ତୁ। Genie ଆପଣଙ୍କ ପାଇଁ ନିବେଶ ବାଛିବ ନାହିଁ କିମ୍ବା କରିବ ନାହିଁ।", "NJ Wealth ଖୋଲନ୍ତୁ"],
         ta: ["NJ Wealth-ஐத் திறக்கிறேன். அங்கு மியூச்சுவல் ஃபண்ட் தகவல் மற்றும் அதிகாரப்பூர்வ ஆவணங்களைப் பாருங்கள். Genie உங்களுக்காக முதலீட்டைத் தேர்வு செய்யாது.", "NJ Wealth திறக்கவும்"],
         te: ["NJ Wealth తెరుస్తున్నాను. అక్కడ మ్యూచువల్ ఫండ్ సమాచారం, అధికారిక పత్రాలను పరిశీలించండి. Genie మీ తరఫున పెట్టుబడిని ఎంచుకోదు.", "NJ Wealth తెరవండి"]
+      },
+      flights: {
+        en: ["I’m opening DBestfly for flights, hotels, and holiday packages. Review live availability and prices there before continuing.", "Continue to DBestfly"],
+        hi: ["मैं उड़ानों, होटलों और हॉलिडे पैकेज के लिए DBestfly खोल रहा हूँ। आगे बढ़ने से पहले वहाँ उपलब्धता और कीमतें देखें।", "DBestfly खोलें"],
+        bn: ["ফ্লাইট, হোটেল ও হলিডে প্যাকেজের জন্য DBestfly খুলছি। এগোনোর আগে সেখানে উপলভ্যতা ও দাম দেখে নিন।", "DBestfly খুলুন"],
+        or: ["ବିମାନ, ହୋଟେଲ୍ ଓ ଛୁଟି ପ୍ୟାକେଜ୍ ପାଇଁ DBestfly ଖୋଲୁଛି। ଆଗକୁ ବଢ଼ିବା ପୂର୍ବରୁ ଉପଲବ୍ଧତା ଓ ଦାମ ଦେଖନ୍ତୁ।", "DBestfly ଖୋଲନ୍ତୁ"],
+        ta: ["விமானம், ஹோட்டல், விடுமுறைப் பேக்கேஜ்களுக்கு DBestfly-ஐத் திறக்கிறேன். தொடரும் முன் கிடைக்கும் வசதிகளையும் விலையையும் பாருங்கள்.", "DBestfly திறக்கவும்"],
+        te: ["విమానాలు, హోటళ్లు, హాలిడే ప్యాకేజీల కోసం DBestfly తెరుస్తున్నాను. కొనసాగించే ముందు అందుబాటు, ధరలను చూడండి.", "DBestfly తెరవండి"]
       }
     };
     var entry = copy[kind], chosen = entry && (entry[language] || entry.en);
     if (!chosen) return { reply: "", action: null };
-    var id = kind === "insurance" ? "insurance" : "mf";
+    var id = kind === "insurance" ? "insurance" : kind === "mf" ? "mf" : "flights";
     return { reply: chosen[0], action: { autoStart: true, label: chosen[1], run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(id, "/"); else openPartnerHomepage(id); } } };
   }
   function serviceFormHandoff(id, index, title, values, language) {
@@ -959,15 +958,9 @@
         var membershipReply = wantsAdvice ? (membershipAdviceReplies[requestLanguage] || membershipAdviceReplies.en) : (membershipReplies[requestLanguage] || membershipReplies.en);
         return { reply: membershipReply, action: { autoStart: true, label: membershipLabels[requestLanguage] || membershipLabels.en, url: "/membership-choose-final.html?lang=" + encodeURIComponent(requestLanguage) } };
       }
-      if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s hotel booking flow. Review the requested dates, live hotel options, guest details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { autoStart: true, label: "Continue to hotel booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
-      }
-      if (/(tour packages?|holiday packages?|travel packages?|holiday)|टूर पैकेज|छुट्टी पैकेज/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s holiday package flow. Review the requested destination, dates, package details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { autoStart: true, label: "Continue to holiday packages", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
-      }
-      if (/\b(flight|air ticket|book.{0,18}flight)\b|उड़ान|हवाई जहाज़|விமானம்|విమాన/u.test(lower)) {
-        return { reply: "I’ll open DBestfly’s flight booking flow. Review the requested route, dates, live fares, passenger details, and final price there. Continue to the payment page yourself; Genie will stop before payment.", action: { label: "Continue to flight booking", run: function () { shut(); if (currentSessionToken() && typeof window.externalGo === "function") window.externalGo("flights","/"); else window.open("https://www.dbestfly.com/", "_blank", "noopener"); } } };
-      }
+      if (/\b(hotel|hotels|accommodation|stay|room booking)\b|होटल|हॉटेल/u.test(lower)) return partnerHandoff("flights", requestLanguage);
+      if (/\b(tour packages?|holiday packages?|travel packages?|holiday)\b|टूर पैकेज|छुट्टी पैकेज/u.test(lower)) return partnerHandoff("flights", requestLanguage);
+      if (/\b(flight|air ticket|book.{0,18}flight)\b|उड़ान|हवाई जहाज़|விமானம்|విమాన/u.test(lower)) return partnerHandoff("flights", requestLanguage);
       if (isCab(text) || pendingRide) {
         var route = routeFrom(text) || pendingRide;
         var time = parseTime(text) || pendingRide && pendingRide.time || "";
@@ -982,7 +975,7 @@
         var mealItems = parseMarketItems(text);
         if (mealItems.length) return marketOrderAction("restaurant", mealItems, requestLanguage);
       }
-      if (/(mutuals+funds?|sip|investment|invest|njs+wealth)|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return partnerHandoff("mf", requestLanguage);
+      if (/\b(mutual\s+funds?|sip|investment|invest|nj\s*wealth)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return partnerHandoff("mf", requestLanguage);
       if (/\b(insurance|insurance\s+dekho|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return partnerHandoff("insurance", requestLanguage);
       var homeTask = homeServiceMatch(text);
       if (homeTask) return homeServiceHandoff(homeTask);
@@ -1133,7 +1126,7 @@
     if (busy) return;
     var text = input.value.trim();
     if (!text || text.length > 500) return;
-    var userLanguage = detectLanguageCode(text, pendingVoiceLanguage || "en");
+    var userLanguage = detectLanguageCode(text, pendingVoiceLanguage || String(localStorage.getItem("d2_lang") || "en").toLowerCase());
     pendingVoiceLanguage = "";
     if (recognition && microphone.classList.contains("listening")) recognition.stop();
     input.value = "";
