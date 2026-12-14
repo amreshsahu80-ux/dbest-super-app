@@ -4032,7 +4032,7 @@ async function dbestLoadPublishedVendorOffers(type){
   try{const requested=JSON.parse(new URLSearchParams(location.search).get('saathiItems')||'[]');if(Array.isArray(requested))requestedQueries=requested.map(item=>String(item&&item.query||'').trim()).filter(Boolean)}catch(_){ }
   const searchTerms=requestedQueries.length?requestedQueries:[String(marketState?.search||'').trim()].filter(Boolean);
   const normalizeSearch=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-  const visibleItems=(Array.isArray(data.items)?data.items:[]).filter(offer=>!searchTerms.length||searchTerms.some(term=>{const haystack=normalizeSearch([offer.name,offer.vendorName,offer.category,offer.brand,offer.sku].join(' ')),tokens=normalizeSearch(term).split(/\s+/).filter(Boolean);return tokens.length&&tokens.every(token=>haystack.split(/\s+/).some(word=>word===token||word.startsWith(token)))}));
+  const visibleItems=(Array.isArray(data.items)?data.items:[]).filter(offer=>!searchTerms.length||searchTerms.some(term=>{const haystack=normalizeSearch([offer.name,offer.vendorName,offer.category,offer.brand,offer.sku].join(' ')),tokens=normalizeSearch(term).split(/\s+/).filter(token=>!['cooking','edible','refined','pure','premium','organic','fresh'].includes(token));return tokens.length&&tokens.every(token=>haystack.split(/\s+/).some(word=>word===token||word.startsWith(token)))}));
   window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:false,items:visibleItems,error:''};
   host.replaceChildren();
   if(!visibleItems.length){const empty=document.createElement('div');empty.className='notice';empty.textContent=searchTerms.length?'No nearby eligible offers match the requested items. Try the DBest Master Catalogue below or change your search.':'No nearby eligible offers found yet.';host.appendChild(empty)}
@@ -4084,7 +4084,7 @@ window.DBEST_SAATHI_PREPARE_CHECKOUT=async function(type,requests){
  const plural=token=>token.length>3&&token.endsWith('s')?token.slice(0,-1):token;
  const chosen=[];
  for(const request of requests){
-  const query=normalize(request&&request.query),tokens=query.split(/\\s+/).filter(Boolean).map(plural);
+  const query=normalize(request&&request.query),tokens=query.split(/\\s+/).filter(token=>!['cooking','edible','refined','pure','premium','organic','fresh'].includes(token)).map(plural);
   if(!tokens.length)return false;
   const matches=state.items.filter(offer=>{
    const name=normalize(offer&&offer.name),stock=Number(offer&&offer.stock),price=Number(offer&&offer.price),distance=Number(offer&&offer.distanceKm);
