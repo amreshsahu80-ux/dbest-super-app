@@ -42,7 +42,7 @@ import java.util.UUID;
 
 public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://dbest4u.com/";
-    private static final int WEBVIEW_CACHE_SCHEMA = 13;
+    private static final int WEBVIEW_CACHE_SCHEMA = 14;
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
@@ -222,12 +222,12 @@ public class MainActivity extends ComponentActivity {
 
         SharedPreferences webState = getSharedPreferences("dbest_webview_state", MODE_PRIVATE);
         boolean refreshWebView = webState.getInt("cache_schema", -1) != WEBVIEW_CACHE_SCHEMA;
-        if (savedInstanceState != null && !refreshWebView) webView.restoreState(savedInstanceState);
-        else {
-            if (refreshWebView) webView.clearCache(true);
-            Uri incoming = getIntent() != null ? getIntent().getData() : null;
-            webView.loadUrl(incoming != null && isDbest(incoming) ? incoming.toString() : HOME);
-        }
+        // Always start a normal app launch at the customer home page. Restoring a
+        // saved WebView can reopen a previous member dashboard or inner section
+        // over the home screen after Android recreates the activity.
+        if (refreshWebView) webView.clearCache(true);
+        Uri incoming = getIntent() != null ? getIntent().getData() : null;
+        webView.loadUrl(incoming != null && isDbest(incoming) ? incoming.toString() : HOME);
         if (refreshWebView) webState.edit().putInt("cache_schema", WEBVIEW_CACHE_SCHEMA).apply();
 
         getOnBackPressedDispatcherCompat();
