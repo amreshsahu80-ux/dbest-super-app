@@ -96,3 +96,38 @@
   .dbest-saathi-panel{right:10px;bottom:calc(env(safe-area-inset-bottom) + 68px);width:calc(100vw - 20px);height:min(60dvh,440px);max-height:calc(100dvh - 100px);border-radius:20px}
   .dbest-saathi-panel:focus-within{height:min(68dvh,490px);max-height:calc(100dvh - 84px)}
 }
+
+/* Refined Genie chat window */
+.dbest-saathi-panel{
+  width:min(370px,calc(100vw - 24px));
+  height:min(460px,calc(100dvh - 112px));
+  border:1px solid #dce6f3;
+  border-radius:22px;
+  background:linear-gradient(160deg,#fff 0%,#f8fbff 100%);
+  box-shadow:0 18px 54px rgba(17,45,86,.24);
+}
+.dbest-saathi-head{padding:11px 14px;background:rgba(246,249,254,.96)}
+.dbest-saathi-head-brand{display:flex;align-items:center;gap:10px}
+.dbest-saathi-head-mark{display:flex;width:36px;height:36px;align-items:center;justify-content:center;overflow:hidden;border:1px solid #dce6f3;border-radius:11px;background:#fff}
+.dbest-saathi-head-mark img{display:block;width:31px;height:31px;object-fit:contain}
+.dbest-saathi-head-copy strong{font-size:17px}
+.dbest-saathi-head-copy small{margin-top:1px;font-size:11px}
+.dbest-saathi-messages{padding:12px;gap:8px}
+.dbest-saathi-message{max-width:91%}
+.dbest-saathi-message>div{padding:10px 12px;border-radius:15px;line-height:1.4}
+.dbest-saathi-speak{width:32px;height:30px;padding:0;font-size:15px}
+.dbest-saathi-quick{gap:7px;padding:8px 10px}
+.dbest-saathi-quick button{padding:7px 10px;font-size:12px}
+.dbest-saathi-form{gap:6px;padding:9px 10px}
+.dbest-saathi-form input{padding:10px 11px;font-size:14px}
+.dbest-saathi-form button{padding:0 13px}
+.dbest-saathi-consent{padding:0 12px 6px;font-size:11px}
+.dbest-saathi-privacy{padding:0 12px 9px;font-size:10px}
+.dbest-saathi-privacy summary{width:max-content;cursor:pointer;list-style:none;color:#718098}
+.dbest-saathi-privacy summary::-webkit-details-marker{display:none}
+.dbest-saathi-privacy summary:after{content:"  ⓘ";color:#1769d2}
+.dbest-saathi-privacy span{display:block;margin-top:5px;line-height:1.35}
+@media(max-width:520px){
+  .dbest-saathi-panel{right:10px;bottom:calc(env(safe-area-inset-bottom) + 68px);width:calc(100vw - 20px);height:min(56dvh,410px);max-height:calc(100dvh - 100px);border-radius:20px}
+  .dbest-saathi-panel:focus-within{height:min(65dvh,470px);max-height:calc(100dvh - 84px)}
+}
