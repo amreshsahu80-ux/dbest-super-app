@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const V='20261211-global-back-nav-v6-app-back';
+const V='20261214-global-back-nav-v7-left-swipe';
 if(window.DBEST_GLOBAL_BACK_NAV&&window.DBEST_GLOBAL_BACK_NAV.version===V)return;
 function visible(el){if(!el||!el.isConnected)return false;const s=getComputedStyle(el),r=el.getBoundingClientRect();return s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)!==0&&r.width>0&&r.height>0;}
 function isRootPath(){const p=String(location.pathname||'/').replace(/\/+$/,'')||'/';return p==='/'||p==='/index.html'||p==='/index-26.html';}
@@ -15,5 +15,10 @@ function refresh(){requestAnimationFrame(function(){ensureButton();placeLanguage
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});else refresh();
 new MutationObserver(refresh).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});
 window.addEventListener('popstate',refresh);window.addEventListener('pageshow',refresh);window.addEventListener('hashchange',refresh);window.addEventListener('resize',refresh,{passive:true});
-window.DBEST_GLOBAL_BACK_NAV={version:V,back:goBack,refresh:refresh,swipeBack:false};
+function swipeExcluded(target){if(!target||!target.closest)return true;if(target.closest('input,textarea,select,[contenteditable="true"],canvas,iframe,video,[data-no-swipe],.gm-style,.google-map,.carousel,.swiper,button,a,[role="button"]'))return true;for(let el=target.parentElement;el&&el!==document.body;el=el.parentElement){const s=getComputedStyle(el);if(/auto|scroll/.test(s.overflowX)&&el.scrollWidth>el.clientWidth+8)return true;}return false;}
+let swipeStart=null;
+document.addEventListener('touchstart',function(e){if(!e.touches||e.touches.length!==1){swipeStart=null;return;}const t=e.touches[0];swipeStart=swipeExcluded(t.target)?null:{x:t.clientX,y:t.clientY,at:Date.now()};},{passive:true,capture:true});
+document.addEventListener('touchend',function(e){if(!swipeStart||!e.changedTouches||!e.changedTouches.length){swipeStart=null;return;}const t=e.changedTouches[0],dx=t.clientX-swipeStart.x,dy=t.clientY-swipeStart.y,elapsed=Date.now()-swipeStart.at;const active=deepView();swipeStart=null;if(active&&dx<=-76&&Math.abs(dx)>Math.abs(dy)*1.35&&elapsed<1000)goBack();},{passive:true,capture:true});
+document.addEventListener('touchcancel',function(){swipeStart=null;},{passive:true,capture:true});
+window.DBEST_GLOBAL_BACK_NAV={version:V,back:goBack,refresh:refresh,swipeBack:true};
 })();
