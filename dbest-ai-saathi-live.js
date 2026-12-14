@@ -8,7 +8,7 @@
   var pendingRide = null, pendingMarket = null;
   var styles = document.createElement("link");
   styles.rel = "stylesheet";
-  styles.href = "/dbest-ai-saathi-live.css?v=20261212-genie-consolidated-v2";
+  styles.href = "/dbest-ai-saathi-live.css?v=20261214-genie-clean-v1";
   document.head.appendChild(styles);
 
   var launcher = document.createElement("button");
@@ -217,17 +217,17 @@
   var consent = document.createElement("input"); consent.type = "checkbox";
   try { consent.checked = localStorage.getItem("dbest_genie_ai_consent") === "1"; } catch (_) {}
   consent.addEventListener("change", function () { try { if (consent.checked) localStorage.setItem("dbest_genie_ai_consent", "1"); else localStorage.removeItem("dbest_genie_ai_consent"); } catch (_) {} });
-  consentRow.append(consent, document.createTextNode("Enable smart replies & natural voice (shares text/audio with DBest AI Gateway)."));
+  consentRow.append(consent, document.createTextNode("AI replies & voice · DBest AI Gateway"));
   var conversationHistory = [];
   var quick = document.createElement("nav");
   quick.className = "dbest-saathi-quick";
-  ["Book a cab", "Book a hotel", "Order groceries", "Find insurance", "Explore mutual funds"].forEach(function (label) {
+  ["Book a cab", "Order groceries", "Home service"].forEach(function (label) {
     var chip = document.createElement("button"); chip.type = "button"; chip.textContent = label;
     chip.addEventListener("click", function () { input.value = label; form.requestSubmit(); }); quick.appendChild(chip);
   });
   var privacy = document.createElement("small");
   privacy.className = "dbest-saathi-privacy";
-  privacy.textContent = "Never share passwords, OTPs, or card details. You confirm bookings and payments.";
+  privacy.textContent = "Never share OTPs or card details. You confirm all bookings and payments.";
   panel.append(head, messages, quick, form, speechStatus, consentRow, privacy);
   document.body.append(launcher, panel);
 
