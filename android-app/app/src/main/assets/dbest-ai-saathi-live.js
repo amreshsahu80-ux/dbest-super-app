@@ -864,13 +864,29 @@
     if (/\b(ac service|ac repair|air conditioner|ac mechanic|air conditioning)\b|एसी|एयर कंडीशन/u.test(s)) return { index: 4, request: /install/u.test(s) ? "Installation" : /uninstall/u.test(s) ? "Uninstallation" : /not cooling|cooling issue|ठंडा/u.test(s) ? "Not Cooling" : /leak/u.test(s) ? "Water Leakage" : /gas/u.test(s) ? "Gas / Cooling Check" : /noise|electrical/u.test(s) ? "Noise / Electrical Issue" : "AC General Service" };
     return null;
   }
-  function homeServiceHandoff(match) {
-    var titles = ["Maid / House Help", "Electrician", "Plumber", "Refrigerator Mechanic", "AC Mechanic"];
+  function homeServiceHandoff(match, language) {
+    var names = {
+      en: ["Maid / House Help", "Electrician", "Plumber", "Refrigerator Mechanic", "AC Mechanic"],
+      hi: ["घरेलू सहायक", "इलेक्ट्रीशियन", "प्लंबर", "फ्रिज मैकेनिक", "AC मैकेनिक"],
+      bn: ["গৃহসহায়ক", "ইলেকট্রিশিয়ান", "প্লাম্বার", "ফ্রিজ মেকানিক", "এসি মেকানিক"],
+      or: ["ଘରୋଇ ସହାୟକ", "ଇଲେକ୍ଟ୍ରିସିଆନ୍", "ପ୍ଲମ୍ବର୍", "ଫ୍ରିଜ୍ ମେକାନିକ୍", "ଏସି ମେକାନିକ୍"],
+      ta: ["வீட்டு உதவியாளர்", "எலக்ட்ரீஷியன்", "பிளம்பர்", "குளிர்சாதனப் பெட்டி மெக்கானிக்", "ஏசி மெக்கானிக்"],
+      te: ["గృహ సహాయకుడు", "ఎలక్ట్రీషియన్", "ప్లంబర్", "ఫ్రిజ్ మెకానిక్", "ఏసీ మెకానిక్"]
+    };
+    var copy = {
+      en: ["I’ve opened the {service} request. There is no upfront service charge. Review the address, visit time, issue, and any applicable charge before submitting.", "Open {service} request"],
+      hi: ["मैंने {service} सेवा अनुरोध खोला है। पहले से कोई सेवा शुल्क नहीं है। भेजने से पहले पता, समय, समस्या और लागू शुल्क जाँचें।", "{service} अनुरोध खोलें"],
+      bn: ["আমি {service} পরিষেবার অনুরোধ খুলেছি। আগে থেকে কোনো পরিষেবা চার্জ নেই। জমা দেওয়ার আগে ঠিকানা, সময়, সমস্যা ও প্রযোজ্য চার্জ দেখে নিন।", "{service} অনুরোধ খুলুন"],
+      or: ["ମୁଁ {service} ସେବା ଅନୁରୋଧ ଖୋଲିଛି। ପୂର୍ବରୁ କୌଣସି ସେବା ଶୁଳ୍କ ନାହିଁ। ଦାଖଲ ପୂର୍ବରୁ ଠିକଣା, ସମୟ, ସମସ୍ୟା ଓ ଲାଗୁ ଶୁଳ୍କ ଯାଞ୍ଚ କରନ୍ତୁ।", "{service} ଅନୁରୋଧ ଖୋଲନ୍ତୁ"],
+      ta: ["{service} சேவை கோரிக்கையைத் திறந்துள்ளேன். முன்பணம் சேவை கட்டணம் இல்லை. சமர்ப்பிக்கும் முன் முகவரி, வருகை நேரம், பிரச்சினை மற்றும் பொருந்தும் கட்டணத்தைச் சரிபார்க்கவும்.", "{service} கோரிக்கையைத் திறக்கவும்"],
+      te: ["{service} సేవా అభ్యర్థనను తెరిచాను. ముందస్తు సేవా ఛార్జీ లేదు. సమర్పించే ముందు చిరునామా, సమయం, సమస్య, వర్తించే ఛార్జీని పరిశీలించండి.", "{service} అభ్యర్థన తెరవండి"]
+    };
+    var service = (names[language] || names.en)[match.index], text = (copy[language] || copy.en);
     return {
-      reply: "I’ve opened the " + titles[match.index] + " request. The form has no upfront service charge; DBest confirms the professional, visit timing, and applicable charge before work begins. Complete and review the address, date, time, and issue, then submit the request.",
+      reply: text[0].replace("{service}", service),
       action: {
         autoStart: true,
-        label: "Open " + titles[match.index] + " request",
+        label: text[1].replace("{service}", service),
         run: function () {
           shut();
           var openForm = function () {
@@ -978,17 +994,33 @@
       if (/\b(mutual\s+funds?|sip|investment|invest|nj\s*wealth)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return partnerHandoff("mf", requestLanguage);
       if (/\b(insurance|insurance\s+dekho|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return partnerHandoff("insurance", requestLanguage);
       var homeTask = homeServiceMatch(text);
-      if (homeTask) return homeServiceHandoff(homeTask);
+      if (homeTask) return homeServiceHandoff(homeTask, requestLanguage);
       var formTask = internalFormMatch(text);
       if (formTask && formTask.index !== null) return serviceFormHandoff(formTask.id, formTask.index, formTask.title, formTask.values, requestLanguage);
-      if (formTask && formTask.index === null) return {
-        reply: "Which DBest form do you need? I can open PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair, or Job forms.",
-        action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } }
-      };
-      if (/\b(home job|home service|local service|electrician|plumber|maid|house help|refrigerator repair|ac repair)\b|बिजली|प्लंबर|कामवाली/u.test(lower)) return {
-        reply: "Which local service do you need—electrician, plumber, maid / house help, refrigerator mechanic, or AC mechanic?",
-        action: { label: "Browse Home Jobs & Local Services", run: function () { shut(); if (typeof window.openService === "function") window.openService("jobs"); } }
-      };
+      if (formTask && formTask.index === null) {
+        var formPrompts = {
+          en: ["Which DBest form do you need? I can open PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair, or Job forms.", "Browse DBest forms"],
+          hi: ["आपको कौन-सा DBest फॉर्म चाहिए? मैं PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair या Job फॉर्म खोल सकता हूँ।", "DBest फॉर्म देखें"],
+          bn: ["আপনার কোন DBest ফর্মটি দরকার? PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair বা Job ফর্ম খুলতে পারি।", "DBest ফর্ম দেখুন"],
+          or: ["ଆପଣଙ୍କୁ କେଉଁ DBest ଫର୍ମ ଦରକାର? PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair କିମ୍ବା Job ଫର୍ମ ଖୋଲିପାରିବି।", "DBest ଫର୍ମ ଦେଖନ୍ତୁ"],
+          ta: ["எந்த DBest படிவம் தேவை? PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair அல்லது Job படிவத்தைத் திறக்கலாம்.", "DBest படிவங்களைப் பாருங்கள்"],
+          te: ["మీకు ఏ DBest ఫారం కావాలి? PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair లేదా Job ఫారాన్ని తెరవగలను.", "DBest ఫారాలు చూడండి"]
+        };
+        var formPrompt = formPrompts[requestLanguage] || formPrompts.en;
+        return { reply: formPrompt[0], action: { autoStart: true, label: formPrompt[1], run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } } };
+      }
+      if (/\b(home job|home service|local service|electrician|plumber|maid|house help|refrigerator repair|ac repair)\b|बिजली|प्लंबर|कामवाली/u.test(lower)) {
+        var jobPrompts = {
+          en: ["Which local service do you need—electrician, plumber, maid / house help, refrigerator mechanic, or AC mechanic?", "Browse Home Jobs & Local Services"],
+          hi: ["आपको कौन-सी स्थानीय सेवा चाहिए—इलेक्ट्रीशियन, प्लंबर, घरेलू सहायक, फ्रिज मैकेनिक या AC मैकेनिक?", "होम जॉब और स्थानीय सेवाएँ देखें"],
+          bn: ["কোন স্থানীয় পরিষেবা দরকার—ইলেকট্রিশিয়ান, প্লাম্বার, গৃহসহায়ক, ফ্রিজ মেকানিক না এসি মেকানিক?", "হোম জব ও স্থানীয় পরিষেবা দেখুন"],
+          or: ["ଆପଣଙ୍କୁ କେଉଁ ସ୍ଥାନୀୟ ସେବା ଦରକାର—ଇଲେକ୍ଟ୍ରିସିଆନ୍, ପ୍ଲମ୍ବର୍, ଘରୋଇ ସହାୟକ, ଫ୍ରିଜ୍ କିମ୍ବା ଏସି ମେକାନିକ୍?", "ହୋମ୍ ଜବ୍ ଓ ସ୍ଥାନୀୟ ସେବା ଦେଖନ୍ତୁ"],
+          ta: ["எந்த உள்ளூர் சேவை தேவை—எலக்ட்ரீஷியன், பிளம்பர், வீட்டு உதவியாளர், ஃபிரிட்ஜ் மெக்கானிக் அல்லது ஏசி மெக்கானிக்?", "Home Jobs மற்றும் உள்ளூர் சேவைகளைப் பாருங்கள்"],
+          te: ["ఏ స్థానిక సేవ కావాలి—ఎలక్ట్రీషియన్, ప్లంబర్, గృహ సహాయకుడు, ఫ్రిజ్ మెకానిక్ లేదా ఏసీ మెకానిక్?", "హోమ్ జాబ్స్, స్థానిక సేవలు చూడండి"]
+        };
+        var jobPrompt = jobPrompts[requestLanguage] || jobPrompts.en;
+        return { reply: jobPrompt[0], action: { autoStart: true, label: jobPrompt[1], run: function () { shut(); if (typeof window.openService === "function") window.openService("jobs"); } } };
+      }
       if (/\b(?:what|which|show|list|browse)\b.{0,24}\b(?:products?|catalogue|catalog)\b|\b(?:products?|catalogue|catalog)\b.{0,20}\bavailable\b/u.test(lower) && !/\b(iphone|samsung|xiaomi|redmi|oneplus|laptop|camera|headphones?|earbuds?|tablet)\b/i.test(lower)) {
         var storeReplies = { en: "I’m opening DBest Store so you can browse the current grocery, food, and digital-product catalogue.", hi: "DBest Store khol raha hoon. Wahan current kirana, food aur digital product catalogue browse karein.", bn: "DBest Store খুলছি। সেখানে বর্তমান grocery, food এবং digital-product catalogue দেখুন।", or: "DBest Store ଖୋଲୁଛି। ସେଠାରେ ଏବେର grocery, food ଓ digital-product catalogue ଦେଖନ୍ତୁ।", ta: "DBest Store-ஐத் திறக்கிறேன். அங்கு தற்போதைய grocery, food, digital product பட்டியலைப் பாருங்கள்.", te: "DBest Store తెరుస్తున్నాను. అక్కడ ప్రస్తుతం ఉన్న grocery, food, digital-product జాబితాను చూడండి." };
         var storeLabels = { en: "Browse DBest Store", hi: "DBest Store dekhein", bn: "DBest Store দেখুন", or: "DBest Store ଦେଖନ୍ତୁ", ta: "DBest Store பார்க்கவும்", te: "DBest Store చూడండి" };
@@ -1102,7 +1134,7 @@
         if (!pickup || !drop || !time || !date) { pendingRide = { pickup: pickup, drop: drop, time: time, date: date }; return { reply: reply || (!pickup || !drop ? "Where should the cab pick you up and drop you?" : !time ? "What pickup time should I use?" : "What date should I schedule it for? You can say today, tomorrow, or give a date.") }; }
         pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { autoStart: true, label: "Review cab options", run: function () { openCabReview(pickup, drop, date, time); } } };
       }
-      if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home); }
+      if (task === "home_service") { var home = homeServiceMatch(text) || homeServiceMatch(String(plan.service || "")); if (home) return homeServiceHandoff(home, detectLanguageCode(text, String(localStorage.getItem("d2_lang") || "en").toLowerCase())); }
       if (task === "dbest_form") {
         // The language planner can confuse a general service request with a
         // form. Only honor that plan when the user's own words name a DBest
