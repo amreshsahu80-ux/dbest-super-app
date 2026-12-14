@@ -26,7 +26,9 @@ jobs:
         run: gradle :app:bundleRelease
       - name: Read release version
         id: version
-        run: echo "name=$(sed -n "s/.*versionName '\\([^']*\\)'.*/\\1/p" app/build.gradle)" >> "$GITHUB_OUTPUT"
+        run: |
+          VERSION_NAME=$(grep "versionName" app/build.gradle | cut -d "'" -f 2)
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
       - name: Validate bundle with Google bundletool
         run: |
           curl --fail --silent --show-error --location -o /tmp/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
