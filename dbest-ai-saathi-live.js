@@ -908,9 +908,14 @@
         var storeLabels = { en: "Browse DBest Store", hi: "DBest Store dekhein", bn: "DBest Store দেখুন", or: "DBest Store ଦେଖନ୍ତୁ", ta: "DBest Store பார்க்கவும்", te: "DBest Store చూడండి" };
         return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { autoStart: true, label: storeLabels[requestLanguage] || storeLabels.en, run: function () { shut(); if (typeof window.openService === "function") window.openService("store"); } } };
       }
-      if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment|available|availability|in stock|find|search|price of|do you have|iphone|samsung|laptop|headphones|earbuds|mobile)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
+      // Treat a short list of concrete products as a shopping request even
+      // when the user omits an imperative (for example, "rice and cooking oil").
+      // Questions and information requests continue through the answer path.
+      var bareItems = parseMarketItems(text);
+      var bareProductList = bareItems.length >= 2 && !/\b(?:what|which|why|how|when|who|is|are|does|do|can|could|tell me|explain|meaning|benefit|benefits|price|cost)\b/i.test(lower);
+      if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment|available|availability|in stock|find|search|price of|do you have|iphone|samsung|laptop|headphones|earbuds|mobile)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower) || bareProductList) {
         var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile|samsung|xiaomi|redmi|oneplus|tablet|camera)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
-        var items = parseMarketItems(text);
+        var items = bareProductList ? bareItems : parseMarketItems(text);
         if (!items.length) {
           pendingMarket = { type: type };
           return { reply: "Which exact items and quantities should I find? For example: “2 kg rice, 1 kg sugar, and 1 litre milk.” I’ll match available nearby sellers and take you to checkout for review." };
