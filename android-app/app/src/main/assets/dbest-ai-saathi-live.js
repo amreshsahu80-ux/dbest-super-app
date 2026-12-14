@@ -744,39 +744,6 @@
     var drop = match[2].trim().replace(/[,.!?।]+$/, "");
     return pickup.length >= 2 && pickup.length <= 100 && drop.length >= 2 && drop.length <= 100 ? { pickup: pickup, drop: drop } : null;
   }
-  function parseMarketItems(text) {
-    var parts = String(text || "")
-      .replace(/^\s*(?:(?:do you have|is there|are there|find(?: me)?|show(?: me)?|search(?: for)?|what is the price of|price of|available)\s+)/i, "").replace(/^\s*(?:a|an|the)\s+/i, "")
-      .replace(/\bchawal\b|चावल/giu,"rice").replace(/\bchini\b|चीनी/giu,"sugar")
-      .replace(/\bdoodh\b|दूध/giu,"milk").replace(/\baata\b|आटा/giu,"atta")
-      .replace(/\btel\b|तेल/giu,"oil").replace(/\bsabun\b|साबुन/giu,"soap")
-      .split(/[,;+&]|\b(?:and|or|aur|evam)\b|और|तथा/giu);
-    return parts.map(function (part) {
-      var s = String(part || "").replace(/\b(?:please|order|buy|purchase|get|deliver|send|i|we|want|need|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|mujhe|main|mere|ghar|ke|liye|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|ऑर्डर|किराना|दवा|दवाइयाँ|दवाइयां|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)\b/giu, " ").replace(/:/g, " ").replace(/^[\s,-]+|[\s,-]+$/g, "").replace(/\s+/g, " ").trim(), qty = 1, m;
-      m = s.match(/^\s*(\d+)\s*(?:x|×)\s*/i);
-      if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
-      else {
-        m = s.match(/^\s*(\d+)\s*(?:kg|kgs|l|ltr|litre|liter)\b\s*/i);
-        if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
-        else {
-          m = s.match(/^\s*(\d+)\s+/);
-          if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
-          else {
-            m = s.match(/\s+(\d+)\s*(?:kg|kgs|l|ltr|litre|liter)?\s*$/i);
-            if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(0, m.index); }
-          }
-        }
-      }
-      s = s
-        .replace(/\b(?:i|we|please|mujhe|main|mere|ghar|ke|liye|want|need|to|order|buy|purchase|get|deliver|send|the|some|my|home|grocery|groceries|marketplace|of|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|item|items|product|products|thoda|kuch)\b/giu, " ")
-        .replace(/(?:किराना|दवा|दवाइयाँ|दवाइयां|ऑर्डर|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)/gu, " ")
-        .replace(/\b\d+(?:\.\d+)?\s*(?:g|gm|gram|grams|ml|pcs?|pieces?|packs?|packets?|boxes?)\b/giu, " ")
-        .replace(/\b(?:kg|kgs|g|gm|gram|grams|l|ltr|litre|liter|ml|pcs?|pieces?|packs?|packets?|boxes?)\b/giu, " ")
-        .replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").trim();
-      if (!s || s.length < 2 || /^(?:please|items?|products?)$/i.test(s)) return null;
-      return { query: s.slice(0, 80), qty: qty };
-    }).filter(Boolean).slice(0, 10);
-  }
   function marketOrderAction(type, items, language) {
     var queries = items.map(function (item) { return item.query; });
     var total = items.map(function (item) { return (item.qty > 1 ? item.qty + " × " : "") + item.query; }).join(", ");
@@ -830,6 +797,30 @@
       field.dispatchEvent(new Event("input", { bubbles: true }));
       field.dispatchEvent(new Event("change", { bubbles: true }));
     });
+  }
+  function partnerHandoff(kind, language) {
+    var copy = {
+      insurance: {
+        en: ["I’m opening InsuranceDekho. Review the available policies, coverage, exclusions, waiting periods, and premiums there.", "Continue to InsuranceDekho"],
+        hi: ["मैं InsuranceDekho खोल रहा हूँ। वहाँ उपलब्ध पॉलिसियाँ, कवरेज, अपवाद, प्रतीक्षा अवधि और प्रीमियम देखें।", "InsuranceDekho खोलें"],
+        bn: ["InsuranceDekho খুলছি। সেখানে উপলব্ধ পলিসি, কভারেজ, বর্জন, অপেক্ষার সময় এবং প্রিমিয়াম দেখে নিন।", "InsuranceDekho খুলুন"],
+        or: ["InsuranceDekho ଖୋଲୁଛି। ସେଠାରେ ଉପଲବ୍ଧ ପଲିସି, କଭରେଜ୍, ବାଦ, ଅପେକ୍ଷା ସମୟ ଓ ପ୍ରିମିୟମ୍ ଦେଖନ୍ତୁ।", "InsuranceDekho ଖୋଲନ୍ତୁ"],
+        ta: ["InsuranceDekho-ஐத் திறக்கிறேன். அங்கு உள்ள பாலிசிகள், கவரேஜ், விலக்குகள், காத்திருப்பு காலம், பிரீமியம் ஆகியவற்றைப் பாருங்கள்.", "InsuranceDekho திறக்கவும்"],
+        te: ["InsuranceDekho తెరుస్తున్నాను. అక్కడ పాలసీలు, కవరేజ్, మినహాయింపులు, వేచిచూడాల్సిన కాలం, ప్రీమియం చూడండి.", "InsuranceDekho తెరవండి"]
+      },
+      mf: {
+        en: ["I’m opening NJ Wealth. Review the available mutual fund information and official documents there; Genie won’t choose or place an investment.", "Continue to NJ Wealth"],
+        hi: ["मैं NJ Wealth खोल रहा हूँ। वहाँ म्यूचुअल फंड की जानकारी और आधिकारिक दस्तावेज़ देखें। Genie आपके लिए निवेश नहीं चुनेगा या करेगा।", "NJ Wealth खोलें"],
+        bn: ["NJ Wealth খুলছি। সেখানে মিউচুয়াল ফান্ডের তথ্য ও নথি দেখুন। Genie আপনার হয়ে বিনিয়োগ বেছে নেবে বা করবে না।", "NJ Wealth খুলুন"],
+        or: ["NJ Wealth ଖୋଲୁଛି। ସେଠାରେ ମ୍ୟୁଚୁଆଲ୍ ଫଣ୍ଡ ସୂଚନା ଓ ଅଧିକାରିକ ଦଲିଲ ଦେଖନ୍ତୁ। Genie ଆପଣଙ୍କ ପାଇଁ ନିବେଶ ବାଛିବ ନାହିଁ କିମ୍ବା କରିବ ନାହିଁ।", "NJ Wealth ଖୋଲନ୍ତୁ"],
+        ta: ["NJ Wealth-ஐத் திறக்கிறேன். அங்கு மியூச்சுவல் ஃபண்ட் தகவல் மற்றும் அதிகாரப்பூர்வ ஆவணங்களைப் பாருங்கள். Genie உங்களுக்காக முதலீட்டைத் தேர்வு செய்யாது.", "NJ Wealth திறக்கவும்"],
+        te: ["NJ Wealth తెరుస్తున్నాను. అక్కడ మ్యూచువల్ ఫండ్ సమాచారం, అధికారిక పత్రాలను పరిశీలించండి. Genie మీ తరఫున పెట్టుబడిని ఎంచుకోదు.", "NJ Wealth తెరవండి"]
+      }
+    };
+    var entry = copy[kind], chosen = entry && (entry[language] || entry.en);
+    if (!chosen) return { reply: "", action: null };
+    var id = kind === "insurance" ? "insurance" : "mf";
+    return { reply: chosen[0], action: { label: chosen[1], run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo(id, "/"); else openPartnerHomepage(id); } } };
   }
   function serviceFormHandoff(id, index, title, values) {
     return {
@@ -935,7 +926,7 @@
       if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems, detectLanguageCode(text, "en")); }
     }
     if (context.role === "customer" || context.role === "visitor") {
-      var requestLanguage = detectLanguageCode(text, "en");
+      var requestLanguage = detectLanguageCode(text, String(localStorage.getItem("d2_lang") || "en").toLowerCase());
       if (/\b(membership|member(?:ship)? plans?|member details|membership details|membership benefits|membership fee|membership price|membership cost)\b|सदস্যতা|सदस्यता|உறுப்பினர்|సభ్యత్వం|ಸದಸ್ಯತ್ವ|sadasyata/iu.test(lower)) {
         var membershipReplies = {
           hi: "DBest में Starter मुफ़्त है (बिना KYC और शुल्क; इसमें वॉलेट, कैशबैक या भुगतान नहीं हैं)। Guest ₹49/वर्ष, Promoter ₹299/वर्ष, Prime ₹599 आजीवन और Leader ₹999 आजीवन है। Promoter promotion और earning के लिए, Prime growth और team के लिए, तथा Leader network leadership के लिए है; कमाई की गारंटी नहीं है। नीचे पूरी तुलना देखें।",
@@ -981,6 +972,8 @@
         var mealItems = parseMarketItems(text);
         if (mealItems.length) return marketOrderAction("restaurant", mealItems, requestLanguage);
       }
+      if (/\b(mutual\s+fund|sip|investment|invest|nj\s+wealth)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return partnerHandoff("mf", requestLanguage);
+      if (/\b(insurance|insurance\s+dekho|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return partnerHandoff("insurance", requestLanguage);
       var homeTask = homeServiceMatch(text);
       if (homeTask) return homeServiceHandoff(homeTask);
       var formTask = internalFormMatch(text);
@@ -989,8 +982,6 @@
         reply: "Which DBest form do you need? I can open PAN, Driving Licence, ITR, Certificates, Loans, Rail, Repair, or Job forms.",
         action: { label: "Browse DBest forms", run: function () { shut(); if (typeof window.openService === "function") window.openService("govt"); } }
       };
-      if (/\b(mutual\s+fund|sip|investment|invest)\b|म्यूचुअल फंड|एसआईपी|सिप/u.test(lower)) return { reply: "I’ll open your configured DBest Mutual Funds partner portal. Review the available products and official documents there; I can’t recommend a fund or place an investment. Complete KYC and any investment only in the partner’s official flow.", action: { label: "Continue to Mutual Funds partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("mf","/"); else openPartnerHomepage("mf"); } } };
-      if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open your configured DBest Insurance partner portal. Compare the live options and review policy wording, exclusions, waiting periods, and premium there before deciding.", action: { label: "Continue to Insurance partner", run: function () { shut(); if (typeof window.externalGo === "function") window.externalGo("insurance","/"); else openPartnerHomepage("insurance"); } } };
       if (/\b(home job|home service|local service|electrician|plumber|maid|house help|refrigerator repair|ac repair)\b|बिजली|प्लंबर|कामवाली/u.test(lower)) return {
         reply: "Which local service do you need—electrician, plumber, maid / house help, refrigerator mechanic, or AC mechanic?",
         action: { label: "Browse Home Jobs & Local Services", run: function () { shut(); if (typeof window.openService === "function") window.openService("jobs"); } }
