@@ -1048,9 +1048,16 @@
           if (typeof out.action.run === "function") out.action.run();
           else if (typeof out.action.url === "string") {
             var target = new URL(out.action.url, location.href);
-            if (target.origin === location.origin) { shut(); location.assign(target.href); }
+            if (target.origin === location.origin) {
+              shut();
+              if (window.DBestNativeSaathi && typeof window.DBestNativeSaathi.navigate === "function") {
+                window.DBestNativeSaathi.navigate(target.href);
+              } else {
+                location.assign(target.href);
+              }
+            }
           }
-        } catch (_) {}
+        } catch (error) { console.warn("Genie handoff failed", error); }
       }
     } catch (_) {
       addMessage("I couldn’t verify the signed-in DBest workspace. Refresh your session and try again.", "assistant");

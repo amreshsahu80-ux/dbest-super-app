@@ -281,6 +281,20 @@ public class MainActivity extends ComponentActivity {
             });
         }
 
+        @JavascriptInterface public void navigate(String targetUrl) {
+            runOnUiThread(() -> {
+                if (webView == null || webView.getUrl() == null || targetUrl == null) return;
+                Uri current = Uri.parse(webView.getUrl());
+                Uri target = Uri.parse(targetUrl);
+                String scheme = target.getScheme() == null ? "" : target.getScheme();
+                String currentHost = current.getHost();
+                String targetHost = target.getHost();
+                if (!"https".equalsIgnoreCase(scheme) || !isDbest(current) || !isDbest(target)
+                        || currentHost == null || targetHost == null || !currentHost.equalsIgnoreCase(targetHost)) return;
+                webView.loadUrl(target.toString());
+            });
+        }
+
         @JavascriptInterface public void speak(String text, String language) {
             runOnUiThread(() -> {
                 if (webView.getUrl() != null && isDbest(Uri.parse(webView.getUrl()))) speakNative(text, safeLocale(language));
