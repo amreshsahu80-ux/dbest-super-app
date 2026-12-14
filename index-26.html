@@ -3137,6 +3137,11 @@ function paymentResultScreen(txId,success){
     </div></div>`);
 }
 function externalGo(id,targetPath){
+  // Android WebView partner handoffs must use the owner-configured deeplink and
+  // same-tab navigation; window.open is blocked or loses the configured target.
+  if(targetPath==="/"&&window.DBestNativeSaathi&&["insurance","mf","flights"].includes(String(id))&&typeof window.dbestUniversalExternalGo==="function"){
+    return window.dbestUniversalExternalGo(String(id));
+  }
   if(!requireMember())return;
   let s=services.find(x=>x[0]===id),l=links[id];
   const travelRoutes={"/flight":"https://www.dbestfly.com/flight","/hotel":"https://www.dbestfly.com/hotel","/holiday":"https://www.dbestfly.com/holiday"};
