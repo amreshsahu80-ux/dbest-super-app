@@ -606,19 +606,90 @@
     window.openService(service);
     return true;
   }
-  function openMarketplaceHandoff(type, search, items) {
+  function normalizeSellerName(value) {
+    return String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  function openMarketplaceHandoff(type, search, items, vendorHint) {
     shut();
     if (typeof window.openService !== "function") return;
     window.openService("store");
     setTimeout(function () {
       if (typeof window.DBEST_SAATHI_OPEN_MARKETPLACE !== "function") return;
       window.DBEST_SAATHI_OPEN_MARKETPLACE(type, search);
-      if (Array.isArray(items) && items.length && typeof window.DBEST_SAATHI_PREPARE_CHECKOUT === "function") {
-        Promise.resolve(window.DBEST_SAATHI_PREPARE_CHECKOUT(type, items)).then(function (ok) {
-          if (!ok && typeof window.toast === "function") window.toast("I couldn’t match every requested item nearby. No partial order was added; choose items from the results and try checkout.");
-        }).catch(function (error) { console.warn("Genie marketplace handoff failed", error); });
+      var requestedVendor = normalizeSellerName(vendorHint);
+      if (requestedVendor) {
+        var chips = Array.from(document.querySelectorAll(".vendorStrip .vendorChip"));
+        var selected = chips.find(function (chip) {
+          var label = normalizeSellerName(chip.textContent);
+          return label !== "all vendors" && label.includes(requestedVendor);
+        });
+        if (!selected) {
+          if (typeof window.toast === "function") window.toast("I couldn’t find the requested seller in this section. No different seller was added.");
+          return;
+        }
+        selected.click();
       }
+      if (!Array.isArray(items) || !items.length || typeof window.DBEST_SAATHI_PREPARE_CHECKOUT !== "function") return;
+      var attempts = 0, timer = setInterval(function () {
+        attempts++;
+        var state = window.DBEST_SAATHI_VENDOR_OFFER_STATE;
+        if (!state || state.type !== type || state.loading) {
+          if (attempts >= 36) { clearInterval(timer); if (typeof window.toast === "function") window.toast("Nearby offers are still loading. Review the seller results and add a match to your cart."); }
+          return;
+        }
+        clearInterval(timer);
+        if (requestedVendor) {
+          state.items = (Array.isArray(state.items) ? state.items : []).filter(function (offer) {
+            return normalizeSellerName(offer.vendorName).includes(requestedVendor);
+          });
+          if (!state.items.length) {
+            if (typeof window.toast === "function") window.toast("No nearby offer from the requested seller matches this item. No different seller was added.");
+            return;
+          }
+        }
+        Promise.resolve(window.DBEST_SAATHI_PREPARE_CHECKOUT(type, items)).then(function (ok) {
+          if (!ok && typeof window.toast === "function") window.toast("I couldn’t match every requested item nearby. No partial order was added; review the results and try checkout.");
+        }).catch(function (error) { console.warn("Genie marketplace handoff failed", error); });
+      }, 300);
     }, 80);
+  }
+  function parseMarketItems(text) {
+    var parts = String(text || "")
+      .replace(/^\\s*(?:(?:do you have|is there|are there|find(?: me)?|show(?: me)?|search(?: for)?|what is the price of|price of|available)\\s+)/i, "")
+      .replace(/\\bchawal\\b|चावल/giu,"rice").replace(/\\bchini\\b|चीनी/giu,"sugar")
+      .replace(/\\bdoodh\\b|दूध/giu,"milk").replace(/\\baata\\b|आटा/giu,"atta")
+      .replace(/\\btel\\b|तेल/giu,"oil").replace(/\\bsabun\\b|साबुन/giu,"soap")
+      .split(/[,;+&]|\\b(?:and|or|aur|evam)\\b|और|तथा/giu);
+    return parts.map(function (part) {
+      var raw = String(part || "").trim();
+      var vendorMatch = raw.match(/\\s+\\bfrom\\b\\s+(.+)$/i);
+      var vendorHint = vendorMatch ? vendorMatch[1].trim().slice(0, 80) : "";
+      var s = raw.replace(/\\s+\\bfrom\\b\\s+.+$/i, "")
+        .replace(/\\b(?:a|an|the|please|order|buy|purchase|get|deliver|send|i|we|want|need|some|my|home|grocery|groceries|marketplace|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|mujhe|main|mere|ghar|ke|liye|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|ऑर्डर|किराना|दवा|दवाइयाँ|दवाइयां|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)\\b/giu, " ")
+        .replace(/:/g, " ").replace(/^[\\s,-]+|[\\s,-]+$/g, "").replace(/\\s+/g, " ").trim(), qty = 1, m;
+      m = s.match(/^\\s*(\\d+)\\s*(?:x|×)\\s*/i);
+      if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
+      else {
+        m = s.match(/^\\s*(\\d+)\\s*(?:kg|kgs|l|ltr|litre|liter)\\b\\s*/i);
+        if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
+        else {
+          m = s.match(/^\\s*(\\d+)\\s+/);
+          if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(m[0].length); }
+          else {
+            m = s.match(/\\s+(\\d+)\\s*(?:kg|kgs|l|ltr|litre|liter)?\\s*$/i);
+            if (m) { qty = Math.max(1, Math.min(50, Number(m[1]) || 1)); s = s.slice(0, m.index); }
+          }
+        }
+      }
+      s = s
+        .replace(/\\b(?:i|we|please|mujhe|main|mere|ghar|ke|liye|want|need|to|order|buy|purchase|get|deliver|send|a|an|the|some|my|home|grocery|groceries|marketplace|of|medicine|medicines|pharmacy|food|restaurant|electronics|checkout|cart|payment|karni|karna|hai|he|chahiye|dena|bhejo|mangwana|mangao|item|items|product|products|thoda|kuch)\\b/giu, " ")
+        .replace(/(?:किराना|दवा|दवाइयाँ|दवाइयां|ऑर्डर|खरीदना|मंगवाना|मुझे|चाहिए|करनी|करना|है|घर|के लिए)/gu, " ")
+        .replace(/\\b\\d+(?:\\.\\d+)?\\s*(?:g|gm|gram|grams|ml|pcs?|pieces?|packs?|packets?|boxes?)\\b/giu, " ")
+        .replace(/\\b(?:kg|kgs|g|gm|gram|grams|l|ltr|litre|liter|ml|pcs?|pieces?|packs?|packets?|boxes?)\\b/giu, " ")
+        .replace(/[^\\p{L}\\p{N}\\s-]/gu, " ").replace(/\\s+/g, " ").trim();
+      if (!s || s.length < 2 || /^(?:please|items?|products?)$/i.test(s)) return null;
+      return { query: s.slice(0, 80), qty: qty, vendorHint: vendorHint };
+    }).filter(Boolean).slice(0, 10);
   }
   function openCabReview(pickup, drop, date, time) {
     shut();
@@ -722,7 +793,7 @@
     return {
       reply: replies[language] || replies.en,
       action: { autoStart: true, label: labels[language] || labels.en, run: function () {
-        openMarketplaceHandoff(type, queries.join(" "), items);
+        openMarketplaceHandoff(type, queries.join(" "), items, items.map(function (item) { return item.vendorHint || ""; }).find(Boolean) || "");
       } }
     };
   }
