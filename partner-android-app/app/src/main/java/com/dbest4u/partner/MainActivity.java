@@ -142,7 +142,7 @@ public final class MainActivity extends ComponentActivity {
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         LinearLayout page = column();
-        page.setPadding(dp(18), dp(12), dp(18), dp(24));
+        page.setPadding(dp(14), dp(8), dp(14), dp(16));
         scroll.addView(page);
 
         // Genuine DBest logo, bundled locally so the first screen never waits for network images.
@@ -157,7 +157,7 @@ public final class MainActivity extends ComponentActivity {
         TextView partner = txt("PARTNER NETWORK", 11, BLUE, true);
         partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         brand.addView(partner);
-        spaceWidth(brand, dp(8));
+        spaceWidth(brand, 8);
         Button privacyMenu = button("⋮", NAVY, 0xFFF0F4FB);
         privacyMenu.setContentDescription("Account & Privacy");
         privacyMenu.setTextSize(23);
@@ -169,7 +169,7 @@ public final class MainActivity extends ComponentActivity {
         space(page, 12);
 
         LinearLayout hero = column();
-        hero.setPadding(dp(18), dp(16), dp(18), dp(16));
+        hero.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable heroShape = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{0xFF102F68, 0xFF1760FF, 0xFF6D52EF});
@@ -184,6 +184,26 @@ public final class MainActivity extends ComponentActivity {
         hero.addView(caption);
         page.addView(hero);
         space(page, 16);
+
+        homeActions = row();
+        homeActions.setGravity(Gravity.CENTER);
+        homeActions.setPadding(dp(12), dp(8), dp(12), dp(8));
+        homeActions.setBackground(bordered(Color.WHITE, 0xFFE1E8F2, 18));
+        Button saathi = button("✦  Saathi", Color.WHITE, BLUE);
+        saathi.setContentDescription("Open Saathi for a partner workspace");
+        saathi.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Choose a Saathi workspace")
+                .setItems(new String[]{"Vendor", "Vaahak", "Service Partner"}, (dialog, which) -> {
+                    if (which == 0) openPortal("Vendor", "/Vendor");
+                    else if (which == 1) openPortal("Vaahak", "/vaahak");
+                    else openPortal("Service Partner", "/ServicePartnerDashboard");
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+        homeActions.addView(saathi, new LinearLayout.LayoutParams(0, dp(48), 1));
+        spaceWidth(homeActions, 10);
+        page.addView(homeActions);
+        space(page, 14);
 
         page.addView(txt("Choose your workspace", 19, NAVY, true));
         space(page, 3);
@@ -209,26 +229,6 @@ public final class MainActivity extends ComponentActivity {
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner"));
         space(page, 14);
 
-        homeActions = row();
-        homeActions.setGravity(Gravity.CENTER);
-        homeActions.setPadding(dp(12), dp(8), dp(12), dp(8));
-        homeActions.setBackground(bordered(Color.WHITE, 0xFFE1E8F2, 18));
-        Button saathi = button("✦  Saathi", Color.WHITE, BLUE);
-        saathi.setContentDescription("Open Saathi for a partner workspace");
-        saathi.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Choose a Saathi workspace")
-                .setItems(new String[]{"Vendor", "Vaahak", "Service Partner"}, (dialog, which) -> {
-                    if (which == 0) openPortal("Vendor", "/Vendor");
-                    else if (which == 1) openPortal("Vaahak", "/vaahak");
-                    else openPortal("Service Partner", "/ServicePartnerDashboard");
-                })
-                .setNegativeButton("Cancel", null)
-                .show());
-        homeActions.addView(saathi, new LinearLayout.LayoutParams(0, dp(48), 1));
-        spaceWidth(homeActions, dp(10));
-        page.addView(homeActions);
-        space(page, 14);
-
         LinearLayout footer = column();
         footer.setPadding(dp(14), dp(10), dp(14), dp(10));
         footer.setBackground(rounded(0xFFEAF0FA, 15));
@@ -247,7 +247,7 @@ public final class MainActivity extends ComponentActivity {
     private View roleCard(String title, String category, String summary, int color,
                           int photoResource, String loginPath, String joinPath) {
         LinearLayout card = column();
-        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
         card.setBackground(bordered(Color.WHITE, 0xFFE3E8F0, 20));
         card.setElevation(dp(2));
 
@@ -269,9 +269,9 @@ public final class MainActivity extends ComponentActivity {
         overlayParams.rightMargin = dp(9);
         overlayParams.topMargin = dp(9);
         photoFrame.addView(overlay, overlayParams);
-        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(82)));
+        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(56)));
 
-        space(card, 8);
+        space(card, 5);
         LinearLayout titleRow = row();
         titleRow.setPadding(dp(4), 0, dp(4), 0);
         TextView roleTitle = txt(title, 18, NAVY, true);
@@ -292,7 +292,7 @@ public final class MainActivity extends ComponentActivity {
         TextView desc = txt(summary, 12, 0xFF657187, false);
         desc.setPadding(dp(4), 0, dp(4), 0);
         card.addView(desc);
-        space(card, 8);
+        space(card, 5);
 
         LinearLayout actions = row();
         Button workspace = button("Open workspace", Color.WHITE, color);
@@ -343,7 +343,7 @@ public final class MainActivity extends ComponentActivity {
             if (partnerTestPush != null) partnerTestPush.connectAccount();
         });
         bar.addView(linkAccount, new LinearLayout.LayoutParams(dp(52), dp(48)));
-        spaceWidth(bar, dp(4));
+        spaceWidth(bar, 4);
         Button home = button("⌂", BLUE, 0xFFEAF0FF);
         home.setTextSize(23);
         home.setContentDescription("Partner home");
