@@ -4602,15 +4602,28 @@ if(new URLSearchParams(location.search).get("marketplacePreview")==="1")setTimeo
   if(window.__DBEST_CAB_SWIPE_GUARD_V1)return;
   window.__DBEST_CAB_SWIPE_GUARD_V1=true;
   var selector='.rideOptions,.rideOption,#dcxList,#dcxVehicles,.dcxVeh,.cabxVeh,.cabVehicleList,.vehicleCarousel,.vehicle-options';
+  var interactive='button,a,[role="button"],[role="tab"]';
+  function mark(el){if(el&&el.nodeType===1)el.setAttribute('data-no-swipe','');}
   function protect(root){
     if(!root||root.nodeType!==1)return;
-    if(root.matches&&root.matches(selector))root.setAttribute('data-no-swipe','');
-    if(root.querySelectorAll)root.querySelectorAll(selector).forEach(function(el){el.setAttribute('data-no-swipe','');});
+    if(root.matches&&root.matches(selector+','+interactive))mark(root);
+    if(root.querySelectorAll)root.querySelectorAll(selector+','+interactive).forEach(mark);
   }
   protect(document.body);
   new MutationObserver(function(records){
     records.forEach(function(record){record.addedNodes.forEach(protect);});
   }).observe(document.body,{childList:true,subtree:true});
+  document.addEventListener('touchstart',function(e){
+    var target=e.target;
+    if(target&&target.closest){
+      var control=target.closest(interactive);
+      if(control)mark(control);
+    }
+    for(var el=target;el&&el!==document.body;el=el.parentElement){
+      var style=getComputedStyle(el);
+      if((style.overflowX==='auto'||style.overflowX==='scroll')&&el.scrollWidth>el.clientWidth+8){mark(el);break;}
+    }
+  },{capture:true,passive:true});
 })();
 </script>
 </body></html>
