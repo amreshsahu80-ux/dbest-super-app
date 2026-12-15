@@ -157,7 +157,7 @@ public final class MainActivity extends ComponentActivity {
         TextView partner = txt("PARTNER NETWORK", 11, BLUE, true);
         partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         brand.addView(partner);
-        spaceWidth(brand, dp(8));
+        spaceWidth(brand, 8);
         Button privacyMenu = button("⋮", NAVY, 0xFFF0F4FB);
         privacyMenu.setContentDescription("Account & Privacy");
         privacyMenu.setTextSize(23);
@@ -225,7 +225,7 @@ public final class MainActivity extends ComponentActivity {
                 .setNegativeButton("Cancel", null)
                 .show());
         homeActions.addView(saathi, new LinearLayout.LayoutParams(0, dp(48), 1));
-        spaceWidth(homeActions, dp(10));
+        spaceWidth(homeActions, 10);
         page.addView(homeActions);
         space(page, 14);
 
@@ -343,7 +343,7 @@ public final class MainActivity extends ComponentActivity {
             if (partnerTestPush != null) partnerTestPush.connectAccount();
         });
         bar.addView(linkAccount, new LinearLayout.LayoutParams(dp(52), dp(48)));
-        spaceWidth(bar, dp(4));
+        spaceWidth(bar, 4);
         Button home = button("⌂", BLUE, 0xFFEAF0FF);
         home.setTextSize(23);
         home.setContentDescription("Partner home");
