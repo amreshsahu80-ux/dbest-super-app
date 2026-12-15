@@ -185,6 +185,26 @@ public final class MainActivity extends ComponentActivity {
         page.addView(hero);
         space(page, 16);
 
+        homeActions = row();
+        homeActions.setGravity(Gravity.CENTER);
+        homeActions.setPadding(dp(12), dp(8), dp(12), dp(8));
+        homeActions.setBackground(bordered(Color.WHITE, 0xFFE1E8F2, 18));
+        Button saathi = button("✦  Saathi", Color.WHITE, BLUE);
+        saathi.setContentDescription("Open Saathi for a partner workspace");
+        saathi.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Choose a Saathi workspace")
+                .setItems(new String[]{"Vendor", "Vaahak", "Service Partner"}, (dialog, which) -> {
+                    if (which == 0) openPortal("Vendor", "/Vendor");
+                    else if (which == 1) openPortal("Vaahak", "/vaahak");
+                    else openPortal("Service Partner", "/ServicePartnerDashboard");
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+        homeActions.addView(saathi, new LinearLayout.LayoutParams(0, dp(48), 1));
+        spaceWidth(homeActions, 10);
+        page.addView(homeActions);
+        space(page, 14);
+
         page.addView(txt("Choose your workspace", 19, NAVY, true));
         space(page, 3);
         page.addView(txt("Open the workspace for your partner role.", 12, 0xFF627189, false));
@@ -207,26 +227,6 @@ public final class MainActivity extends ComponentActivity {
                 "Receive service requests and manage jobs",
                 0xFFB84888, R.drawable.partner_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner"));
-        space(page, 14);
-
-        homeActions = row();
-        homeActions.setGravity(Gravity.CENTER);
-        homeActions.setPadding(dp(12), dp(8), dp(12), dp(8));
-        homeActions.setBackground(bordered(Color.WHITE, 0xFFE1E8F2, 18));
-        Button saathi = button("✦  Saathi", Color.WHITE, BLUE);
-        saathi.setContentDescription("Open Saathi for a partner workspace");
-        saathi.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Choose a Saathi workspace")
-                .setItems(new String[]{"Vendor", "Vaahak", "Service Partner"}, (dialog, which) -> {
-                    if (which == 0) openPortal("Vendor", "/Vendor");
-                    else if (which == 1) openPortal("Vaahak", "/vaahak");
-                    else openPortal("Service Partner", "/ServicePartnerDashboard");
-                })
-                .setNegativeButton("Cancel", null)
-                .show());
-        homeActions.addView(saathi, new LinearLayout.LayoutParams(0, dp(48), 1));
-        spaceWidth(homeActions, 10);
-        page.addView(homeActions);
         space(page, 14);
 
         LinearLayout footer = column();
