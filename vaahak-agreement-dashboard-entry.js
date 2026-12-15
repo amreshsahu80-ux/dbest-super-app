@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 if(window.DBEST_VAAHAK_AGREEMENT_DASHBOARD?.version)return;
-const VERSION='1.2.2',BUILD='20261210-owner-assisted-vaahak-ui-v2';
+const VERSION='1.2.3',BUILD='20261215-owner-assisted-online-fix-v1';
 const cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),KEY=String(cfg.supabasePublishableKey||'');
 if(!BASE||!KEY)return;
 const LIVE=BASE+'/functions/v1/vaahak-live',OTP=BASE+'/functions/v1/vaahak-agreement-otp',TK='dbest_vaahak_live_token';
