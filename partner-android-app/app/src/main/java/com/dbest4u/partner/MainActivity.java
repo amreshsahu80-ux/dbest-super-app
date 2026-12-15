@@ -142,7 +142,7 @@ public final class MainActivity extends ComponentActivity {
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         LinearLayout page = column();
-        page.setPadding(dp(18), dp(12), dp(18), dp(24));
+        page.setPadding(dp(14), dp(8), dp(14), dp(16));
         scroll.addView(page);
 
         // Genuine DBest logo, bundled locally so the first screen never waits for network images.
@@ -169,7 +169,7 @@ public final class MainActivity extends ComponentActivity {
         space(page, 12);
 
         LinearLayout hero = column();
-        hero.setPadding(dp(18), dp(16), dp(18), dp(16));
+        hero.setPadding(dp(14), dp(10), dp(14), dp(10));
         GradientDrawable heroShape = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[]{0xFF102F68, 0xFF1760FF, 0xFF6D52EF});
@@ -247,7 +247,7 @@ public final class MainActivity extends ComponentActivity {
     private View roleCard(String title, String category, String summary, int color,
                           int photoResource, String loginPath, String joinPath) {
         LinearLayout card = column();
-        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
         card.setBackground(bordered(Color.WHITE, 0xFFE3E8F0, 20));
         card.setElevation(dp(2));
 
@@ -269,9 +269,9 @@ public final class MainActivity extends ComponentActivity {
         overlayParams.rightMargin = dp(9);
         overlayParams.topMargin = dp(9);
         photoFrame.addView(overlay, overlayParams);
-        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(82)));
+        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(56)));
 
-        space(card, 8);
+        space(card, 5);
         LinearLayout titleRow = row();
         titleRow.setPadding(dp(4), 0, dp(4), 0);
         TextView roleTitle = txt(title, 18, NAVY, true);
@@ -292,7 +292,7 @@ public final class MainActivity extends ComponentActivity {
         TextView desc = txt(summary, 12, 0xFF657187, false);
         desc.setPadding(dp(4), 0, dp(4), 0);
         card.addView(desc);
-        space(card, 8);
+        space(card, 5);
 
         LinearLayout actions = row();
         Button workspace = button("Open workspace", Color.WHITE, color);
