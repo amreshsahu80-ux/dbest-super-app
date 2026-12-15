@@ -1729,7 +1729,7 @@ function save(){
   }
 }
 function me(){return users.find(u=>u.id===session.id)}function modal(c,b=false){document.body.classList.remove("sectionOpen");$("m").innerHTML=`<div class="overlay"><div class="modal ${b?"big":""}">${c}</div></div>`}
-function closeM(){$("m").innerHTML="";document.body.classList.remove("sectionOpen")}
+function closeM(){$("m").innerHTML="";document.body.classList.remove("sectionOpen");if(window.DBestNativeSaathi&&window.__DBEST_NATIVE_MEDIA_SYNC)requestAnimationFrame(window.__DBEST_NATIVE_MEDIA_SYNC)}
 function sectionScreen(content){
   document.body.classList.add("sectionOpen");
   $("m").innerHTML=`<div class="sectionOverlay"><div class="sectionPage">${content}</div></div>`;
@@ -2059,6 +2059,7 @@ function initTileVideos(){
     function start(){
       if(state.started || !clips.length) return;
       state.started=true;
+      state.index=0;state.active=0;
       paint(a,0);
       updateMeta(0);
       a.currentTime=0;
@@ -2090,13 +2091,29 @@ function initTileVideos(){
       queueNext();
     }
     function stop(){
-      if(state.timer) clearTimeout(state.timer);
+      if(state.timer){clearTimeout(state.timer);state.timer=null}
       videos.forEach(v=>v.pause());
+      state.started=false;
     }
     wrap._dbestStart=start;
     wrap._dbestStop=stop;
   }
   wraps.forEach(setup);
+  if(window.DBestNativeSaathi&&!window.__DBEST_NATIVE_TILE_OVERLAY_WATCH){
+    const syncNativeTileMedia=()=>{
+      const covered=document.body.classList.contains("sectionOpen");
+      document.querySelectorAll(".tileVisual").forEach(wrap=>{
+        const rect=wrap.getBoundingClientRect();
+        const visible=rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<window.innerHeight;
+        if(covered||!visible)wrap._dbestStop&&wrap._dbestStop();
+        else wrap._dbestStart&&wrap._dbestStart();
+      });
+    };
+    window.__DBEST_NATIVE_MEDIA_SYNC=syncNativeTileMedia;
+    window.__DBEST_NATIVE_TILE_OVERLAY_WATCH=new MutationObserver(syncNativeTileMedia);
+    window.__DBEST_NATIVE_TILE_OVERLAY_WATCH.observe(document.body,{attributes:true,attributeFilter:["class"]});
+    syncNativeTileMedia();
+  }
   if(!("IntersectionObserver" in window)){
     wraps.forEach(w=>w._dbestStart&&w._dbestStart());
     return;
