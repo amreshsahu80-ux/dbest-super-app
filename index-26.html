@@ -2627,7 +2627,7 @@ function showRideOptions(){
     <div class="sectionContent ridePage">
       <div class="rideMap"><span class="rideMapLabel">${rideRouteLabel()}</span><span class="rideRoute"></span></div>
       <div class="notice">Upfront fares are prototype estimates based on Owner-configured base fare, per-km rate, surge and platform fee.</div>
-      <div class="rideOptions">${rideConfig.vehicles.map(v=>`<button class="rideOption" onclick="confirmRide('${v.id}')">
+      <div class="rideOptions" data-no-swipe>${rideConfig.vehicles.map(v=>`<button class="rideOption" data-no-swipe onclick="confirmRide('${v.id}')">
         <span class="vehicleIcon">${v.icon||"🚗"}</span><b>${esc(v.name)}</b><span class="fare">₹${rideFare(v,km)}</span>
         <small>${Number(v.eta||5)}–${Number(v.eta||5)+3} min • ${v.seats||4} seat${v.seats===1?"":"s"}</small>
       </button>`).join("")}</div>
@@ -4596,4 +4596,21 @@ function ownerVaahakControl(){sectionScreen(`${sectionTopBar("🛵 Vaahak Partne
 function saveVaahakAgreementRevenue(e){e.preventDefault();let f=new FormData(e.target);partnerAgreementConfig.vaahak.ridePct=+f.get("ridePct")||0;partnerAgreementConfig.vaahak.deliveryFlat=+f.get("deliveryFlat")||0;partnerAgreementConfig.vaahak.settlement=String(f.get("settlement")||"Weekly");save();ownerVaahakControl()}
 applyServiceControl();applyMasterDesign();try{render()}catch(e){console.warn("DBest initial service render failed",e)}const __memberFastStart=session&&session.role!=="visitor"&&session.id;syncOwnerMasterConfig(true).finally(()=>{setTimeout(()=>handlePayUReturn(),20);if(__memberFastStart&&!window.DBestNativeSaathi&&typeof memberDash==="function")requestAnimationFrame(()=>memberDash(session.id))});setInterval(()=>syncOwnerMasterConfig(true),60000);
 if(new URLSearchParams(location.search).get("marketplacePreview")==="1")setTimeout(()=>{try{openCommerceHub()}catch(e){console.warn("Marketplace preview route failed",e)}},0);
-</script></body></html>
+</script>
+<script id="dbest-cab-swipe-guard-v1">
+(function(){
+  if(window.__DBEST_CAB_SWIPE_GUARD_V1)return;
+  window.__DBEST_CAB_SWIPE_GUARD_V1=true;
+  var selector='.rideOptions,.rideOption,#dcxList,#dcxVehicles,.dcxVeh,.cabxVeh,.cabVehicleList,.vehicleCarousel,.vehicle-options';
+  function protect(root){
+    if(!root||root.nodeType!==1)return;
+    if(root.matches&&root.matches(selector))root.setAttribute('data-no-swipe','');
+    if(root.querySelectorAll)root.querySelectorAll(selector).forEach(function(el){el.setAttribute('data-no-swipe','');});
+  }
+  protect(document.body);
+  new MutationObserver(function(records){
+    records.forEach(function(record){record.addedNodes.forEach(protect);});
+  }).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+</body></html>
