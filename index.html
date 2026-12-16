@@ -61,7 +61,7 @@
         html=html.replace('oninput="window.DBestNativeSaathi?searchServiceTiles():render()"','oninput="searchServiceTiles()"');
         // Use lightweight icons on the home screen. Service handlers remain unchanged.
         html=html.replace('try{initTileVideos()}','try{}');
-        html=html.replace('</body>','<script defer src="./home-place-carousel-v7.js?v=20261216-7"><\/script></body>');
+        html=html.replace('</body>','<script defer src="./home-place-carousel-v8.js?v=20261216-8"><\/script></body>');
         document.open();document.write(html);document.close();
       }catch(err){document.body.innerHTML='<div style="font-family:system-ui,Arial;padding:24px"><h2>DBest Super Platform</h2><p>Application loading error. Please refresh.</p></div>';console.error(err)}
     })();
