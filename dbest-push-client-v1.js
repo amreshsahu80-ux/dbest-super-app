@@ -65,29 +65,36 @@ function removeFloating(){
     }
   }
 }
+let autoSetupIdentity='';
 async function autoSetup(){
-  const id=ident();
-  const supportedPortal=!!(id&&['Vendor','Vaahak','Service Partner'].includes(id.type));
-  if(!supportsPush||autoSetupStarted||(!isMemberApp()&&!supportedPortal)||Notification.permission!=='granted')return;
-  if(!id)return;
-  autoSetupStarted=true;
+  const id=ident(),supportedPortal=!!(id&&['Vendor','Vaahak','Service Partner'].includes(id.type));
+  if(!supportsPush||(!isMemberApp()&&!supportedPortal)||Notification.permission!=='granted'||!id)return;
+  const identity=id.type+':'+id.token;
+  if(autoSetupIdentity===identity)return;
+  autoSetupIdentity=identity;
   try{
     const s=await call({action:'status'},id),p=s?.preferences;
     const optedIn=!!(p&&(p.transactional||p.orders||p.rides||p.jobs||p.payments||p.wallet||p.interventions||p.announcements));
     if(!optedIn&&!supportedPortal)return;
-    if(!(s.devices||[]).some(d=>d.active&&d.permission_status==='granted'))await ensure();
-  }catch(e){console.warn('DBest push setup',e);autoSetupStarted=false}
+    // Register this browser even if another device is already registered.
+    await ensure();
+  }catch(e){console.warn('DBest push setup',e);autoSetupIdentity=''}
 }
 function portalPermissionPrompt(){
-  const id=ident();if(!id||id.type!=='Vaahak')return;
-  const permission=('Notification'in window)?Notification.permission:'unsupported';
+  const id=ident();
   let box=document.getElementById('dbestVaahakPushPrompt');
-  if(permission==='granted'){box?.remove();return}
-  if(!box){box=document.createElement('aside');box.id='dbestVaahakPushPrompt';box.style.cssText='position:fixed;left:14px;right:14px;bottom:96px;max-width:520px;margin:auto;z-index:2147483645;padding:13px 15px;border:1px solid #dbe6f5;border-radius:16px;background:#fff;box-shadow:0 12px 32px #13233c30;font:700 13px system-ui;color:#20314d';document.body.appendChild(box)}
-  if(box.dataset.permissionState===permission)return;box.dataset.permissionState=permission;
-  if(permission==='unsupported'||permission==='denied'){box.remove();return}
-  box.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span><b>Turn on Vaahak alerts</b><br><small>Receive ride and delivery requests as push notifications.</small></span><button id="dbestVaahakPushAllow" type="button" style="border:0;border-radius:11px;padding:10px 13px;background:#175cff;color:#fff;font-weight:800;white-space:nowrap">Allow</button></div>';
-  box.querySelector('#dbestVaahakPushAllow').onclick=async()=>{await enable();if(Notification.permission==='granted')box.remove()};
+  if(!id||!['Vendor','Vaahak','Service Partner'].includes(id.type)||!supportsPush){box?.remove();return}
+  const permission=Notification.permission;
+  if(permission==='granted'||permission==='denied'){box?.remove();return}
+  if(!box){
+    box=document.createElement('aside');box.id='dbestVaahakPushPrompt';
+    box.style.cssText='position:fixed;left:14px;right:14px;bottom:96px;max-width:520px;margin:auto;z-index:2147483645;padding:13px 15px;border:1px solid #dbe6f5;border-radius:16px;background:#fff;box-shadow:0 12px 32px #13233c30;font:700 13px system-ui;color:#20314d';
+    document.body.appendChild(box);
+  }
+  if(box.dataset.role===id.type)return;
+  box.dataset.role=id.type;
+  box.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span><b>Turn on '+id.type+' alerts</b><br><small>Receive order, ride or service requests as push notifications.</small></span><button type="button" style="border:0;border-radius:11px;padding:10px 13px;background:#175cff;color:#fff;font-weight:800;white-space:nowrap">Allow</button></div>';
+  box.querySelector('button').onclick=async()=>{await enable();if(Notification.permission==='granted')box.remove()};
 }
 function syncFloating(){removeFloating();portalPermissionPrompt();autoSetup()}
 let pushSyncQueued=false;
@@ -95,5 +102,5 @@ function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAni
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
 const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
-window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'registration-consent-v13-keep-notification-control'};
+window.DBEST_PUSH={enable,disable,ensure,status:async()=>call({action:'status'},ident()),version:'partner-alert-registration-v14'};
 })();
