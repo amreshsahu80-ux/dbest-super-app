@@ -367,3 +367,7 @@ body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile:hover {
   .dbh-feature {border:2px solid #fff}
   .dbh-quick-row button,body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile {border-color:#7185a9!important}
 }
+
+/* Blend the artwork into the feature background. */
+.dbh-art {background:transparent}
+@media(min-width:701px){.dbh-art img {mask-image:linear-gradient(90deg,transparent 0%,#000 23%,#000 100%)}}
