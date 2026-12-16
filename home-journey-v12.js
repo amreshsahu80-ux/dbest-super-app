@@ -117,5 +117,5 @@ function mount(){
  new MutationObserver(decorate).observe(grid,{childList:true});
  document.body.classList.add('dbh-home-ready');decorate();restartCarousel();
 }
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+mount();if(!root){var mountObserver=new MutationObserver(function(){mount();if(root)mountObserver.disconnect()});mountObserver.observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',mount,{once:true})}
 })();
