@@ -62,6 +62,12 @@
         // Use lightweight icons on the home screen. Service handlers remain unchanged.
         html=html.replace('try{initTileVideos()}','try{}');
         html=html.replace('</body>','<script defer src="./home-place-carousel-v8.js?v=20261216-8"><\/script></body>');
+        // Customer marketplace presentation. Keep category keys, search and ordering handlers intact.
+        html=html.replace("Food, grocery and digital store","Food, grocery, Medicines & More...");
+        html=html.replace("<button class=\"marketHubCard\" onclick=\"openMarketplace('digital')\"><span>💻</span><b>Digital Items</b><small>Digital services, vouchers, website packages and downloadable items.</small></button>","");
+        html=html.replace("<button class=\"marketHubCard\" onclick=\"openMarketplace('medicine')\"><span>💊</span><b>Medicines</b><small>OTC items plus prescription-controlled medicine ordering.</small></button>","<button class=\"marketHubCard\" onclick=\"openMarketplace('medicine')\"><span>💊</span><b>Medicines & More...</b><small>Explore OTC products and prescription-based medicine ordering.</small></button>");
+        html=html.replace("Grocery • Restaurants • Digital • Medicines • Electronics","Grocery • Restaurants • Medicines & More... • Electronics");
+        html=html.replace("function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines\",electronics:\"Electronics\"}[type]||\"Marketplace\"}","function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines & More...\",electronics:\"Electronics\"}[type]||\"Marketplace\"}");
         document.open();document.write(html);document.close();
       }catch(err){document.body.innerHTML='<div style="font-family:system-ui,Arial;padding:24px"><h2>DBest Super Platform</h2><p>Application loading error. Please refresh.</p></div>';console.error(err)}
     })();
