@@ -56,12 +56,12 @@
         const memberSessionRestore="<script>(function(){var n=0;function reconcile(){var x=null,records=[];try{x=JSON.parse(localStorage.getItem(\"d2_session\")||\"null\");records=JSON.parse(localStorage.getItem(\"d2_users\")||\"[]\")}catch(e){}if(!x||!x.id||!x.role||x.role===\"visitor\"||!localStorage.getItem(\"dbest_member_live_token\"))return;var member=Array.isArray(records)?records.find(function(v){return String(v.id)===String(x.id)}):null;if(!member)return;try{if(typeof session!==\"undefined\"&&(String(session.id)!==String(x.id)||session.role!==x.role))session={role:x.role,id:x.id};if(typeof users!==\"undefined\"&&Array.isArray(users)&&!users.some(function(v){return String(v.id)===String(x.id)}))users.push(member)}catch(e){}var label=document.getElementById(\"homeRegister\"),login=document.getElementById(\"loginHome\");if(label){label.textContent=\"👤 \"+(member.name||\"My Account\");label.onclick=function(){if(typeof account===\"function\")account()}}if(login)login.style.display=\"none\";try{if(n++<3&&typeof render===\"function\")render()}catch(e){}}document.addEventListener(\"DOMContentLoaded\",reconcile);window.addEventListener(\"pageshow\",reconcile);window.addEventListener(\"focus\",reconcile);setTimeout(reconcile,100);setTimeout(reconcile,700);setTimeout(reconcile,2000);})();<\/script>";
         html=html.replace('</body>',extras+bootExtras+authDiagnostic+memberSessionRestore+'</body>');
         // Home-only presentation. Keep existing service, account and checkout handlers.
-        html=html.replace('</head>','<link rel="stylesheet" href="./home-immersive-3d-v5.css?v=20261216-5"><link rel="stylesheet" href="./place-carousel-v6.css?v=20261216-6"></head>');
+        html=html.replace('</head>','<link rel="stylesheet" href="./home-immersive-3d-v5.css?v=20261216-5"><link rel="stylesheet" href="./place-carousel-v6.css?v=20261216-6"><link rel="stylesheet" href="./home-deals-stamp-v7.css?v=20261216-7"></head>');
         // Filter the existing service tiles without rebuilding the grid on every keystroke.
         html=html.replace('oninput="window.DBestNativeSaathi?searchServiceTiles():render()"','oninput="searchServiceTiles()"');
         // Use lightweight icons on the home screen. Service handlers remain unchanged.
         html=html.replace('try{initTileVideos()}','try{}');
-        html=html.replace('</body>','<script defer src="./home-place-carousel-v6.js?v=20261216-6"><\/script></body>');
+        html=html.replace('</body>','<script defer src="./home-place-carousel-v7.js?v=20261216-7"><\/script></body>');
         document.open();document.write(html);document.close();
       }catch(err){document.body.innerHTML='<div style="font-family:system-ui,Arial;padding:24px"><h2>DBest Super Platform</h2><p>Application loading error. Please refresh.</p></div>';console.error(err)}
     })();

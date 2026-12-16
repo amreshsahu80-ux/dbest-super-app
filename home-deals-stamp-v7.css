@@ -1,0 +1,22 @@
+/* Premium Home feature stamp */
+.dbh-feature-badges {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin-bottom:2px;
+}
+.dbh-deals-stamp {
+  display:inline-flex;align-items:center;gap:6px;position:relative;isolation:isolate;overflow:hidden;
+  min-height:29px;padding:4px 10px 4px 7px;border:1px solid #f6d58b;border-radius:9px;
+  background:linear-gradient(155deg,#fff1b9 0%,#f3ca70 36%,#d9a645 72%,#f3cc76 100%);
+  color:#50330b;font:800 11px/1.2 system-ui,sans-serif;letter-spacing:.01em;
+  box-shadow:inset 0 1px 0 #fff7d7,inset 0 -1px 0 #9b681f88,0 3px 10px #030f3c55;
+  white-space:nowrap;
+}
+.dbh-deals-stamp::after {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(120deg,transparent 18%,#ffffff65 38%,transparent 60%);
+}
+.dbh-deals-stamp svg {width:17px;height:17px;flex:none;color:#694511}
+@media(max-width:700px) {
+ .dbh-feature-badges {gap:6px}
+ .dbh-deals-stamp {min-height:24px;padding:3px 7px 3px 5px;font-size:9px;border-radius:7px}
+ .dbh-deals-stamp svg {width:14px;height:14px}
+}
