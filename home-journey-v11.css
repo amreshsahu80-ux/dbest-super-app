@@ -1,0 +1,41 @@
+/* A continuous, horizontally panning illustrated journey. */
+.dbh-feature,.dbh-feature[data-slide="1"],.dbh-feature[data-slide="2"] {
+  display:grid;grid-template-columns:minmax(260px,.72fr) minmax(0,1.28fr);
+  align-items:center;min-height:0;
+  background:linear-gradient(115deg,#172d54,#0a1c3e 75%);
+}
+.dbh-feature-copy {padding:clamp(19px,2.8vw,38px);min-width:0}
+.dbh-story-step {
+  margin:17px 0 0;color:#a9c8ff;font:700 11px/1.4 system-ui,sans-serif;
+  letter-spacing:.08em;text-transform:uppercase
+}
+.dbh-feature h1 {font-size:clamp(27px,3.1vw,48px)!important;margin:7px 0 10px!important}
+.dbh-feature .dbh-art {
+  position:relative;inset:auto;width:100%;height:auto;min-height:0;
+  aspect-ratio:16/9;align-self:center;margin:0;overflow:hidden;opacity:1;background:#10254a;
+}
+.dbh-track {position:absolute;inset:0;display:flex;width:100%;height:100%;will-change:transform}
+.dbh-frame {position:relative;flex:0 0 100%;width:100%;height:100%;overflow:hidden;background:#10254a}
+.dbh-feature .dbh-art .dbh-frame img {
+  display:block;width:100%;height:100%;max-height:none;object-fit:cover;
+  object-position:center;filter:none;mask-image:none;
+}
+.dbh-feature .dbh-art::after {content:none}
+.dbh-feature-actions {gap:12px}
+.dbh-controls {flex-wrap:wrap}
+.dbh-frame.is-current img {animation:dbh-camera-drift 9s linear both}
+@keyframes dbh-camera-drift {from{transform:scale(1.025)} to{transform:scale(1)}}
+@media(max-width:850px) {
+ .dbh-feature,.dbh-feature[data-slide="1"],.dbh-feature[data-slide="2"] {
+   display:flex;flex-direction:column;align-items:stretch;
+ }
+ .dbh-feature-copy {padding:18px 18px 12px}
+ .dbh-feature .dbh-art {align-self:stretch;aspect-ratio:16/9}
+ .dbh-story-step {margin-top:10px}
+ .dbh-feature h1 {font-size:clamp(25px,6vw,38px)!important}
+ .dbh-feature-actions {margin-top:10px}
+}
+@media(prefers-reduced-motion:reduce) {
+ .dbh-frame.is-current img {animation:none}
+ .dbh-track {transition:none!important}
+}
