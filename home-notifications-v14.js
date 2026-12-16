@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 var panel,dialog,items=[],scope='',read=new Set(),lastToken='',loading=null,failed=false;
-var bell='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
+var bell='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
 function token(){try{return localStorage.getItem('dbest_member_live_token')||''}catch(_){return ''}}
 function readKey(){return 'dbest_home_inbox_read_v1:'+scope}
 function loadRead(){try{read=new Set(JSON.parse(localStorage.getItem(readKey())||'[]'))}catch(_){read=new Set()}}
