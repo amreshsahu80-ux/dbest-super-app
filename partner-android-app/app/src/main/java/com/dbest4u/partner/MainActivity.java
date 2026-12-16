@@ -403,7 +403,7 @@ public final class MainActivity extends ComponentActivity {
                         if (showingBrowser && partnerTestPush != null
                                 && java.util.Objects.equals(completedRole, currentRole)
                                 && completedUrl.equals(v.getUrl())) {
-                            partnerTestPush.onPortalPageLoaded();
+                            startPartnerAlertMonitor(completedUrl, completedRole);
                         }
                     }, 500);
                 }
@@ -603,6 +603,22 @@ public final class MainActivity extends ComponentActivity {
         } catch (ActivityNotFoundException e) {
             Toast.makeText(this, "No compatible app found.", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private int partnerAlertMonitorGeneration;
+    // Workspace sign-in can happen inside a single page after onPageFinished.
+    private void startPartnerAlertMonitor(String url, String role) {
+        final int generation = ++partnerAlertMonitorGeneration;
+        Runnable monitor = new Runnable() {
+            @Override public void run() {
+                if (generation != partnerAlertMonitorGeneration || !showingBrowser
+                        || partnerTestPush == null || !java.util.Objects.equals(role, currentRole)
+                        || !url.equals(webView.getUrl())) return;
+                partnerTestPush.onPortalPageLoaded();
+                webView.postDelayed(this, 4000);
+            }
+        };
+        monitor.run();
     }
 
     private void openPortal(String name, String route) {

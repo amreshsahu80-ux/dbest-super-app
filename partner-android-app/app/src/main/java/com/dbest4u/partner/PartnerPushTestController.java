@@ -183,7 +183,14 @@ public final class PartnerPushTestController {
     }
     public void connectAccount() {
         if (!on() || !permission()) {
-            Toast.makeText(activity,"Enable Partner test alerts on the Partner home first.",Toast.LENGTH_LONG).show();
+            if (firebaseReady) {
+                accountBinding.hasAuthenticatedWorkspace(authenticated -> activity.runOnUiThread(() -> {
+                    if (authenticated) {
+                        if (!activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean("consent_granted",false)) showConsentPrompt();
+                        else requestPermission();
+                    } else Toast.makeText(activity,"Sign in to your workspace first.",Toast.LENGTH_LONG).show();
+                }));
+            }
             return;
         }
         accountBinding.connectWithConsent();
@@ -194,16 +201,29 @@ public final class PartnerPushTestController {
             disable();
         }
     }
+    private boolean checkingWorkspace = false;
+    private long lastBindingCheck = 0;
     public void onPortalPageLoaded() {
-        accountBinding.onPortalPageLoaded(this::disable);
-        if (!on() && !activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean("consent_granted",false)
-                && !activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getBoolean("consent_prompt_decided",false)) {
-            accountBinding.hasAuthenticatedWorkspace(authenticated -> activity.runOnUiThread(() -> {
-                if(authenticated && !activity.isFinishing())showConsentPrompt();
-            }));
-        } else if(on() && permission()) {
-            accountBinding.connectAfterAppConsent();
+        if (accountBinding.hasAccountBinding()) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastBindingCheck >= 30000) {
+                lastBindingCheck = now;
+                accountBinding.onPortalPageLoaded(this::disable);
+            }
+            return;
         }
+        if (checkingWorkspace) return;
+        checkingWorkspace = true;
+        accountBinding.hasAuthenticatedWorkspace(authenticated -> activity.runOnUiThread(() -> {
+            checkingWorkspace = false;
+            if (!authenticated || activity.isFinishing()) return;
+            if (on() && permission()) {
+                accountBinding.connectAfterAppConsent();
+            } else if (!activity.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+                    .getBoolean("consent_prompt_decided",false)) {
+                showConsentPrompt();
+            }
+        }));
     }
     public void shutdown() { accountBinding.shutdown(); }
     private void disable(){
