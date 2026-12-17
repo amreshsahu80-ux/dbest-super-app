@@ -129,7 +129,7 @@ public final class MainActivity extends ComponentActivity {
         TextView partner = txt("PARTNER\nNETWORK", 11, BLUE, true);
         partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         brand.addView(partner);
-        spaceWidth(brand, dp(8));
+        spaceWidth(brand, 8);
         Button privacyMenu = button("⋮", NAVY, 0xFFF0F4FB);
         privacyMenu.setContentDescription("Account & Privacy");
         privacyMenu.setTextSize(23);
@@ -199,7 +199,7 @@ public final class MainActivity extends ComponentActivity {
     private View roleCard(String title, String category, String summary, int color,
                           int photoResource, String loginPath, String joinPath) {
         LinearLayout card = column();
-        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
         card.setBackground(bordered(Color.WHITE, 0xFFE3E8F0, 20));
         card.setElevation(dp(2));
 
@@ -223,7 +223,7 @@ public final class MainActivity extends ComponentActivity {
         photoFrame.addView(overlay, overlayParams);
         card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(60)));
 
-        space(card, 8);
+        space(card, 5);
         LinearLayout titleRow = row();
         titleRow.setPadding(dp(4), 0, dp(4), 0);
         TextView roleTitle = txt(title, 18, NAVY, true);
@@ -244,7 +244,7 @@ public final class MainActivity extends ComponentActivity {
         TextView desc = txt(summary, 12, 0xFF657187, false);
         desc.setPadding(dp(4), 0, dp(4), 0);
         card.addView(desc);
-        space(card, 8);
+        space(card, 5);
 
         LinearLayout actions = row();
         Button workspace = button("Open workspace", Color.WHITE, color);
@@ -295,7 +295,7 @@ public final class MainActivity extends ComponentActivity {
             if (partnerTestPush != null) partnerTestPush.connectAccount();
         });
         bar.addView(linkAccount, new LinearLayout.LayoutParams(dp(52), dp(48)));
-        spaceWidth(bar, dp(4));
+        spaceWidth(bar, 4);
         Button home = button("⌂", BLUE, 0xFFEAF0FF);
         home.setTextSize(23);
         home.setContentDescription("Partner home");
