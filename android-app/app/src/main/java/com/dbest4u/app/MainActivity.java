@@ -12,6 +12,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.widget.FrameLayout;
 import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -40,6 +41,7 @@ public class MainActivity extends ComponentActivity {
     private static final int VOICE_PERMISSION_REQUEST = 1004;
     private static final int VOICE_RESULT_REQUEST = 1005;
     private WebView webView;
+    private NativePushController nativePush;
     private ValueCallback<Uri[]> fileCallback;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
@@ -53,7 +55,13 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
-        setContentView(webView);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(webView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        DbestAlertChannel.ensure(this);
+        nativePush = new NativePushController(this, root, webView);
+        nativePush.refreshVisibility();
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
@@ -66,6 +74,15 @@ public class MainActivity extends ComponentActivity {
         s.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url != null && "https".equalsIgnoreCase(Uri.parse(url).getScheme()) && isDbest(Uri.parse(url))) {
+                    DbestNativeNotificationEntry.install(view);
+                    view.postDelayed(() -> DbestNativeNotificationEntry.install(view), 1400);
+                    view.postDelayed(() -> DbestNativeNotificationEntry.install(view), 3500);
+                    if (nativePush != null) nativePush.refreshVisibility();
+                }
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
             }
@@ -232,6 +249,12 @@ public class MainActivity extends ComponentActivity {
 
     private boolean handleUrl(Uri uri) {
         if (uri == null) return false;
+        if ("dbest-native-notifications".equals(uri.getScheme())) {
+            Uri current = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+            if (nativePush != null && "https".equalsIgnoreCase(current.getScheme()) && isDbest(current))
+                nativePush.showSettings();
+            return true;
+        }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         if (("http".equals(scheme) || "https".equals(scheme)) && isDbest(uri)) return false;
         openExternal(uri);
@@ -250,7 +273,9 @@ public class MainActivity extends ComponentActivity {
 
     @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == LOCATION_REQUEST && geoCallback != null) {
+        if (requestCode == NativePushController.PERMISSION_REQUEST && nativePush != null) {
+            nativePush.onPermissionResult(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+        } else if (requestCode == LOCATION_REQUEST && geoCallback != null) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             geoCallback.invoke(geoOrigin, granted, false);
             geoCallback = null; geoOrigin = null;
@@ -292,7 +317,16 @@ public class MainActivity extends ComponentActivity {
         super.onSaveInstanceState(outState);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (nativePush != null) nativePush.startSessionMonitor();
+    }
+    @Override protected void onPause() {
+        if (nativePush != null) nativePush.stopSessionMonitor();
+        super.onPause();
+    }
     @Override protected void onDestroy() {
+        if (nativePush != null) nativePush.shutdown();
         if (audioPermissionRequest != null) { audioPermissionRequest.deny(); audioPermissionRequest = null; }
         if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
         if (webView != null) webView.destroy();

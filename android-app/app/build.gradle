@@ -1,6 +1,7 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
 
 android {
+    buildFeatures { buildConfig true }
     namespace 'com.dbest4u.app'
     compileSdk 36
 
@@ -8,13 +9,8 @@ android {
         applicationId 'com.dbest4u.app'
         minSdk 24
         targetSdk 36
-        versionCode 22
-        versionName '1.0.21'
-    }
-
-    dependencies {
-        implementation 'androidx.activity:activity:1.11.0'
-        implementation 'androidx.core:core:1.17.0'
+        versionCode 23
+        versionName '1.0.22'
     }
 
     buildTypes {
@@ -23,4 +19,11 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.11.0'
+    implementation 'androidx.core:core:1.17.0'
+    implementation platform('com.google.firebase:firebase-bom:35.1.0')
+    implementation 'com.google.firebase:firebase-messaging'
 }
