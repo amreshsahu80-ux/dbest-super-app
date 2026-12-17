@@ -4118,20 +4118,28 @@ window.DBEST_SAATHI_PREPARE_CHECKOUT=async function(type,requests){
  }
  const state=window.DBEST_SAATHI_VENDOR_OFFER_STATE;
  if(!state||state.type!==type||state.loading||state.error||!Array.isArray(state.items))return false;
- const normalize=value=>String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();
+ const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  const plural=token=>token.length>3&&token.endsWith('s')?token.slice(0,-1):token;
  const chosen=[];
  for(const request of requests){
-  const query=normalize(request&&request.query),tokens=query.split(/\\s+/).filter(Boolean).map(plural);
+  const query=normalize(request&&request.query),tokens=query.split(/\s+/).filter(Boolean).map(plural);
   if(!tokens.length)return false;
   const matches=state.items.filter(offer=>{
    const name=normalize(offer&&offer.name),stock=Number(offer&&offer.stock),price=Number(offer&&offer.price),distance=Number(offer&&offer.distanceKm);
-   return offer&&offer.sku&&offer.vendorId&&stock>=Number(request.qty||1)&&price>0&&Number.isFinite(distance)&&distance>=0&&distance<=15&&tokens.every(token=>name.split(/\\s+/).some(word=>word===token||word.startsWith(token)));
+   return offer&&offer.sku&&offer.vendorId&&stock>=Number(request.qty||1)&&price>0&&Number.isFinite(distance)&&distance>=0&&distance<=15&&tokens.every(token=>name.split(/\s+/).some(word=>word===token||word.startsWith(token)));
   }).sort((a,b)=>Number(a.price)-Number(b.price)||Number(a.distanceKm)-Number(b.distanceKm)||String(a.vendorName||'').localeCompare(String(b.vendorName||'')));
   if(!matches.length)return false;
   chosen.push({offer:matches[0],qty:Math.max(1,Math.min(50,Number(request.qty)||1))});
  }
- for(const item of chosen)dbestAddOfferToCart({...item.offer,marketType:type},item.qty);
+ // Preserve the existing cart and avoid doubling items on a retry.
+ const cart=dbestOfferCartRead();
+ for(const item of chosen){
+  const key=String(item.offer.vendorId)+'|'+String(item.offer.sku)+'|'+String(type);
+  const existing=cart.find(row=>row.key===key);
+  if(existing)existing.qty=Math.min(Number(item.offer.stock),Math.max(Number(existing.qty)||0,item.qty));
+  else cart.push({...item.offer,marketType:type,key,qty:item.qty});
+ }
+ dbestOfferCartWrite(cart);
  dbestRenderOfferCheckout(type);
  return true;
 };
