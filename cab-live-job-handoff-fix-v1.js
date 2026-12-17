@@ -23,12 +23,41 @@ async function recoverCustomerSession(payload){const d=await post(RECOVER,{actio
 function loadScript(src,attr){if(document.querySelector('script['+attr+']'))return;const s=document.createElement('script');s.src=src;s.async=true;s.setAttribute(attr,'1');(document.head||document.documentElement).appendChild(s)}
 function ensureCustomerLiveLayers(){setTimeout(()=>loadScript('/ride-live-ui-finalizer.js?v=20260914-ride-live-v25','data-dbest-ride-live-v25'),200);setTimeout(()=>{if(String(window.DBEST_RUNTIME_CONFIG?.googleMapsApiKey||'').trim())loadScript('/customer-google-live-tracking-v1.js?v=20260914-customer-map-v3','data-dbest-customer-google-map-v3')},900)}
 function scheduleVoice(jobId,txId){let attempts=0;const run=async()=>{attempts++;try{const d=await post(VOICE,jobId?{jobId}:{txId});if(d?.called||d?.reason==='already_alerted'||d?.reason==='job_not_open')return;const retryable=['too_early','no_active_offer','partner_not_eligible'].includes(String(d?.reason||''));if(retryable&&attempts<6){const wait=Math.max(4000,Math.min(15000,Number(d?.retryAfterMs||7000)));setTimeout(run,wait)}}catch(e){if(attempts<4)setTimeout(run,8000)}};setTimeout(run,28000)}
-async function createLiveJob(txId){const id=String(txId||'').trim();if(!id)return null;if(inFlight.has(id))return inFlight.get(id);const p=(async()=>{let payload=null;for(let i=0;i<20&&!payload;i++){payload=ridePayload(id);if(!payload)await new Promise(r=>setTimeout(r,150))}if(!payload){console.warn('DBest live ride handoff: transaction payload unavailable',id);return null}const flag='dbest_live_ride_'+id;let flagged=false;try{flagged=localStorage.getItem(flag)==='1'}catch(_){ }
-if(flagged&&!hasCustomerToken(id)){try{const r=await recoverCustomerSession(payload);return {already:true,recovered:true,job:r.job}}catch(e){console.warn('DBest customer session recovery warning',e?.message||e)}}
-if(flagged&&hasCustomerToken(id))return {already:true};
-let out=null;try{out=await post(LIVE,{action:'create_ride',...payload})}catch(e){if(e.status!==409&&e.message!=='ride_already_created')throw e;try{const r=await recoverCustomerSession(payload);out={already:true,recovered:true,job:r.job,customerToken:r.customerToken}}catch(re){throw re}}
-try{localStorage.setItem(flag,'1');if(out?.customerToken)saveCustomerToken(id,out.customerToken)}catch(_){ }
-const jobId=out?.job?.id||'';try{await post(DISPATCH,{action:'tick',...(jobId?{jobId}:{txId:id})})}catch(e){console.warn('DBest dispatch tick warning',e?.message||e)}scheduleVoice(jobId,id);setTimeout(()=>window.DBEST_RIDE_LIVE_UI_FINALIZER?.refresh?.(),80);return out})().catch(e=>{console.error('DBest live ride handoff failed',e);try{localStorage.removeItem('dbest_live_ride_'+id)}catch(_){ }return null}).finally(()=>inFlight.delete(id));inFlight.set(id,p);return p}
-function wrap(){const fn=window.rideStatusScreen;if(typeof fn!=='function'||fn.__dbestLiveHandoffV7)return false;function wrapped(txId){const out=fn.apply(this,arguments);ensureCustomerLiveLayers();setTimeout(()=>createLiveJob(txId),0);return out}wrapped.__dbestLiveHandoffV6=true;wrapped.__dbestOriginal=fn;window.rideStatusScreen=wrapped;return true}
-ensureCustomerLiveLayers();wrap();const installer=setInterval(()=>{if(wrap())console.info('DBest live ride handoff attached')},500);setTimeout(()=>clearInterval(installer),120000);window.DBEST_CAB_LIVE_HANDOFF={version:VERSION,createLiveJob,wrap,recoverCustomerSession};
+function handoffNotice(id,message,canRetry){
+ const page=document.querySelector('.ridePage');if(!page)return;
+ let box=document.getElementById('dbestRideHandoffNotice');
+ if(!box){box=document.createElement('div');box.id='dbestRideHandoffNotice';box.setAttribute('role','status');box.style.cssText='margin:10px 0;padding:12px;border:1px solid #d5e2fa;border-radius:14px;background:#f2f6ff;color:#173d83;font-weight:700';page.prepend(box)}
+ box.replaceChildren(document.createTextNode(message));
+ if(canRetry){const b=document.createElement('button');b.type='button';b.textContent='Retry';b.style.cssText='margin-left:10px;padding:7px 12px;border:0;border-radius:8px;background:#1859e6;color:white';b.onclick=()=>createLiveJob(id).catch(()=>{});box.appendChild(b)}
+}
+function storedToken(id){try{return localStorage.getItem('dbest_live_customer_token_'+id)||localStorage.getItem('dbest_ride_customer_token_'+id)||''}catch(_){return ''}}
+async function createLiveJob(txId){
+ const id=String(txId||'').trim();if(!id)return null;if(inFlight.has(id))return inFlight.get(id);
+ const p=(async()=>{
+  let payload=null;for(let i=0;i<20&&!payload;i++){payload=ridePayload(id);if(!payload)await new Promise(r=>setTimeout(r,150))}
+  if(!payload)throw new Error('ride_details_unavailable');
+  const tx=findTx(id),method=String(tx?.ride?.paymentMethod||tx?.meta?.ride?.paymentMethod||'').toLowerCase();
+  if(method==='payu'&&String(tx?.paymentStage||tx?.meta?.paymentStage||'').toLowerCase()!=='paid')throw new Error('payment_pending');
+  handoffNotice(id,'Connecting to ride dispatch…',false);
+  let out=null;const token=storedToken(id);
+  if(token){try{const st=await post(LIVE,{action:'ride_status',txId:id,customerToken:token});if(st?.job)out=st}catch(_){}}
+  if(!out){try{out=await post(LIVE,{action:'create_ride',...payload})}catch(e){
+   if(e.message!=='ride_already_created')throw e;
+   const r=await recoverCustomerSession(payload);out={job:r.job,customerToken:r.customerToken};
+  }}
+  if(out?.customerToken)saveCustomerToken(id,out.customerToken);
+  if(!out?.job?.id)throw new Error('dispatch_job_unavailable');
+  try{localStorage.setItem('dbest_live_ride_'+id,'1')}catch(_){}
+  document.getElementById('dbestRideHandoffNotice')?.remove();
+  try{await post(DISPATCH,{action:'tick',jobId:out.job.id})}catch(e){console.warn('Dispatch refresh failed',e.message)}
+  if(out.job.status==='Open')scheduleVoice(out.job.id,id);
+  setTimeout(()=>window.DBEST_RIDE_LIVE_UI_FINALIZER?.refresh?.(),80);
+  return out;
+ })().catch(e=>{console.warn('Ride dispatch handoff failed',e.message);
+  handoffNotice(id,e.message==='payment_pending'?'Complete payment to request this ride.':'Unable to send the ride request. Please retry.',e.message!=='payment_pending');throw e;
+ }).finally(()=>inFlight.delete(id));inFlight.set(id,p);return p
+}
+// Booking and payment completion call createLiveJob explicitly. Opening a
+// historical or unpaid ride screen must never create a new request.
+window.DBEST_CAB_LIVE_HANDOFF={version:VERSION,createLiveJob,recoverCustomerSession};
 })();
