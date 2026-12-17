@@ -219,8 +219,9 @@ public final class NativePushController {
                         .setNegativeButton("Close", null);
                 } else {
                     ready.setTitle("Phone notifications enabled")
-                        .setMessage("Connect this phone to your signed-in DBest member account. Actual alerts require server-side activation.")
-                        .setPositiveButton("Close", null);
+                        .setMessage("Connect this phone to your signed-in DBest account to receive alerts.")
+                        .setPositiveButton("Connect account", (d,w) -> accountBinding.connectWithConsent())
+                        .setNegativeButton("Later", null);
                 }
                 ready.show();
             } else {
