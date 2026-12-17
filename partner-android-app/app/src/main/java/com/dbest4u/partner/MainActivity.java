@@ -224,7 +224,8 @@ public final class MainActivity extends ComponentActivity {
         LinearLayout details = column();
         if (wide) {
             LinearLayout content = row();
-            content.addView(artView, new LinearLayout.LayoutParams(dp(76), dp(76)));
+            int artWidth = getResources().getConfiguration().screenWidthDp < 360 ? 76 : 112;
+            content.addView(artView, new LinearLayout.LayoutParams(dp(artWidth), dp(76)));
             spaceWidth(content, 10);
             content.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
             card.addView(content);
