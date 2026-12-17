@@ -44,11 +44,12 @@ public final class PartnerPushTestController {
         control.setPadding(dp(9),0,dp(9),0);
         control.setContentDescription("Partner notification settings");
         control.setTextColor(Color.WHITE);
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,dp(48),Gravity.BOTTOM|Gravity.LEFT);
-        lp.setMargins(dp(12),0,dp(12),dp(12));
-        // Keep native notification toggle bottom-left, away from the portal's bottom-right WhatsApp floater.
-        root.addView(control,lp);
+        control.setText("");
+        control.setGravity(Gravity.CENTER);
+        control.setPadding(0,0,0,0);
+        control.setStateListAnimator(null);
+        // The Home header owns this slot. The control never covers workspace tiles.
+        root.addView(control,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         control.setOnClickListener(v->tap());
         refresh();
     }
@@ -67,12 +68,21 @@ public final class PartnerPushTestController {
         ContextCompat.checkSelfPermission(activity,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;}
     public void refresh(){
         boolean active=on()&&permission();
-        control.setText(active?"🔔 ON"
-            : accountBinding.hasAccountBinding() ? "🔕 Unlink" : "🔕 OFF");
+        control.setText("");
         control.setContentDescription(active ? "Partner notifications on. Tap for settings" :
             accountBinding.hasAccountBinding() ? "Notification unlink pending. Tap to retry" :
             "Partner notifications off. Tap for settings");
-        control.setBackgroundTintList(ColorStateList.valueOf(active?0xFF18784B:0xFF3D5B83));
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(active ? 0xFFDDF5EA : 0xFFEAF0FA);
+        shape.setCornerRadius(dp(15));
+        control.setBackground(new android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(0x330E4BBF), shape, null));
+        android.graphics.drawable.Drawable bell = ContextCompat.getDrawable(activity, R.drawable.hub_bell);
+        if (bell != null) {
+            bell = bell.mutate();
+            bell.setTint(active ? 0xFF087F70 : 0xFF2855A0);
+            control.setCompoundDrawablesWithIntrinsicBounds(null,bell,null,null);
+        }
         // Accessible ON/OFF state is included in contentDescription above.
     }
     private void tap(){

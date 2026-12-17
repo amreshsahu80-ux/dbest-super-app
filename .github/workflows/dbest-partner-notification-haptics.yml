@@ -1,8 +1,8 @@
-name: DBest Partner Notification Build
+name: DBest Partner Visual Hub Build
 on:
   push:
     branches:
-      - 'release/partner-notifications-v27-20261217'
+      - 'release/partner-visual-hub-v28-20261217'
     paths:
       - 'partner-android-app/**'
       - '.github/workflows/dbest-partner-notification-haptics.yml'

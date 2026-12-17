@@ -8,8 +8,8 @@ android {
         applicationId 'com.dbest4u.partner'
         minSdk 24
         targetSdk 36
-        versionCode 39
-        versionName '1.0.27'
+        versionCode 40
+        versionName '1.0.28'
     }
     buildTypes {
         release {

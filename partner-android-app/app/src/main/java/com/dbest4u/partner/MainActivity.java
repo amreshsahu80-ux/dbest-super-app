@@ -50,6 +50,7 @@ public final class MainActivity extends ComponentActivity {
     private static final int BG = 0xFFF5F7FC;
 
     private FrameLayout screenHost;
+    private FrameLayout notificationSlot;
     private PartnerPushTestController partnerTestPush;
     private View homeScreen;
     private LinearLayout browserShell;
@@ -91,7 +92,7 @@ public final class MainActivity extends ComponentActivity {
         showHome();
         // Production-identity canary candidate. Explicit consent and login are
         // required before registration. Sender activation is a separate server release.
-        partnerTestPush = new PartnerPushTestController(this, screenHost, webView, () -> currentRole);
+        partnerTestPush = new PartnerPushTestController(this, notificationSlot, webView, () -> currentRole);
         openTrustedPushTarget(getIntent());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -110,159 +111,146 @@ public final class MainActivity extends ComponentActivity {
     private View makeHome() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
+        FrameLayout holder = new FrameLayout(this);
+        scroll.addView(holder);
         LinearLayout page = column();
-        // Reserve space for the 48dp notification control and its 12dp bottom margin.
-        // Scrolling to the bottom must never put legal/footer text under the overlay.
-        page.setPadding(dp(16), dp(8), dp(16), dp(84));
-        scroll.addView(page);
+        page.setPadding(dp(16), dp(8), dp(16), dp(24));
+        int width = Math.min(680, getResources().getConfiguration().screenWidthDp);
+        holder.addView(page, new FrameLayout.LayoutParams(width >= 680 ? dp(680) : -1, -2,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
-        // Genuine DBest logo, bundled locally so the first screen never waits for network images.
         LinearLayout brand = row();
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.dbest_brand);
-        logo.setAdjustViewBounds(true);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        brand.addView(logo, new LinearLayout.LayoutParams(dp(130), dp(52)));
-        View empty = new View(this);
-        brand.addView(empty, new LinearLayout.LayoutParams(0, 1, 1));
-        TextView partner = txt("PARTNER\nNETWORK", 11, BLUE, true);
-        partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        brand.addView(partner);
+        logo.setContentDescription("DBest Partner");
+        brand.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(48)));
+        brand.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        notificationSlot = new FrameLayout(this);
+        brand.addView(notificationSlot, new LinearLayout.LayoutParams(dp(48), dp(48)));
         spaceWidth(brand, 8);
-        Button privacyMenu = button("⋮", NAVY, 0xFFF0F4FB);
-        privacyMenu.setContentDescription("Account & Privacy");
-        privacyMenu.setTextSize(23);
-        privacyMenu.setOnClickListener(v -> showAccountSettings());
-        brand.addView(privacyMenu, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        Button privacy = button("⋮", NAVY, 0xFFEAF0FA);
+        privacy.setTextSize(23);
+        privacy.setContentDescription("Account & Privacy");
+        privacy.setOnClickListener(v -> showAccountSettings());
+        brand.addView(privacy, new LinearLayout.LayoutParams(dp(48), dp(48)));
         page.addView(brand);
-        space(page, 8);
+        space(page, 12);
 
-        LinearLayout hero = column();
-        hero.setPadding(dp(16), dp(9), dp(16), dp(10));
-        GradientDrawable heroShape = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF102F68, 0xFF1760FF, 0xFF6D52EF});
-        heroShape.setCornerRadius(dp(18));
-        hero.setBackground(heroShape);
-        hero.addView(txt("ONE PARTNER NETWORK", 10, 0xFFE6EDFF, true));
-        space(hero, 5);
-        hero.addView(txt("Your work. Your growth.", 22, Color.WHITE, true));
-        space(hero, 4);
-        TextView caption = txt("Orders, trips and service jobs—one dedicated DBest app.", 12, 0xFFF0F3FF, false);
-        caption.setLineSpacing(dp(2), 1);
-        hero.addView(caption);
+        FrameLayout hero = new FrameLayout(this);
+        GradientDrawable heroBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF102951, 0xFF1859E6, 0xFF5A47D9});
+        heroBg.setCornerRadius(dp(20));
+        hero.setBackground(heroBg);
+        hero.setClipToOutline(true);
+        hero.addView(new HubGlaze(), new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout heroText = column();
+        heroText.setPadding(dp(17), dp(12), dp(76), dp(12));
+        heroText.addView(txt("Partner Hub", 22, Color.WHITE, true));
+        space(heroText, 2);
+        heroText.addView(txt("Choose your workspace", 12, 0xFFDCE8FF, false));
+        hero.addView(heroText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
         page.addView(hero);
-        space(page, 14);
+        space(page, 16);
 
-        page.addView(txt("Choose your workspace", 20, NAVY, true));
-        space(page, 4);
-        page.addView(txt("Real opportunities. Secure access to your existing partner account.", 12, 0xFF627189, false));
-        space(page, 9);
-
-        page.addView(roleCard(
-                "Vendor", "RETAIL · FOOD · PHARMACY",
-                "Manage store, orders, catalog and earnings",
-                0xFF0B987F, R.drawable.partner_vendor,
-                "/Vendor", "/partner?type=Vendor"));
-        space(page, 8);
-        page.addView(roleCard(
-                "Vaahak", "CAB · DELIVERY · TRANSPORT",
-                "Manage rides, deliveries and trip earnings",
-                0xFF3465F5, R.drawable.partner_vaahak,
-                "/vaahak", "/partner?type=Vaahak"));
-        space(page, 8);
-        page.addView(roleCard(
-                "Service Partner", "REPAIRS · HOME SERVICES",
-                "Receive service requests and manage jobs",
-                0xFFB84888, R.drawable.partner_service,
-                "/ServicePartnerDashboard", "/partner?type=Service%20Partner"));
-        space(page, 19);
-
-        LinearLayout footer = column();
-        footer.setPadding(dp(14), dp(12), dp(14), dp(12));
-        footer.setBackground(rounded(0xFFEAF0FA, 15));
-        footer.addView(txt("Existing DBest partner?", 13, NAVY, true));
-        space(footer, 4);
-        footer.addView(txt("Tap Open workspace for your category. Your login and approvals stay with the existing DBest portal.", 12, 0xFF536780, false));
-        page.addView(footer);
-        // Account deletion stays accessible via the Account & Privacy menu,
-        // not as a prominent button on the Partner home screen.
-        space(page, 18);
-        TextView legal = txt("DBest Partner • Secure partner access", 11, 0xFF8B98AB, false);
-        legal.setGravity(Gravity.CENTER);
-        page.addView(legal);
+        boolean compact = width < 340;
+        if (compact) {
+            page.addView(roleTile("Vendor", "Store & orders", 0xFF087F70, R.drawable.hub_store,
+                    "/Vendor", "/partner?type=Vendor", true));
+            space(page, 10);
+            page.addView(roleTile("Vaahak", "Rides & delivery", 0xFF275ADB, R.drawable.hub_ride,
+                    "/vaahak", "/partner?type=Vaahak", true));
+            space(page, 10);
+        } else {
+            LinearLayout tiles = row();
+            tiles.setGravity(Gravity.TOP);
+            tiles.addView(roleTile("Vendor", "Store & orders", 0xFF087F70, R.drawable.hub_store,
+                    "/Vendor", "/partner?type=Vendor", false), new LinearLayout.LayoutParams(0, -2, 1));
+            spaceWidth(tiles, 10);
+            tiles.addView(roleTile("Vaahak", "Rides & delivery", 0xFF275ADB, R.drawable.hub_ride,
+                    "/vaahak", "/partner?type=Vaahak", false), new LinearLayout.LayoutParams(0, -2, 1));
+            page.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
+            space(page, 10);
+        }
+        page.addView(roleTile("Service Partner", "Jobs & bookings", 0xFF8745B8, R.drawable.hub_service,
+                "/ServicePartnerDashboard", "/partner?type=Service%20Partner", true));
         return scroll;
     }
 
-    // Full-width real photos sourced from the existing DBest Partner Network artwork.
-    private View roleCard(String title, String category, String summary, int color,
-                          int photoResource, String loginPath, String joinPath) {
+    // Subtle decorative rings stay behind the text and do not receive accessibility focus.
+    private final class HubGlaze extends View {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        HubGlaze() {
+            super(MainActivity.this);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            setMeasuredDimension(MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY
+                    ? MeasureSpec.getSize(widthSpec) : 0,
+                    MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
+                    ? MeasureSpec.getSize(heightSpec) : 0);
+        }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            super.onDraw(c);
+            float x = getWidth() - dp(20), y = getHeight() * .5f;
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            for (int r : new int[]{22, 34, 46, 58}) {
+                paint.setColor(0x44FFFFFF);
+                c.drawCircle(x, y, dp(r), paint);
+            }
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(0x99C7F0FF);
+            c.drawCircle(x - dp(30), y - dp(20), dp(3), paint);
+        }
+    }
+
+    private View roleTile(String title, String subtitle, int accent, int art,
+                          String loginPath, String joinPath, boolean wide) {
         LinearLayout card = column();
-        card.setPadding(dp(8), dp(8), dp(8), dp(8));
-        card.setBackground(bordered(Color.WHITE, 0xFFE3E8F0, 20));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.WHITE, tint(accent)});
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), tint(accent));
+        card.setBackground(bg);
         card.setElevation(dp(2));
-
-        FrameLayout photoFrame = new FrameLayout(this);
-        photoFrame.setBackground(rounded(0xFFEAF0F8, 15));
-        photoFrame.setClipToOutline(true);
-        ImageView image = new ImageView(this);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setImageResource(photoResource);
-        image.setContentDescription(title + " partner services photograph");
-        photoFrame.addView(image, new FrameLayout.LayoutParams(-1, -1));
-        TextView overlay = txt("  " + category + "  ", 10, Color.WHITE, true);
-        overlay.setPadding(dp(7), dp(4), dp(7), dp(4));
-        overlay.setSingleLine(true);
-        overlay.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        overlay.setBackground(rounded(0xD3101F3A, 9));
-        FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.LEFT);
-        overlayParams.leftMargin = dp(9);
-        overlayParams.rightMargin = dp(9);
-        overlayParams.topMargin = dp(9);
-        photoFrame.addView(overlay, overlayParams);
-        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(60)));
-
-        space(card, 5);
-        LinearLayout titleRow = row();
-        titleRow.setPadding(dp(4), 0, dp(4), 0);
-        TextView roleTitle = txt(title, 18, NAVY, true);
-        // Allow the role name to wrap on narrow screens or large accessibility fonts.
-        roleTitle.setMaxLines(2);
-        roleTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        titleRow.addView(roleTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        spaceWidth(titleRow, 6);
-        TextView ready = txt("• DBest Partner", 10, color, true);
-        ready.setSingleLine(true);
-        // The decorative badge must not squeeze the actual role name off screen.
-        ready.setMaxWidth(dp(100));
-        ready.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        ready.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        titleRow.addView(ready, new LinearLayout.LayoutParams(-2, -2));
-        card.addView(titleRow);
-        space(card, 4);
-        TextView desc = txt(summary, 12, 0xFF657187, false);
-        desc.setPadding(dp(4), 0, dp(4), 0);
-        card.addView(desc);
-        space(card, 5);
-
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setOnClickListener(v -> openPortal(title, loginPath));
+        card.setContentDescription("Open " + title + " workspace");
+        ImageView artView = new ImageView(this);
+        artView.setImageResource(art);
+        artView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        artView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout details = column();
+        if (wide) {
+            LinearLayout content = row();
+            content.addView(artView, new LinearLayout.LayoutParams(dp(76), dp(76)));
+            spaceWidth(content, 10);
+            content.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+            card.addView(content);
+        } else {
+            artView.setAdjustViewBounds(true);
+            card.addView(artView, new LinearLayout.LayoutParams(-1, dp(90)));
+            space(card, 4);
+            card.addView(details);
+        }
+        details.addView(txt(title, 17, NAVY, true));
+        space(details, 2);
+        details.addView(txt(subtitle, 12, 0xFF50617A, false));
+        if (wide) space(details, 8);
+        else space(card, 8);
         LinearLayout actions = row();
-        Button workspace = button("Open workspace", Color.WHITE, color);
-        workspace.setContentDescription("Open " + title + " workspace");
-        workspace.setOnClickListener(v -> openPortal(title, loginPath));
-        actions.addView(workspace, new LinearLayout.LayoutParams(0, dp(48), 1.5f));
-        spaceWidth(actions, 8);
-        Button join = button("Join", color, tint(color));
+        Button open = button("Open", Color.WHITE, accent);
+        open.setContentDescription("Open " + title + " workspace");
+        open.setOnClickListener(v -> openPortal(title, loginPath));
+        actions.addView(open, new LinearLayout.LayoutParams(0, dp(48), 1));
+        spaceWidth(actions, 6);
+        Button join = button("Join", accent, tint(accent));
         join.setContentDescription("Join as " + title);
         join.setOnClickListener(v -> openPortal(title + " · Join", joinPath));
-        actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.72f));
-        card.addView(actions);
-        // Make the image/title area actionable without changing the separate Join action.
-        // Child buttons retain their own click handlers and routes.
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setContentDescription(title + " partner card. Open workspace");
-        card.setOnClickListener(v -> openPortal(title, loginPath));
+        actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.75f));
+        if (wide) details.addView(actions);
+        else card.addView(actions);
         return card;
     }
 
