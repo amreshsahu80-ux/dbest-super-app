@@ -8,8 +8,8 @@ android {
         applicationId 'com.dbest4u.partner'
         minSdk 24
         targetSdk 36
-        versionCode 42
-        versionName '1.0.30'
+        versionCode 43
+        versionName '1.0.31'
     }
     buildTypes {
         release {
@@ -25,6 +25,7 @@ android {
 dependencies {
     implementation 'androidx.activity:activity:1.11.0'
     implementation 'androidx.core:core:1.17.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
     implementation platform('com.google.firebase:firebase-bom:35.1.0')
     implementation 'com.google.firebase:firebase-messaging'
 }
