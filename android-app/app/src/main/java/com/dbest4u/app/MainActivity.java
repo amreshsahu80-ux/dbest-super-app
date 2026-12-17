@@ -1,6 +1,14 @@
 package com.dbest4u.app;
 
 import android.Manifest;
+import android.graphics.Color;
+import android.os.Build;
+import android.view.WindowManager;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -34,7 +42,7 @@ import java.util.UUID;
 public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://dbest4u.com/";
     // Bump with each release that must discard a previously saved WebView page or stale Genie scripts.
-    private static final int WEBVIEW_CACHE_SCHEMA = 12;
+    private static final int WEBVIEW_CACHE_SCHEMA = 13;
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
@@ -54,11 +62,30 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Android 15+ enforces edge-to-edge for modern targets. Fit the content
+        // to the actual system bars, display cutout and keyboard on every device.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(true);
+        bars.setAppearanceLightNavigationBars(true);
         webView = new WebView(this);
         FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.WHITE);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() |
+                WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            view.setPadding(safe.left, safe.top, safe.right, Math.max(safe.bottom, ime.bottom));
+            return WindowInsetsCompat.CONSUMED;
+        });
         root.addView(webView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        ViewCompat.requestApplyInsets(root);
         DbestAlertChannel.ensure(this);
         nativePush = new NativePushController(this, root, webView);
         nativePush.refreshVisibility();
