@@ -158,7 +158,7 @@ public final class MainActivity extends ComponentActivity {
             page.addView(roleTile("Vendor", "Grocery | Restaurant | Pharmacy | More", 0xFF087F70, R.drawable.hub_store,
                     "/Vendor", "/partner?type=Vendor", true));
             space(page, 10);
-            page.addView(roleTile("Vaahak", "Bike | Auto | E-Rickshaw", 0xFF275ADB, R.drawable.hub_ride,
+            page.addView(roleTile("Vaahak", "Cab | Bike | Auto-Erickshaw", 0xFF275ADB, R.drawable.hub_ride,
                     "/vaahak", "/partner?type=Vaahak", true));
             space(page, 10);
         } else {
@@ -167,7 +167,7 @@ public final class MainActivity extends ComponentActivity {
             tiles.addView(roleTile("Vendor", "Grocery | Restaurant | Pharmacy | More", 0xFF087F70, R.drawable.hub_store,
                     "/Vendor", "/partner?type=Vendor", false), new LinearLayout.LayoutParams(0, -2, 1));
             spaceWidth(tiles, 10);
-            tiles.addView(roleTile("Vaahak", "Bike | Auto | E-Rickshaw", 0xFF275ADB, R.drawable.hub_ride,
+            tiles.addView(roleTile("Vaahak", "Cab | Bike | Auto-Erickshaw", 0xFF275ADB, R.drawable.hub_ride,
                     "/vaahak", "/partner?type=Vaahak", false), new LinearLayout.LayoutParams(0, -2, 1));
             page.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
             space(page, 10);
