@@ -9,35 +9,44 @@ import android.net.Uri;
 import android.os.Build;
 
 final class DbestAlertChannel {
-    static final String ID = "dbest_partner_updates_v2";
+    static final String ID = "dbest_partner_updates_v3";
+    static final String RIDE_ID = "dbest_partner_ride_offers_v1";
     private static final long[] PATTERN = {0, 180, 100, 180, 100, 320};
     private DbestAlertChannel() {}
     private static Uri tone(Context context) {
-        return Uri.parse("android.resource://" + context.getPackageName() + "/" + R.raw.dbest_notification);
+        return Uri.parse("android.resource://" + context.getPackageName() + "/raw/dbest_notification");
     }
-    static String ensure(Context context) {
-        if (Build.VERSION.SDK_INT < 26) return ID;
+    static String ensure(Context context) { return ensure(context, false); }
+    static String ensure(Context context, boolean ride) {
+        String id = ride ? RIDE_ID : ID;
+        if (Build.VERSION.SDK_INT < 26) return id;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        NotificationChannel existing = manager.getNotificationChannel(ID);
-        if (existing != null) return ID;
-        NotificationChannel previous = manager.getNotificationChannel("dbest_partner_updates");
-        if (previous != null && previous.getImportance() == NotificationManager.IMPORTANCE_NONE)
+        if (manager.getNotificationChannel(id) != null) return id;
+        NotificationChannel previous = manager.getNotificationChannel("dbest_partner_updates_v2");
+        if (previous == null) previous = manager.getNotificationChannel("dbest_partner_updates");
+        // Keep an existing blocked or explicitly quiet channel respected.
+        if (previous != null && (previous.getImportance() < NotificationManager.IMPORTANCE_DEFAULT
+            || !previous.shouldVibrate()
+            || (Build.VERSION.SDK_INT >= 30 && previous.hasUserSetSound()))) {
             return previous.getId();
-        NotificationChannel channel = new NotificationChannel(ID, "DBest Updates · Sound & vibration",
+        }
+        NotificationChannel channel = new NotificationChannel(id,
+            ride ? "DBest Ride Requests" : "DBest Partner Updates",
             NotificationManager.IMPORTANCE_HIGH);
         AudioAttributes audio = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-        channel.setSound(previous == null ? tone(context) : previous.getSound(), audio);
+        channel.setSound(tone(context), audio);
         channel.enableVibration(true);
         channel.setVibrationPattern(PATTERN);
         manager.createNotificationChannel(channel);
-        return ID;
+        return id;
     }
     @SuppressWarnings("deprecation")
-    static Notification.Builder builder(Context context) {
-        String channel = ensure(context);
+    static Notification.Builder builder(Context context, boolean ride) {
+        String channel = ensure(context, ride);
         if (Build.VERSION.SDK_INT >= 26) return new Notification.Builder(context, channel);
         return new Notification.Builder(context).setSound(tone(context)).setVibrate(PATTERN);
     }
+    static Notification.Builder builder(Context context) { return builder(context, false); }
 }
