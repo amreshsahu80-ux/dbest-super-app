@@ -155,24 +155,24 @@ public final class MainActivity extends ComponentActivity {
 
         boolean compact = width < 340;
         if (compact) {
-            page.addView(roleTile("Vendor", "Store & orders", 0xFF087F70, R.drawable.hub_store,
+            page.addView(roleTile("Vendor", "Grocery | Restaurant | Pharmacy | More", 0xFF087F70, R.drawable.hub_store,
                     "/Vendor", "/partner?type=Vendor", true));
             space(page, 10);
-            page.addView(roleTile("Vaahak", "Rides & delivery", 0xFF275ADB, R.drawable.hub_ride,
+            page.addView(roleTile("Vaahak", "Bike | Auto | E-Rickshaw", 0xFF275ADB, R.drawable.hub_ride,
                     "/vaahak", "/partner?type=Vaahak", true));
             space(page, 10);
         } else {
             LinearLayout tiles = row();
             tiles.setGravity(Gravity.TOP);
-            tiles.addView(roleTile("Vendor", "Store & orders", 0xFF087F70, R.drawable.hub_store,
+            tiles.addView(roleTile("Vendor", "Grocery | Restaurant | Pharmacy | More", 0xFF087F70, R.drawable.hub_store,
                     "/Vendor", "/partner?type=Vendor", false), new LinearLayout.LayoutParams(0, -2, 1));
             spaceWidth(tiles, 10);
-            tiles.addView(roleTile("Vaahak", "Rides & delivery", 0xFF275ADB, R.drawable.hub_ride,
+            tiles.addView(roleTile("Vaahak", "Bike | Auto | E-Rickshaw", 0xFF275ADB, R.drawable.hub_ride,
                     "/vaahak", "/partner?type=Vaahak", false), new LinearLayout.LayoutParams(0, -2, 1));
             page.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
             space(page, 10);
         }
-        page.addView(roleTile("Service Partner", "Jobs & bookings", 0xFF8745B8, R.drawable.hub_service,
+        page.addView(roleTile("Service Partner", "Electrician | Plumber | Carpenter", 0xFF8745B8, R.drawable.hub_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner", true));
         return scroll;
     }
@@ -236,7 +236,10 @@ public final class MainActivity extends ComponentActivity {
         }
         details.addView(txt(title, 17, NAVY, true));
         space(details, 2);
-        details.addView(txt(subtitle, 12, 0xFF50617A, false));
+        TextView categories = txt(subtitle, 12, 0xFF50617A, false);
+        // Keep the two compact tiles aligned while allowing larger accessibility fonts to wrap.
+        if (!wide) categories.setMinLines(2);
+        details.addView(categories);
         if (wide) space(details, 8);
         else space(card, 8);
         LinearLayout actions = row();
