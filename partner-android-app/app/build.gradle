@@ -1,3 +1,4 @@
+// RELEASE CANDIDATE ONLY. Requires Google Play upload signing and on-device QA.\n// Before any Play upload, verify versionCode with Play Console and use its authorized signing path.
 plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
 
 android {
@@ -8,8 +9,8 @@ android {
         applicationId 'com.dbest4u.partner'
         minSdk 24
         targetSdk 36
-        versionCode 39
-        versionName '1.0.27'
+        versionCode 10
+        versionName '1.0.6'
     }
     buildTypes {
         release {
