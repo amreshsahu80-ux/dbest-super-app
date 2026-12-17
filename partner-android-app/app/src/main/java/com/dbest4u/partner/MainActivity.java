@@ -474,6 +474,19 @@ public final class MainActivity extends ComponentActivity {
         shell.addView(bar);
 
         webView = new WebView(this);
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(
+                androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            java.util.Set<String> origins = new java.util.HashSet<>(java.util.Arrays.asList(
+                "https://dbest4u.com", "https://www.dbest4u.com"));
+            androidx.webkit.WebViewCompat.addWebMessageListener(webView, "DBestPartnerAlerts", origins,
+                (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                    if (isMainFrame && "https".equals(sourceOrigin.getScheme())
+                        && ("dbest4u.com".equals(sourceOrigin.getHost())
+                            || "www.dbest4u.com".equals(sourceOrigin.getHost()))) {
+                        PartnerRideAlert.dismiss(this, message.getData());
+                    }
+                });
+        }
         webView.setBackgroundColor(Color.WHITE);
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
