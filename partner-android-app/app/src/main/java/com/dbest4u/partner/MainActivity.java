@@ -488,8 +488,10 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void openWhatsAppPreferences() {
-        Uri current = Uri.parse(String.valueOf(webView.getUrl()));
-        if (!showingBrowser || !"https".equalsIgnoreCase(current.getScheme()) || !isDbest(current)) {
+        // The native landing page can be shown before a workspace WebView exists.
+        String activeUrl = showingBrowser && webView != null ? webView.getUrl() : null;
+        Uri current = activeUrl == null ? null : Uri.parse(activeUrl);
+        if (current == null || !"https".equalsIgnoreCase(current.getScheme()) || !isDbest(current)) {
             Toast.makeText(this, "Sign in to a partner workspace first.", Toast.LENGTH_LONG).show();
             return;
         }
