@@ -70,7 +70,7 @@ public final class PartnerMessagingService extends FirebaseMessagingService {
         }
 
         NotificationManager manager = getSystemService(NotificationManager.class);
-        DbestAlertChannel.ensure(this);
+
 
         Intent intent = new Intent(this, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -78,11 +78,19 @@ public final class PartnerMessagingService extends FirebaseMessagingService {
         PendingIntent pending = PendingIntent.getActivity(this,
             eventKey.hashCode() & 0x7fffffff, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder notification = DbestAlertChannel.builder(this);
+        boolean ride = "vaahak_ride_offer".equals(eventType);
+        String jobId = ride ? PartnerRideAlert.jobId(eventKey) : null;
+        Notification.Builder notification = DbestAlertChannel.builder(this, ride);
         notification.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title).setContentText(body)
             .setStyle(new Notification.BigTextStyle().bigText(body))
             .setContentIntent(pending).setAutoCancel(true);
-        manager.notify(eventKey.hashCode() & 0x7fffffff, notification.build());
+        if (ride && jobId != null) {
+            long sent = message.getSentTime();
+            long elapsed = sent > 0 ? Math.max(0L, System.currentTimeMillis() - sent) : 0L;
+            PartnerRideAlert.post(this, jobId, notification, 180000L - elapsed);
+        } else if (!ride) {
+            manager.notify(eventKey.hashCode() & 0x7fffffff, notification.build());
+        }
     }
 }
