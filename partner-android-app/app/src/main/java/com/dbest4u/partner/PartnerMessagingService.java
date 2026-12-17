@@ -70,9 +70,7 @@ public final class PartnerMessagingService extends FirebaseMessagingService {
         }
 
         NotificationManager manager = getSystemService(NotificationManager.class);
-        if (Build.VERSION.SDK_INT >= 26)
-            manager.createNotificationChannel(new NotificationChannel(
-                CHANNEL, "DBest Partner Updates", NotificationManager.IMPORTANCE_DEFAULT));
+        DbestAlertChannel.ensure(this);
 
         Intent intent = new Intent(this, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -80,8 +78,7 @@ public final class PartnerMessagingService extends FirebaseMessagingService {
         PendingIntent pending = PendingIntent.getActivity(this,
             eventKey.hashCode() & 0x7fffffff, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder notification = Build.VERSION.SDK_INT >= 26 ?
-            new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        Notification.Builder notification = DbestAlertChannel.builder(this);
         notification.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title).setContentText(body)
             .setStyle(new Notification.BigTextStyle().bigText(body))
