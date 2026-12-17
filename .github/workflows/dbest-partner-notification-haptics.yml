@@ -2,7 +2,7 @@ name: DBest Partner Visual Hub Build
 on:
   push:
     branches:
-      - 'release/partner-visual-hub-v28-20261217'
+      - 'fix/partner-ride-alerts-v31-20261217'
     paths:
       - 'partner-android-app/**'
       - '.github/workflows/dbest-partner-notification-haptics.yml'
@@ -34,11 +34,11 @@ jobs:
         run: gradle :app:assembleDebug :app:bundleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: dbest-partner-notifications-unsigned-aab
+          name: dbest-partner-ride-alerts-unsigned-aab
           path: partner-android-app/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: dbest-partner-notifications-debug-apk
+          name: dbest-partner-ride-alerts-debug-apk
           path: partner-android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
