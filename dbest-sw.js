@@ -13,7 +13,8 @@ self.addEventListener('push',event=>{
     image:richImage,
     tag:d.notificationId||('dbest-'+Date.now()),
     renotify:true,
-    ...(['order','ride','job'].includes(String(d.category||'')) ? {vibrate:[240,120,240,120,400]} : {}),
+    silent:false,
+    vibrate:[180,100,180,100,320],
     requireInteraction:['order','ride','job','payment','intervention'].includes(String(d.category||'')),
     actions:d.cta?[{action:'open',title:d.cta}]:undefined,
     data:{targetUrl:d.targetUrl||'/',notificationId:d.notificationId||'',category:d.category||'',imageUrl:d.imageUrl||'',cta:d.cta||'',validTill:d.validTill||'',extra:d.data||{}}
