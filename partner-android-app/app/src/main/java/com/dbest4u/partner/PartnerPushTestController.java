@@ -116,13 +116,7 @@ public final class PartnerPushTestController {
             Toast.makeText(activity, "Android notification service unavailable.", Toast.LENGTH_LONG).show();
             return;
         }
-        final String channel = "dbest_partner_updates";
-        if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(new NotificationChannel(
-                channel, "DBest Partner Updates", NotificationManager.IMPORTANCE_DEFAULT));
-        }
-        Notification.Builder notice = Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(activity, channel) : new Notification.Builder(activity);
+        Notification.Builder notice = DbestAlertChannel.builder(activity);
         notice.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("DBest Partner LOCAL notification test")
             .setContentText("Generated on this phone, not sent by Firebase.")

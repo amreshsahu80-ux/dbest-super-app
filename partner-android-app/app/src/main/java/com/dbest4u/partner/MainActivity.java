@@ -129,7 +129,7 @@ public final class MainActivity extends ComponentActivity {
         TextView partner = txt("PARTNER\nNETWORK", 11, BLUE, true);
         partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         brand.addView(partner);
-        spaceWidth(brand, dp(8));
+        spaceWidth(brand, 8);
         Button privacyMenu = button("⋮", NAVY, 0xFFF0F4FB);
         privacyMenu.setContentDescription("Account & Privacy");
         privacyMenu.setTextSize(23);
@@ -199,7 +199,7 @@ public final class MainActivity extends ComponentActivity {
     private View roleCard(String title, String category, String summary, int color,
                           int photoResource, String loginPath, String joinPath) {
         LinearLayout card = column();
-        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
         card.setBackground(bordered(Color.WHITE, 0xFFE3E8F0, 20));
         card.setElevation(dp(2));
 
@@ -223,7 +223,7 @@ public final class MainActivity extends ComponentActivity {
         photoFrame.addView(overlay, overlayParams);
         card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(60)));
 
-        space(card, 8);
+        space(card, 5);
         LinearLayout titleRow = row();
         titleRow.setPadding(dp(4), 0, dp(4), 0);
         TextView roleTitle = txt(title, 18, NAVY, true);
@@ -244,7 +244,7 @@ public final class MainActivity extends ComponentActivity {
         TextView desc = txt(summary, 12, 0xFF657187, false);
         desc.setPadding(dp(4), 0, dp(4), 0);
         card.addView(desc);
-        space(card, 8);
+        space(card, 5);
 
         LinearLayout actions = row();
         Button workspace = button("Open workspace", Color.WHITE, color);
@@ -295,7 +295,7 @@ public final class MainActivity extends ComponentActivity {
             if (partnerTestPush != null) partnerTestPush.connectAccount();
         });
         bar.addView(linkAccount, new LinearLayout.LayoutParams(dp(52), dp(48)));
-        spaceWidth(bar, dp(4));
+        spaceWidth(bar, 4);
         Button home = button("⌂", BLUE, 0xFFEAF0FF);
         home.setTextSize(23);
         home.setContentDescription("Partner home");
@@ -478,12 +478,28 @@ public final class MainActivity extends ComponentActivity {
     private void showAccountSettings() {
         new android.app.AlertDialog.Builder(this)
             .setTitle("Account & Privacy")
-            .setItems(new String[]{"Request account deletion", "Deletion instructions"},
+            .setItems(new String[]{"WhatsApp notification preferences", "Request account deletion", "Deletion instructions"},
                 (dialog, which) -> {
-                    if (which == 0) showAccountDeletion();
-                    else if (which == 1) openExternal(Uri.parse("https://dbest4u.com/data-deletion"));
+                    if (which == 0) openWhatsAppPreferences();
+                    else if (which == 1) showAccountDeletion();
+                    else if (which == 2) openExternal(Uri.parse("https://dbest4u.com/data-deletion"));
                 })
             .setNegativeButton("Close", null).show();
+    }
+
+    private void openWhatsAppPreferences() {
+        // The native landing page can be shown before a workspace WebView exists.
+        String activeUrl = showingBrowser && webView != null ? webView.getUrl() : null;
+        Uri current = activeUrl == null ? null : Uri.parse(activeUrl);
+        if (current == null || !"https".equalsIgnoreCase(current.getScheme()) || !isDbest(current)) {
+            Toast.makeText(this, "Sign in to a partner workspace first.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        webView.evaluateJavascript(
+            "(function(){if(window.DBEST_WHATSAPP&&window.DBEST_WHATSAPP.openSettings){"
+            + "window.DBEST_WHATSAPP.openSettings();return true}return false})()",
+            result -> { if (!"true".equals(result)) Toast.makeText(this,
+                "WhatsApp preferences are loading. Please retry in the signed-in workspace.", Toast.LENGTH_LONG).show(); });
     }
 
     // Request-only: never mutate account or delete partner data in the app.
