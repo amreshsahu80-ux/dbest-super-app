@@ -174,7 +174,178 @@ public final class MainActivity extends ComponentActivity {
         }
         page.addView(roleTile("Service Partner", "Electrician | Plumber | Carpenter", 0xFF8745B8, R.drawable.hub_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner", true));
+        space(page, 16);
+        addPartnerStories(page);
+        space(page, 16);
+        addPartnerOffers(page);
         return scroll;
+    }
+
+
+    private final android.os.Handler offersHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean homeResumed;
+    private int offerIndex;
+    private FrameLayout offerBanner;
+    private TextView offerDots;
+    private final int[] spotlightImages = { R.drawable.spot_vendor, R.drawable.spot_vaahak, R.drawable.spot_service };
+    private final String[] spotlightNames = { "Local retailer", "Vaahak partner", "Service professional" };
+    private final String[] spotlightDetails = {
+        "A local retailer can join as a Vendor, manage a catalogue and receive orders through the workspace.",
+        "A driver can join as a Vaahak and use the workspace to manage eligible rides and deliveries.",
+        "A technician can join as a Service Partner and manage service requests through the workspace."
+    };
+    private final String[] offerTitles = { "Grow with DBest", "Join as a Vaahak", "Offer local services" };
+    private final String[] offerSubtitles = { "Explore partner opportunities", "Rides and deliveries", "Join the service network" };
+    private final String[] offerRoutes = { "/partner?type=Vendor", "/partner?type=Vaahak", "/partner?type=Service%20Partner" };
+    private final Runnable advanceOffers = new Runnable() {
+        @Override public void run() {
+            if (!homeResumed || showingBrowser) return;
+            moveOffer(1);
+            offersHandler.postDelayed(this, 7000);
+        }
+    };
+
+    private void addPartnerStories(LinearLayout page) {
+        TextView heading = txt("Partner Success Stories", 18, NAVY, true);
+        page.addView(heading);
+        space(page, 3);
+        page.addView(txt("Illustrative partner journeys", 12, 0xFF50617A, false));
+        space(page, 8);
+        android.widget.HorizontalScrollView scroller = new android.widget.HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        LinearLayout cards = row();
+        int cardWidth = Math.max(140, Math.min(220, (getResources().getConfiguration().screenWidthDp - 42) / 2));
+        for (int i = 0; i < spotlightImages.length; i++) {
+            final int position = i;
+            FrameLayout card = new FrameLayout(this);
+            card.setBackground(rounded(0xFFE5ECF7, 14));
+            card.setClipToOutline(true);
+            ImageView photo = new ImageView(this);
+            photo.setImageResource(spotlightImages[i]);
+            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            card.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+            TextView label = txt(spotlightNames[i], 12, Color.WHITE, true);
+            label.setPadding(dp(8), dp(5), dp(8), dp(5));
+            label.setBackground(rounded(0xCC10264B, 10));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+            lp.setMargins(dp(6), 0, dp(6), dp(6));
+            card.addView(label, lp);
+            card.setContentDescription("Illustrative story: " + spotlightNames[i]);
+            card.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                    .setTitle(spotlightNames[position])
+                    .setMessage("Illustrative journey\n\n" + spotlightDetails[position])
+                    .setPositiveButton("Close", null).show());
+            if (i > 0) spaceWidth(cards, 8);
+            cards.addView(card, new LinearLayout.LayoutParams(dp(cardWidth), dp(94)));
+        }
+        scroller.addView(cards);
+        page.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void addPartnerOffers(LinearLayout page) {
+        page.addView(txt("Partner Offers & Updates", 18, NAVY, true));
+        space(page, 8);
+        offerBanner = new FrameLayout(this);
+        offerBanner.setClipToOutline(true);
+        offerBanner.setBackground(rounded(BLUE, 16));
+        page.addView(offerBanner, new LinearLayout.LayoutParams(-1, dp(88)));
+        offerBanner.setOnTouchListener(new View.OnTouchListener() {
+            float startX;
+            @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    startX = e.getX();
+                    offersHandler.removeCallbacks(advanceOffers);
+                    return true;
+                }
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                    float delta = e.getX() - startX;
+                    if (Math.abs(delta) > dp(35)) moveOffer(delta < 0 ? 1 : -1);
+                    else v.performClick();
+                    scheduleOffers();
+                    return true;
+                }
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) scheduleOffers();
+                return true;
+            }
+        });
+        offerBanner.setOnClickListener(v -> openPortal(new String[]{"Vendor · Join", "Vaahak · Join", "Service Partner · Join"}[offerIndex], offerRoutes[offerIndex]));
+        LinearLayout controls = row();
+        controls.setGravity(Gravity.CENTER);
+        Button prev = button("‹", NAVY, 0xFFEAF0FA);
+        prev.setContentDescription("Previous partner update");
+        prev.setOnClickListener(v -> { moveOffer(-1); scheduleOffers(); });
+        controls.addView(prev, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        offerDots = txt("", 14, BLUE, true);
+        offerDots.setGravity(Gravity.CENTER);
+        controls.addView(offerDots, new LinearLayout.LayoutParams(dp(72), dp(48)));
+        Button next = button("›", NAVY, 0xFFEAF0FA);
+        next.setContentDescription("Next partner update");
+        next.setOnClickListener(v -> { moveOffer(1); scheduleOffers(); });
+        controls.addView(next, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        page.addView(controls);
+        renderOffer();
+    }
+
+    private void renderOffer() {
+        if (offerBanner == null) return;
+        offerBanner.removeAllViews();
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF102951, 0xFF1859E6, 0xFF5A47D9});
+        bg.setCornerRadius(dp(16));
+        offerBanner.setBackground(bg);
+        ImageView photo = new ImageView(this);
+        photo.setImageResource(spotlightImages[offerIndex]);
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int imageWidth = getResources().getConfiguration().screenWidthDp < 360 ? 86 : 112;
+        offerBanner.addView(photo, new FrameLayout.LayoutParams(dp(imageWidth), -1, Gravity.END));
+        View fade = new View(this);
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFF1748C2, 0x001748C2}));
+        FrameLayout.LayoutParams fadeLp = new FrameLayout.LayoutParams(dp(26), -1, Gravity.END);
+        fadeLp.rightMargin = dp(imageWidth - 26);
+        offerBanner.addView(fade, fadeLp);
+        LinearLayout words = column();
+        words.setGravity(Gravity.CENTER_VERTICAL);
+        words.setPadding(dp(12), 0, dp(2), 0);
+        words.addView(txt(offerTitles[offerIndex], 17, Color.WHITE, true));
+        space(words, 3);
+        words.addView(txt(offerSubtitles[offerIndex], 12, 0xFFDCE8FF, false));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+        lp.rightMargin = dp(imageWidth + 8);
+        offerBanner.addView(words, lp);
+        offerBanner.setContentDescription(offerTitles[offerIndex] + ". " + offerSubtitles[offerIndex] + ". Open workspace");
+        if (offerDots != null) {
+            offerDots.setText((offerIndex == 0 ? "●" : "○") + " " +
+                    (offerIndex == 1 ? "●" : "○") + " " + (offerIndex == 2 ? "●" : "○"));
+            offerDots.setContentDescription("Update " + (offerIndex + 1) + " of " + offerTitles.length);
+        }
+    }
+
+    private void moveOffer(int direction) {
+        offerIndex = (offerIndex + direction + offerTitles.length) % offerTitles.length;
+        renderOffer();
+    }
+
+    private void scheduleOffers() {
+        offersHandler.removeCallbacks(advanceOffers);
+        android.view.accessibility.AccessibilityManager accessibility =
+                (android.view.accessibility.AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
+        if (homeResumed && !showingBrowser && (accessibility == null || !accessibility.isTouchExplorationEnabled()))
+            offersHandler.postDelayed(advanceOffers, 7000);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        homeResumed = true;
+        scheduleOffers();
+    }
+
+    @Override protected void onPause() {
+        homeResumed = false;
+        offersHandler.removeCallbacks(advanceOffers);
+        super.onPause();
     }
 
     // Subtle decorative rings stay behind the text and do not receive accessibility focus.
@@ -551,6 +722,7 @@ public final class MainActivity extends ComponentActivity {
         cancelPendingFileChooser();
         cancelPendingLocationPrompt();
         showingBrowser = false;
+        scheduleOffers();
         // A pending WebView callback from a previous workspace must not leave
         // stale progress or clear the next workspace's navigation history.
         resetWorkspaceHistoryOnLoad = false;
