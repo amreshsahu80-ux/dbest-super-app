@@ -11,7 +11,7 @@ function count(){return items.filter(function(n){return !read.has(n.id)}).length
 function badge(){if(!panel)return;var b=panel.querySelector('.dbn-count'),n=count();b.textContent=n>99?'99+':String(n);b.hidden=!n;panel.querySelector('.dbn-caption').textContent=!token()?'Sign in to view your updates':failed?'Open to retry loading':n?n+' unread update'+(n===1?'':'s'):'Your latest updates'}
 function elem(tag,cls,txt){var el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el}
 function render(){
- if(!dialog)return;var list=dialog.querySelector('.dbn-list');list.replaceChildren();
+ if(!dialog)return;dialog.querySelector('.dbn-settings').hidden=!token();var list=dialog.querySelector('.dbn-list');list.replaceChildren();
  dialog.querySelector('.dbn-all').hidden=!count();
  if(!token()){list.append(elem('p','dbn-empty','Sign in to see notifications for your account.'));var login=elem('button','dbn-action','Sign in');login.onclick=function(){dialog.close();if(typeof window.account==='function')window.account();else {var a=document.getElementById('account');if(a)a.click()}};list.append(login);return}
  if(loading){list.append(elem('p','dbn-empty','Loading notifications…'));return}
@@ -52,8 +52,8 @@ function mount(){
  dialog=elem('dialog','dbn-dialog');dialog.setAttribute('aria-labelledby','dbn-title');
  var head=elem('div','dbn-head'),title=elem('h2','','Notifications');title.id='dbn-title';
  var close=elem('button','dbn-close','×');close.type='button';close.setAttribute('aria-label','Close notifications');close.onclick=function(){dialog.close()};
- head.append(title,close);var all=elem('button','dbn-all','Mark all as read');all.type='button';all.onclick=function(){items.forEach(function(n){read.add(n.id)});saveRead();badge();render()};
- var list=elem('div','dbn-list');dialog.append(head,all,list);document.body.append(dialog);
+ head.append(title,close);var settings=elem('button','dbn-all dbn-settings','Notification preferences');settings.type='button';settings.hidden=!token();settings.onclick=function(){if(window.DBEST_WHATSAPP){dialog.close();window.DBEST_WHATSAPP.openSettings()}else{settings.textContent='Preferences unavailable, please refresh'}};var all=elem('button','dbn-all','Mark all as read');all.type='button';all.onclick=function(){items.forEach(function(n){read.add(n.id)});saveRead();badge();render()};
+ var list=elem('div','dbn-list');dialog.append(head,settings,all,list);document.body.append(dialog);
  button.onclick=function(){render();dialog.showModal();refresh()};dialog.addEventListener('close',function(){button.focus({preventScroll:true})});
  badge();refresh();
 }
