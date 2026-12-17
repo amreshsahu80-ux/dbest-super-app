@@ -478,12 +478,26 @@ public final class MainActivity extends ComponentActivity {
     private void showAccountSettings() {
         new android.app.AlertDialog.Builder(this)
             .setTitle("Account & Privacy")
-            .setItems(new String[]{"Request account deletion", "Deletion instructions"},
+            .setItems(new String[]{"WhatsApp notification preferences", "Request account deletion", "Deletion instructions"},
                 (dialog, which) -> {
-                    if (which == 0) showAccountDeletion();
-                    else if (which == 1) openExternal(Uri.parse("https://dbest4u.com/data-deletion"));
+                    if (which == 0) openWhatsAppPreferences();
+                    else if (which == 1) showAccountDeletion();
+                    else if (which == 2) openExternal(Uri.parse("https://dbest4u.com/data-deletion"));
                 })
             .setNegativeButton("Close", null).show();
+    }
+
+    private void openWhatsAppPreferences() {
+        Uri current = Uri.parse(String.valueOf(webView.getUrl()));
+        if (!showingBrowser || !"https".equalsIgnoreCase(current.getScheme()) || !isDbest(current)) {
+            Toast.makeText(this, "Sign in to a partner workspace first.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        webView.evaluateJavascript(
+            "(function(){if(window.DBEST_WHATSAPP&&window.DBEST_WHATSAPP.openSettings){"
+            + "window.DBEST_WHATSAPP.openSettings();return true}return false})()",
+            result -> { if (!"true".equals(result)) Toast.makeText(this,
+                "WhatsApp preferences are loading. Please retry in the signed-in workspace.", Toast.LENGTH_LONG).show(); });
     }
 
     // Request-only: never mutate account or delete partner data in the app.

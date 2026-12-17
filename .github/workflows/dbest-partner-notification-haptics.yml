@@ -1,0 +1,44 @@
+name: DBest Partner Notification Build
+on:
+  push:
+    branches:
+      - 'fix/partner-notification-haptics-20261217'
+    paths:
+      - 'partner-android-app/**'
+      - '.github/workflows/dbest-partner-notification-haptics.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: partner-android-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Verify production identity and vibration
+        run: |
+          grep -q "applicationId 'com.dbest4u.partner'" app/build.gradle
+          grep -q 'android.permission.VIBRATE' app/src/main/AndroidManifest.xml
+          test -s app/src/main/res/raw/dbest_notification.wav
+          python3 -c "import json; c=json.load(open('app/google-services.json')); assert any(x['client_info']['android_client_info']['package_name']=='com.dbest4u.partner' for x in c['client'])"
+      - name: Build release bundle and debug APK
+        run: gradle :app:assembleDebug :app:bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dbest-partner-notifications-unsigned-aab
+          path: partner-android-app/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dbest-partner-notifications-debug-apk
+          path: partner-android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
