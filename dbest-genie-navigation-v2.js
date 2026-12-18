@@ -24,10 +24,29 @@
     if(svc==="car"){
       const pickup=q.get("saathiPickup"),drop=q.get("saathiDrop"),date=q.get("saathiDate"),time=q.get("saathiTime");
       if(!pickup||!drop)throw new Error("Pickup and destination are required.");
+      // The active cab screen consumes this handoff when its lazy loader opens.
+      // Passing the parameters also prevents automatic GPS from replacing the requested pickup.
       if(env.rideDraft)Object.assign(env.rideDraft,{pickup,drop,pickupCoords:null,dropCoords:null,stops:[],schedule:"Now",scheduledDate:"",scheduledTime:"",scheduledAt:null});
+      const cabParams=new URLSearchParams(q);
+      cabParams.set("saathiFindRides","1");
+      env.DBEST_GENIE_CAB_HANDOFF=cabParams.toString();
       env.openService("car");
       const p=await waitFor(()=>env.document.getElementById("cab6P"));
       const d=await waitFor(()=>env.document.getElementById("cab6D"));
+      // The updated cab screen fills and searches itself. Older screens still
+      // receive the fields and search click through this compatibility path.
+      if(env.DBEST_GENIE_CAB_HANDOFF===undefined){
+        if(!["bike","auto","sedan","suv"].includes(q.get("saathiVehicle")))return;
+        const card=await waitFor(()=>{
+          const button=env.document.querySelector('#cab13Continue');
+          return button&&!button.disabled&&env.document.querySelector('#cab13Vehicles [data-v="'+q.get("saathiVehicle")+'"]');
+        },45000);
+        card.click();
+        const next=env.document.getElementById("cab13Continue");
+        if(next&&!next.disabled)next.click();
+        return;
+      }
+      delete env.DBEST_GENIE_CAB_HANDOFF;
       setField(p,pickup);setField(d,drop);
       if(date&&time&&time!=="now"){
         const schedule=await waitFor(()=>env.document.querySelector('[data-q="schedule"]'));
@@ -67,3 +86,4 @@
   }
   return Object.freeze({open,waitFor});
 });
+
