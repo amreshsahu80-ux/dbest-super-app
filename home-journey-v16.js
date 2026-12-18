@@ -27,7 +27,7 @@ var actionDescriptions={"en":["Book a local or outstation cab and choose your pi
 Object.keys(actionDescriptions).forEach(function(k){if(copy[k])copy[k].desc=actionDescriptions[k]});
 copy.en.titles=["Book a cab","Plan a family holiday","Order food & medicines","Book home repairs","Explore insurance","Apply for certificates","Explore banking & loans","Explore mutual funds","Explore earning opportunities"];
 var artworks=['cab','travel','orders','repair','insurance','certificates','finance','mutual','income'];
-var quickIds=['car','store','insurance','mf'],slideTargets=['car','flights','store','repair','insurance','govt','loans','mf','join'],active=0,root,quick,grid;
+var quickIds=['car','store','insurance','flights','mf'],slideTargets=['car','flights','store','repair','insurance','govt','loans','mf','join'],active=0,root,quick,grid;
 var paused=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),carouselTimer=null,settleTimer=null;
 function reduced(){return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
 function ensureScene(i){
