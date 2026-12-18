@@ -153,12 +153,12 @@ public final class MainActivity extends ComponentActivity {
         caption.setLineSpacing(dp(2), 1);
         hero.addView(caption);
         page.addView(hero);
-        space(page, 14);
+        space(page, 10);
 
         page.addView(txt("Choose your workspace", 20, NAVY, true));
         space(page, 4);
         page.addView(txt("Real opportunities. Secure access to your existing partner account.", 12, 0xFF627189, false));
-        space(page, 9);
+        space(page, 6);
 
         page.addView(roleCard(
                 "Vendor", "RETAIL · FOOD · PHARMACY",
@@ -177,7 +177,7 @@ public final class MainActivity extends ComponentActivity {
                 "Receive service requests and manage jobs",
                 0xFFB84888, R.drawable.partner_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner"));
-        space(page, 19);
+        space(page, 12);
 
         LinearLayout footer = column();
         footer.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -221,7 +221,7 @@ public final class MainActivity extends ComponentActivity {
         overlayParams.rightMargin = dp(9);
         overlayParams.topMargin = dp(9);
         photoFrame.addView(overlay, overlayParams);
-        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(60)));
+        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(52)));
 
         space(card, 5);
         LinearLayout titleRow = row();
