@@ -183,7 +183,10 @@ function goCabHome(){
  open(true);
 }
 function open(restore=false){
- const saathiParams=new URLSearchParams(location.search);
+ // An in-page Genie handoff uses the same initialization as a URL handoff.
+ const pendingGenie=!restore?window.DBEST_GENIE_CAB_HANDOFF:null;
+ if(pendingGenie)delete window.DBEST_GENIE_CAB_HANDOFF;
+ const saathiParams=pendingGenie?new URLSearchParams(pendingGenie):new URLSearchParams(location.search);
  const saathiDraft=!restore&&saathiParams.get('saathiFindRides')==='1'?(window.rideDraft||{}):null;
  S.route=null;
  // Closing/reopening the Cab screen invalidates old GPS callbacks.
