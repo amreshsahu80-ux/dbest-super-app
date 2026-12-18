@@ -81,3 +81,10 @@
  .dbh-feature,.dbh-feature[data-slide="1"],.dbh-feature[data-slide="2"] {gap:6px!important;padding:8px!important}
  .dbh-feature .dbh-controls {gap:2px!important}
 }
+
+/* Keep all five Quick Access services visible in one row. */
+.dbh-quick .dbh-quick-row {grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(5px,1vw,12px)}
+.dbh-quick .dbh-quick-row button {min-width:0;flex-direction:column!important;justify-content:center!important;align-items:center!important;text-align:center!important;padding:8px 3px;gap:4px;min-height:76px}
+.dbh-quick .dbh-quick-row .dbh-icon {width:clamp(34px,6vw,60px)!important;height:clamp(34px,6vw,60px)!important}
+.dbh-quick .dbh-quick-label {font-size:clamp(10px,1.5vw,15px);line-height:1.2;flex:0 1 auto!important;overflow-wrap:normal}
+.dbh-quick .dbh-arrow {display:none!important}
