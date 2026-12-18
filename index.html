@@ -68,7 +68,7 @@
         html=html.replace("<button class=\"marketHubCard\" onclick=\"openMarketplace('medicine')\"><span>💊</span><b>Medicines</b><small>OTC items plus prescription-controlled medicine ordering.</small></button>","<button class=\"marketHubCard\" onclick=\"openMarketplace('medicine')\"><span>💊</span><b>Medicines & More...</b><small>Explore OTC products and prescription-based medicine ordering.</small></button>");
         html=html.replace("Grocery • Restaurants • Digital • Medicines • Electronics","Grocery • Restaurants • Medicines & More... • Electronics");
         html=html.replace("function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines\",electronics:\"Electronics\"}[type]||\"Marketplace\"}","function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines & More...\",electronics:\"Electronics\"}[type]||\"Marketplace\"}");
-        html=html.replace('</body>','<script src="./home-journey-v16.js?v=20261217-16"><\/script><script src="./home-notifications-v14.js?v=20261217-16"><\/script></body>');
+        html=html.replace('</body>','<script src="./home-journey-v16.js?v=20261218-mutual-quick"><\/script><script src="./home-notifications-v14.js?v=20261217-16"><\/script></body>');
         document.open();document.write(html);document.close();
       }catch(err){document.body.innerHTML='<div style="font-family:system-ui,Arial;padding:24px"><h2>DBest Super Platform</h2><p>Application loading error. Please refresh.</p></div>';console.error(err)}
     })();
