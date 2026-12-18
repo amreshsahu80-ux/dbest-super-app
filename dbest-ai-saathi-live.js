@@ -477,8 +477,14 @@
       addMessage(error.message || "I couldn’t open this section. Please retry.", "assistant");
     }
   }
+  async function openPublicSection(id) {
+    if (!window.DBEST_GENIE_NAV) throw Error("Navigation is still loading. Please retry.");
+    await window.DBEST_GENIE_NAV.waitFor(function () { return typeof window.openService === "function"; });
+    window.openService(id);
+  }
   function explicitTask(text) {
-    return /\b(book|order|buy|purchase|open|show|find|search|apply|start|schedule|take me|khol|kholo|book karo|mangwao|mangao|chahiye)\b|बुक|ऑर्डर|खोल|मंगवा|खरीद|दिखा|चाहिए|খুল|অর্ডার|பதிவு|బుక్|ବୁକ୍/iu.test(text);
+    return /\b(book|order|buy|purchase|open|show|find|search|apply|start|schedule|take me|khol|kholo|book karo|mangwao|mangao|chahiye)\b|बुक|ऑर्डर|खोल|मंगवा|खरीद|दिखा|चाहिए|खोलें|चाहता|चाहती|খুল|অর্ডার|பதிவு|வேண்டும்|బుక్|కావాలి|ବୁକ୍|ଚାହିଁ/iu.test(text) ||
+      /\b(need|want|looking for|take me to|go to|navigate to)\b/iu.test(text);
   }
   function vehicleFrom(text) {
     if (/\bsuv\b/iu.test(text)) return "suv";
@@ -715,23 +721,19 @@
       reply: "I’ve opened the " + titles[match.index] + " request. The form has no upfront service charge; DBest confirms the professional, visit timing, and applicable charge before work begins. Complete and review the address, date, time, and issue, then submit the request.",
       action: {
         label: "Open " + titles[match.index] + " request",
-        run: function () {
+        run: async function () {
+          if (!window.DBEST_GENIE_NAV) throw Error("Navigation is still loading. Please retry.");
+          var controller = await window.DBEST_GENIE_NAV.waitFor(function () {
+            return window.DBEST_HYPERLOCAL_HOME && typeof window.DBEST_HYPERLOCAL_HOME.open === "function" && window.DBEST_HYPERLOCAL_HOME;
+          });
           shut();
-          var openForm = function () {
-            var controller = window.DBEST_HYPERLOCAL_HOME;
-            if (controller && typeof controller.open === "function") {
-              controller.open(match.index);
-              setTimeout(function () {
-                var serviceForm = document.querySelector(".serviceFormPage form.serviceFormCard");
-                var request = serviceForm && serviceForm.elements.namedItem("requestType");
-                if (request) {
-                  request.value = match.request;
-                  request.dispatchEvent(new Event("change", { bubbles: true }));
-                }
-              }, 40);
-            }
-          };
-          openForm();
+          controller.open(match.index);
+          var request = await window.DBEST_GENIE_NAV.waitFor(function () {
+            var form = document.querySelector(".serviceFormPage form.serviceFormCard");
+            return form && form.elements.namedItem("requestType");
+          });
+          request.value = match.request;
+          request.dispatchEvent(new Event("change", { bubbles: true }));
         }
       }
     };
@@ -817,12 +819,12 @@
       if (/\b(insurance|policy|claim)\b|बीमा|पॉलिसी/u.test(lower)) return { reply: "I’ll open your configured DBest Insurance partner portal. Compare the live options and review policy wording, exclusions, waiting periods, and premium there before deciding.", action: { label: "Continue to Insurance partner", run: function () { configuredPartner("insurance", text); } } };
       if (/\b(home job|home service|local service|electrician|plumber|maid|house help|refrigerator repair|ac repair)\b|बिजली|प्लंबर|कामवाली/u.test(lower)) return {
         reply: "Which local service do you need—electrician, plumber, maid / house help, refrigerator mechanic, or AC mechanic?",
-        action: { label: "Browse Home Jobs & Local Services", run: function () { shut(); if (typeof window.openService === "function") window.openService("jobs"); } }
+        action: { label: "Browse Home Jobs & Local Services", run: async function () { await openPublicSection("jobs"); shut(); } }
       };
       if (/\b(?:what|which|show|list|browse)\b.{0,24}\b(?:products?|catalogue|catalog)\b|\b(?:products?|catalogue|catalog)\b.{0,20}\bavailable\b/u.test(lower) && !/\b(iphone|samsung|xiaomi|redmi|oneplus|laptop|camera|headphones?|earbuds?|tablet)\b/i.test(lower)) {
         var storeReplies = { en: "I’m opening DBest Store so you can browse the current grocery, food, and digital-product catalogue.", hi: "DBest Store khol raha hoon. Wahan current kirana, food aur digital product catalogue browse karein.", bn: "DBest Store খুলছি। সেখানে বর্তমান grocery, food এবং digital-product catalogue দেখুন।", or: "DBest Store ଖୋଲୁଛି। ସେଠାରେ ଏବେର grocery, food ଓ digital-product catalogue ଦେଖନ୍ତୁ।", ta: "DBest Store-ஐத் திறக்கிறேன். அங்கு தற்போதைய grocery, food, digital product பட்டியலைப் பாருங்கள்.", te: "DBest Store తెరుస్తున్నాను. అక్కడ ప్రస్తుతం ఉన్న grocery, food, digital-product జాబితాను చూడండి." };
         var storeLabels = { en: "Browse DBest Store", hi: "DBest Store dekhein", bn: "DBest Store দেখুন", or: "DBest Store ଦେଖନ୍ତୁ", ta: "DBest Store பார்க்கவும்", te: "DBest Store చూడండి" };
-        return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { label: storeLabels[requestLanguage] || storeLabels.en, run: function () { shut(); if (typeof window.openService === "function") window.openService("store"); } } };
+        return { reply: storeReplies[requestLanguage] || storeReplies.en, action: { label: storeLabels[requestLanguage] || storeLabels.en, run: async function () { await openPublicSection("store"); shut(); } } };
       }
       if (/\b(order|buy|purchase|grocery|groceries|medicine|medicines|pharmacy|food|marketplace|shop|checkout|cart|payment|available|availability|in stock|find|search|price of|do you have|iphone|samsung|laptop|headphones|earbuds|mobile)\b|ऑर्डर|खरीद|दवा|किराना/u.test(lower)) {
         var type = /\b(medicine|medicines|pharmacy|crocin|dolo|tablet|prescription)\b|दवा/u.test(lower) ? "medicine" : /\b(iphone|phone|laptop|electronics|headphones|earbuds|mobile|samsung|xiaomi|redmi|oneplus|tablet|camera)\b/i.test(lower) ? "electronics" : /\b(restaurant|food|meal|pizza)\b/i.test(lower) ? "restaurant" : "grocery";
@@ -871,7 +873,7 @@
           : requestLanguage === "ta" ? sectionItem.label + " திறக்கவும்"
           : requestLanguage === "te" ? sectionItem.label + " తెరవండి"
           : "Open " + sectionItem.label;
-        return { reply: sectionReply, action: { label: sectionLabel, run: function () { shut(); if (typeof window.openService === "function") window.openService(sectionItem.id); } } };
+        return { reply: sectionReply, action: { label: sectionLabel, run: async function () { await openPublicSection(sectionItem.id); shut(); } } };
       }
             var genericReplies = {
         en: "I can answer questions about DBest services, products, and membership, or help start a task. What would you like to know or do?",
@@ -955,7 +957,13 @@
     addMessage(text, "user");
     busy = true; send.disabled = true;
     try {
-      var context = await verifiedContext();
+      var context;
+      try { context = await verifiedContext(); }
+      catch (_) {
+        // Public section navigation remains available if session verification
+        // fails. Privileged actions still require a verified role.
+        context = { role: "visitor", partnerKind: null };
+      }
       var wasPending = !!(pendingRide || pendingMarket);
       var out = handoff(text, context), reply = out.reply, plannerGeneratedReply = false;
       // Preserve specific cab and marketplace follow-ups instead of letting a generic plan override them.
@@ -986,7 +994,9 @@
       conversationHistory=conversationHistory.slice(-6);
       addMessage(reply, "assistant", out.action, userLanguage);
       // Requested workflows open directly. Submission and payment remain with the user.
-      if (out.action && (explicitTask(text) || wasPending)) await runGenieAction(out.action);
+      var shortServiceRequest = text.trim().split(/\s+/).length <= 4 &&
+        !/\b(what|why|how|when|which|does|is|are|cost|price|fee|benefits)\b/iu.test(text);
+      if (out.action && (explicitTask(text) || wasPending || shortServiceRequest)) await runGenieAction(out.action);
     } catch (_) {
       addMessage("I couldn’t verify the signed-in DBest workspace. Refresh your session and try again.", "assistant");
     } finally { busy = false; send.disabled = false; input.focus(); }
@@ -994,3 +1004,4 @@
 
   window.DBEST_AI_SAATHI = Object.freeze({ open: open, close: shut });
 })();
+
