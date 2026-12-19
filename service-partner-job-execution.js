@@ -26,7 +26,7 @@ function host(){
 }
 function actionButton(j){
  const s=text(j.status);
- if(s==='Assigned')return `<button class="btn" type="button" onclick="DBEST_SERVICE_JOB_EXECUTION.act('${esc(j.transaction_id)}','accept')">✓ Accept Job</button>`;
+ if(s==='Assigned')return `<button class="btn" type="button" onclick="DBEST_SERVICE_JOB_EXECUTION.act('${esc(j.transaction_id)}','accept')">✓ Accept Job</button> <button class="btn" type="button" onclick="DBEST_SERVICE_JOB_EXECUTION.act('${esc(j.transaction_id)}','reject')">Decline</button>`;
  if(s==='Accepted')return `<button class="btn" type="button" onclick="DBEST_SERVICE_JOB_EXECUTION.act('${esc(j.transaction_id)}','start')">▶ Start Service</button>`;
  if(s==='In Progress')return `<button class="btn" type="button" onclick="DBEST_SERVICE_JOB_EXECUTION.act('${esc(j.transaction_id)}','complete')">✅ Complete Service</button>`;
  return '';
@@ -62,8 +62,9 @@ async function render(){
  }finally{inFlight=false}
 }
 async function act(transactionId,step){
- const labels={accept:'Accepting job…',start:'Starting service…',complete:'Completing service…'};notify(labels[step]||'Updating job…');
- try{const d=await api({action:'job_action',transactionId,step});if(step==='accept'||step==='reject'){try{window.DBestPartnerAlerts?.postMessage(String(transactionId))}catch(_){}}notify(step==='accept'?'Job accepted.':step==='start'?'Service marked In Progress.':'Service completed successfully.');await render();return d}catch(e){const map={invalid_job_transition:'This job status has already changed. Refresh and retry.',assigned_job_not_found:'This job is no longer assigned to this account.',owner_approval_required:'Owner approval is required before executing jobs.',super_admin_operational_hold:'This account is currently on operational hold.'};notify(map[e.message]||('Job update failed: '+e.message));await render();return null}
+ if(step==='reject'&&!window.confirm('Decline this service request?'))return null;
+ const labels={reject:'Declining job…',accept:'Accepting job…',start:'Starting service…',complete:'Completing service…'};notify(labels[step]||'Updating job…');
+ try{const d=await api({action:'job_action',transactionId,step});if(step==='accept'||step==='reject'){try{window.DBestPartnerAlerts?.postMessage(String(transactionId))}catch(_){}}notify(step==='reject'?'Job declined.':step==='accept'?'Job accepted.':step==='start'?'Service marked In Progress.':'Service completed successfully.');await render();return d}catch(e){const map={invalid_job_transition:'This job status has already changed. Refresh and retry.',assigned_job_not_found:'This job is no longer assigned to this account.',owner_approval_required:'Owner approval is required before executing jobs.',super_admin_operational_hold:'This account is currently on operational hold.'};notify(map[e.message]||('Job update failed: '+e.message));await render();return null}
 }
 let timer;
 function schedule(){if(Date.now()-lastRenderedAt<400)return;clearTimeout(timer);timer=setTimeout(render,140)}
