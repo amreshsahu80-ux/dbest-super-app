@@ -284,7 +284,7 @@ function decorateCabHome(){
  const sheet=q('.cab6Search.cab6EntrySheet');if(!sheet)return;
  const wrap=sheet.parentElement;
  if(!wrap||$('cab6HomeMap'))return;
- if(!$('cab6HomeDesignCss')){const cssLink=document.createElement('link');cssLink.id='cab6HomeDesignCss';cssLink.rel='stylesheet';cssLink.href='/cab-home-design-v1.css?v=20261219-1';document.head.appendChild(cssLink);}
+ if(!$('cab6HomeDesignCss')){const cssLink=document.createElement('link');cssLink.id='cab6HomeDesignCss';cssLink.rel='stylesheet';cssLink.href='/cab-home-design-v1.css?v=20261219-2';document.head.appendChild(cssLink);}
  const hero=document.createElement('div');hero.className='cab6HomeMap';
  hero.innerHTML='<div class="cab6HomeBrand"><span class="cab6BrandMark" aria-hidden="true"><svg viewBox="0 0 32 28" fill="currentColor"><path d="M2 3h17c8 0 13 4 12 11-1 7-7 11-15 11H4l4-6h9c5 0 8-2 9-6 0-3-2-5-7-5H6z"/><path d="M3 12h13l-4 5H0z"/></svg></span><strong>DBest Cab</strong><button type="button" id="cab6HomeBack" aria-label="Back to platform">'+homeIcon('back')+'</button></div><div class="cab6HomeMapCanvas"><div id="cab6EntryMap"></div><button type="button" class="cab6HomeLocation" id="cab6HomeLocation" aria-label="Edit pickup location"><i></i><span id="cab6HomeLocationLabel">Choose pickup location</span>'+homeIcon('edit')+'</button></div>';
  wrap.insertBefore(hero,sheet);
@@ -294,7 +294,7 @@ function decorateCabHome(){
  const search=q('#cab6D',sheet);
  if(drop&&search){
   const icon=document.createElement('span');icon.className='cab6HomeSearchIcon';icon.innerHTML=homeIcon('search');drop.prepend(icon);
-  const mic=document.createElement('button');mic.type='button';mic.className='cab6HomeMic';mic.setAttribute('aria-label','Speak destination');mic.innerHTML=homeIcon('mic');icon.after(mic);
+  const mic=document.createElement('button');mic.type='button';mic.className='cab6HomeMic';mic.setAttribute('aria-label','Speak destination');mic.innerHTML=homeIcon('mic');search.after(mic);
   mic.onclick=()=>speakCabDestination(search,mic);
   search.addEventListener('focus',()=>drop.classList.add('editing'));
   search.addEventListener('blur',()=>setTimeout(()=>{if(!drop.contains(document.activeElement))drop.classList.remove('editing')},200));
@@ -811,6 +811,11 @@ async function useGps(noisy){
  },e=>{
    if(request!==pickupGpsSeq||revision!==pickupUserRevision)return;
    pickupGpsPending=false;
+   const rail=$('cab6NearbyRail');
+   if(rail?.querySelector('.cab6Place.loading')){
+    rail.innerHTML='<div class="cab6LocationPrompt"><span>Enable location or choose a pickup to see nearby places.</span><button type="button" id="cab6NearbyLocation">Choose pickup</button></div>';
+    $('cab6NearbyLocation').onclick=()=>{const b=$('cab6HomeLocation');if(b)b.click();};
+   }
    const message=pickupLocationError(e);pickupStatus(message,true);
    if(noisy)say(message);
    console.warn('DBest pickup GPS unavailable',e?.code);
