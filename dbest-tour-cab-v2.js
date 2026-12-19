@@ -29,7 +29,7 @@
   const token = () => { try { return localStorage.getItem('dbest_member_live_token') || ''; } catch (_) { return ''; } };
   const ist = d => new Date(d.getTime()+330*60000).toISOString().slice(0,16);
   function fresh() {
-    return {step:1,edit:null,pickupConfirmed:false,pickupPrompt:false,group:'cars',stopEnabled:[],pickup:null,destination:null,stops:[],start:'',end:'',passengers:1,returnToPickup:true,quotes:[],selected:null,requestKey:null,fields:{},error:'',result:null};
+    return {step:0,catalog:[],catalogLoading:false,catalogError:'',fromCatalog:true,edit:null,pickupConfirmed:false,pickupPrompt:false,group:'cars',stopEnabled:[],pickup:null,destination:null,stops:[],start:'',end:'',passengers:1,returnToPickup:true,quotes:[],selected:null,requestKey:null,fields:{},error:'',result:null};
   }
   function styles() {
     if(document.getElementById('dbest-tour-css')) return;
@@ -132,6 +132,17 @@
 #dbest-tour .dt-foot{flex:none;background:#fafafa;border-top:1px solid #dfe2e6;padding:12px max(14px,calc((100vw - 572px)/2)) max(20px,env(safe-area-inset-bottom))}
 #dbest-tour .dt-foot .dt-link{display:block;text-align:left;margin-top:3px;font-size:16px}
 #dbest-tour .dt-primary{min-height:50px;border-radius:14px;background:#0065fa;font-size:18px}
+#dbest-tour .dt-vehicle{min-height:78px;gap:9px;padding:7px 9px;margin-bottom:8px;border:1px solid #d7dce4;border-radius:14px;background:#fff}
+#dbest-tour .dt-vehicle.selected{border:1.5px solid #0065fa;background:#e5efff;padding:6.5px 8.5px}
+#dbest-tour .dt-vehicle .dt-car-img{width:29%;height:66px;object-fit:contain}
+#dbest-tour .dt-vehicle-name{font-size:clamp(15px,4.2vw,20px);font-weight:800;line-height:1.16;color:#101b32}
+#dbest-tour .dt-fare{display:flex;flex-direction:column;align-items:center;gap:2px}
+#dbest-tour .dt-fare small{font-size:10px;color:#52647d;white-space:nowrap}
+#dbest-tour .dt-price{font-size:clamp(14px,4vw,19px);font-weight:800;border-radius:9px;padding:5px 7px}
+#dbest-tour .dt-radio{width:18px;height:18px}
+#dbest-tour .selected .dt-radio{border:4px solid #0065fa}
+#dbest-tour .dt-groups button{font-size:clamp(10px,3vw,14px);padding:10px 3px}
+#dbest-tour .dt-total strong{font-size:clamp(30px,9vw,46px)}
 #dbest-tour::backdrop{background:#fafafa}
 `;document.head.appendChild(s);
   }
@@ -143,7 +154,7 @@
       const b=e.target.closest('button');if(!b||busy)return;
       const act=b.dataset.act;if(!act)return;
       if(act==='close')return close();
-      if(act==='back'){if(state.edit){state.edit=null;state.pickupPrompt=false;render();return;}if(state.step===1)return close();state.step=state.step>=4?1:state.step-1;state.error='';render();return;}
+      if(act==='back'){if(state.edit){state.edit=null;state.pickupPrompt=false;render();return;}if(state.step===0)return close();if(state.step===1){state.step=0;render();return;}state.step=1;state.error='';render();return;}
       if(act==='edit'){state.edit=state.edit===b.dataset.key?null:b.dataset.key;state.pickupPrompt=false;render();const el=state.edit&&dialog.querySelector('#dt-'+state.edit);if(el&&el.type==='text')el.focus();return;}
       if(act==='confirmPickup'){if(!state.pickup)return;state.pickupConfirmed=true;state.pickupPrompt=false;state.edit=null;state.error='';render();return;}
       if(act==='done'){
@@ -155,17 +166,19 @@
         if(k==='pickup')state.pickupConfirmed=true;state.pickupPrompt=false;state.edit=null;render();return;
       }
       if(act==='toggle'){const i=Number(b.dataset.i);state.stopEnabled[i]=state.stopEnabled[i]===false;render();return;}
-      if(act==='group'){state.requestKey=null;state.group=b.dataset.key;const keys=state.group==='cars'?['sedan','ertiga','innova','crysta']:[state.group];state.selected=keys.find(k=>state.quotes.some(q=>q.vehicleKey===k))||null;render();return;}
+      if(act==='group'){state.requestKey=null;state.group=b.dataset.key;const keys=state.group==='cars'?['sedan','ertiga','innova','crysta']:[state.group];const source=state.step===0?state.catalog:state.quotes;state.selected=keys.find(k=>source.some(q=>q.vehicleKey===k))||null;render();return;}
       if(act==='add'){if(state.stops.length<8){state.stops.push(null);state.stopEnabled.push(true);state.edit='stop'+(state.stops.length-1);render();dialog.querySelector('#dt-'+state.edit)?.focus();}return;}
       if(act==='remove'){const i=Number(b.dataset.i);state.stops.splice(i,1);state.stopEnabled.splice(i,1);state.edit=null;const f={pickup:state.fields.pickup,destination:state.fields.destination};state.stops.forEach((p,n)=>{f['stop'+n]=p?.label||'';});state.fields=f;render();return;}
       if(act==='pick'){selectResult(b);return;}
       if(act==='gps'){gps();return;}
       if(act==='estimate'){estimate();return;}
       if(act==='vehicle'){state.selected=b.dataset.key;state.requestKey=null;render();return;}
+      if(act==='plan'){if(!state.selected)return;state.step=1;state.error='';render();return;}
+      if(act==='catalogRetry'){loadCatalog();return;}
       if(act==='review'){state.step=3;state.error='';render();return;}
       if(act==='request'){submit();return;}
       if(act==='history'){historyView();return;}
-      if(act==='new'){state=fresh();render();return;}
+      if(act==='new'){state=fresh();render();loadCatalog();return;}
       if(act==='login'){location.href='/preview-member-login-v2.html?return=%2F';}
     });
     dialog.addEventListener('input',e=>{
@@ -238,10 +251,39 @@
       (k.startsWith('stop')?'<button type="button" class="dt-link" data-act="remove" data-i="'+Number(k.slice(4))+'">Remove place</button>':'')+
       '<p class="dt-search-hint">Choose a place from the search results.</p>';
   }
+  const vehicleOrder=['sedan','ertiga','innova','crysta','traveller','urbania','bus_ac','bus_non_ac'];
+  function vehicleCards(items,starting) {
+    return items.map(q=>'<button type="button" class="dt-vehicle '+(q.vehicleKey===state.selected?'selected':'')+'" data-act="vehicle" data-key="'+esc(q.vehicleKey)+'" aria-pressed="'+(q.vehicleKey===state.selected)+'">'+carImg(q.vehicleKey)+
+      '<span class="dt-vehicle-name">'+esc(q.label)+'</span><span class="dt-fare">'+(starting?'<small>From / day</small>':'')+'<span class="dt-price">'+money(starting?q.fromDaily:q.total)+'</span></span><span class="dt-radio"></span></button>').join('');
+  }
+  function vehicleGroups() {
+    const groups=[['cars','Cars'],['traveller','Traveller'],['urbania','Urbania'],['bus_ac','AC Bus'],['bus_non_ac','Non-AC Bus']];
+    return '<div class="dt-groups" aria-label="Vehicle categories">'+groups.filter(([k])=>k==='cars'||state.catalog.some(q=>q.vehicleKey===k)).map(([k,l])=>'<button type="button" class="'+(state.group===k?'active':'')+'" data-act="group" data-key="'+k+'">'+l+'</button>').join('')+'</div>';
+  }
+  async function loadCatalog() {
+    if(state.catalogLoading)return;
+    state.catalogLoading=true;state.catalogError='';render();
+    try {
+      const j=await call({action:'catalog'});
+      if(!j.vehicles?.length)throw new Error('No tour vehicles are currently available.');
+      state.catalog=j.vehicles.sort((a,b)=>vehicleOrder.indexOf(a.vehicleKey)-vehicleOrder.indexOf(b.vehicleKey));
+      const cars=state.catalog.filter(q=>vehicleOrder.slice(0,4).includes(q.vehicleKey));
+      state.group=cars.length?'cars':state.catalog[0].vehicleKey;
+      state.selected=(cars[0]||state.catalog[0]).vehicleKey;
+    }catch(e){state.catalogError='Unable to load current vehicle rates. Please retry.';}
+    finally{state.catalogLoading=false;render();}
+  }
   function render() {
     if(!dialog)return;
     let body='',foot='';
-    if(state.step===1 && state.edit && (state.edit==='pickup'||state.edit==='destination'||state.edit.startsWith('stop'))) {
+    if(state.step===0) {
+      const items=state.catalog.filter(q=>state.group==='cars'?vehicleOrder.slice(0,4).includes(q.vehicleKey):q.vehicleKey===state.group);
+      body=title('Choose your vehicle','car')+
+        '<div class="dt-summary">'+icon('pin')+'<span>Tour cab · Starting estimates</span></div>'+
+        (state.catalogLoading?'<p class="muted">Loading vehicle rates…</p>':state.catalogError?'<p class="dt-error">'+esc(state.catalogError)+'</p><button type="button" class="dt-link" data-act="catalogRetry">Retry</button>':vehicleCards(items,true)+vehicleGroups()+
+        '<div class="dt-notice">Daily starting estimates include the minimum billed distance and driver allowance. Your trip total is calculated after planning.</div>');
+      foot='<button type="button" class="dt-primary" data-act="plan" '+(!state.selected?'disabled':'')+'>Continue '+icon('arrow')+'</button>';
+    } else if(state.step===1 && state.edit && (state.edit==='pickup'||state.edit==='destination'||state.edit.startsWith('stop'))) {
       body=locationPage(state.edit);
       foot='<button type="button" class="dt-link" data-act="back">Back to tour plan</button>';
     } else if(state.step===1) {
@@ -324,7 +366,7 @@
     },()=>{if(b.isConnected){b.disabled=false;error('Location permission unavailable. Search for your pickup instead.');}},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
   }
   async function call(body) {
-    if(body.action!=='estimate'&&!token())throw new Error('Please sign in to your DBest account to continue.');
+    if(!['estimate','catalog'].includes(body.action)&&!token())throw new Error('Please sign in to your DBest account to continue.');
     const c=cfg(),base=String(c.supabaseUrl||'').replace(/\/$/,'');
     const r=await fetch(base+'/functions/v1/tour-cab-live',{method:'POST',headers:{'content-type':'application/json',apikey:c.supabasePublishableKey||c.supabaseAnonKey||'','x-dbest-member-token':token()},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
     const j=await r.json();
@@ -343,8 +385,10 @@
       if(!j.quotes?.length)throw new Error('No configured vehicle has enough seats for this group.');
       const order=['sedan','ertiga','innova','crysta','traveller','urbania','bus_ac','bus_non_ac'];
       state.quotes=j.quotes.sort((a,b)=>order.indexOf(a.vehicleKey)-order.indexOf(b.vehicleKey));state.group=['sedan','ertiga','innova','crysta'].some(k=>state.quotes.some(q=>q.vehicleKey===k))?'cars':state.quotes[0].vehicleKey;
-      state.selected=state.group==='cars'?['sedan','ertiga','innova','crysta'].find(k=>state.quotes.some(q=>q.vehicleKey===k)):state.group;
-      state.requestKey=null;state.edit=null;state.step=2;state.error='';
+      const chosen=state.quotes.find(q=>q.vehicleKey===state.selected);
+      if(!chosen)state.selected=state.group==='cars'?['sedan','ertiga','innova','crysta'].find(k=>state.quotes.some(q=>q.vehicleKey===k)):state.group;
+      else state.group=['sedan','ertiga','innova','crysta'].includes(chosen.vehicleKey)?'cars':chosen.vehicleKey;
+      state.requestKey=null;state.edit=null;state.step=chosen?3:2;state.error=chosen?'':'Choose a vehicle with enough seats for your group.';
     }catch(e){state.error=e.message||'Unable to calculate estimates.';}finally{busy=false;render();dialog.querySelector('.dt-body').scrollTop=0;}
   }
   async function submit() {
@@ -371,7 +415,7 @@
       state=fresh();
       const p=helpers.pickup;if(p?.label&&Number.isFinite(+p.lat)&&Number.isFinite(+p.lng)){state.pickup={label:String(p.label).slice(0,250),lat:+p.lat,lng:+p.lng};}
       try{history.pushState({dbestTour:true},'',location.href);pushed=true;}catch(_){pushed=false;}
-      render();dialog.showModal();
+      render();dialog.showModal();loadCatalog();
     }
   };
 })();
