@@ -465,7 +465,7 @@ async function openTourCab(){
  try{
   if(!window.DBEST_TOUR_CAB)await new Promise((resolve,reject)=>{
    let script=document.querySelector('script[data-dbest-tour-cab]');
-   if(!script){script=document.createElement('script');script.dataset.dbestTourCab='1';script.src='/dbest-tour-cab-v1.js?v=20261219-2';document.head.appendChild(script);}
+   if(!script){script=document.createElement('script');script.dataset.dbestTourCab='1';script.src='/dbest-tour-cab-v2.js?v=20261219-3';document.head.appendChild(script);}
    if(window.DBEST_TOUR_CAB)return resolve();
    script.addEventListener('load',resolve,{once:true});script.addEventListener('error',reject,{once:true});
   });
