@@ -258,8 +258,113 @@ function validCabSchedule(value){
 function cabQaPreview(){return /\.vercel\.app$/i.test(location.hostname)}
 function recents(){try{return (JSON.parse(localStorage.getItem(RECENT_KEY)||'[]')||[]).slice(0,4)}catch(e){return[]}}
 function saveRecent(v){v=String(v||'').trim();if(!v)return;try{localStorage.setItem(RECENT_KEY,JSON.stringify([v,...recents().filter(x=>x.toLowerCase()!==v.toLowerCase())].slice(0,4)))}catch(e){}}
-function renderRecents(){const h=$('cab6Recents');if(!h)return;const a=recents();h.innerHTML=a.length?a.map(v=>`<button type="button" class="cab6Recent" data-r="${esc(v)}">↻ ${esc(v.split(',')[0]||v)}</button>`).join(''):'<div style="font-size:9px;color:#8a92a4;padding:3px 2px">Your recent destinations will appear here.</div>';qa('[data-r]',h).forEach(b=>b.onclick=()=>{const d=$('cab6D');if(d){d.value=b.dataset.r||'';d.dispatchEvent(new Event('input',{bubbles:true}));d.focus()}})}
+function renderRecents(){renderCabHomeRecents()}
 function nearbyWatchdog(){const rail=$('cab6NearbyRail');if(!rail)return;const current=Number(rail.dataset.nearbyRun||0)+1;rail.dataset.nearbyRun=String(current);setTimeout(()=>{if(!rail.isConnected||Number(rail.dataset.nearbyRun)!==current||!rail.querySelector('.cab6Place.loading'))return;rail.innerHTML='<div style="font-size:12px;color:#687386;padding:12px">Still finding nearby destinations…</div>';},15000)}
+const homeIcons={
+ search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+ mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4m-4 0h8"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 10h18M8 14h2m4 0h2m-8 4h2"/>',
+ person:'<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+ car:'<path d="m3 13 2-6h13l3 6v5h-3v-2H6v2H3zM3 13h18M7 10h10"/><circle cx="7" cy="15" r="1"/><circle cx="17" cy="15" r="1"/>',
+ history:'<path d="M3 12a9 9 0 1 1 3 7M3 6v6h6m3-5v5l4 2"/>',
+ heart:'<path d="M20.8 5.8a5 5 0 0 0-7.1 0L12 7.5l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21l8.8-8.1a5 5 0 0 0 0-7.1Z"/>',
+ edit:'<path d="m4 20 4-1 12-12-3-3L5 16zM15 6l3 3"/>',
+ back:'<path d="m14 5-7 7 7 7"/>',
+ arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+ bus:'<rect x="4" y="3" width="16" height="17" rx="3"/><path d="M4 13h16M7 7h10M7 17h2m6 0h2M7 20v2m10-2v2"/>',
+ train:'<rect x="5" y="3" width="14" height="16" rx="4"/><path d="M5 12h14M8 6h8M8 16h1m6 0h1M8 19l-3 3m11-3 3 3"/>'
+};
+function homeIcon(k){return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+homeIcons[k]+'</svg>'}
+function updateCabHome(){
+ const label=$('cab6HomeLocationLabel'), page=$('cab6P')?.closest('.cab6EntrySheet');
+ if(label)label.textContent=S.p?.label||'Choose pickup location';
+ if(page)page.classList.toggle('cab6HomeReady',!!String($('cab6D')?.value||'').trim()||S.tripType==='carpool');
+}
+function decorateCabHome(){
+ const sheet=q('.cab6Search.cab6EntrySheet');if(!sheet)return;
+ const wrap=sheet.parentElement;
+ if(!wrap||$('cab6HomeMap'))return;
+ if(!$('cab6HomeDesignCss')){const cssLink=document.createElement('link');cssLink.id='cab6HomeDesignCss';cssLink.rel='stylesheet';cssLink.href='/cab-home-design-v1.css?v=20261219-1';document.head.appendChild(cssLink);}
+ const hero=document.createElement('div');hero.className='cab6HomeMap';
+ hero.innerHTML='<div class="cab6HomeBrand"><span class="cab6BrandMark" aria-hidden="true"><svg viewBox="0 0 32 28" fill="currentColor"><path d="M2 3h17c8 0 13 4 12 11-1 7-7 11-15 11H4l4-6h9c5 0 8-2 9-6 0-3-2-5-7-5H6z"/><path d="M3 12h13l-4 5H0z"/></svg></span><strong>DBest Cab</strong><button type="button" id="cab6HomeBack" aria-label="Back to platform">'+homeIcon('back')+'</button></div><div class="cab6HomeMapCanvas"><div id="cab6EntryMap"></div><button type="button" class="cab6HomeLocation" id="cab6HomeLocation" aria-label="Edit pickup location"><i></i><span id="cab6HomeLocationLabel">Choose pickup location</span>'+homeIcon('edit')+'</button></div>';
+ wrap.insertBefore(hero,sheet);
+ const drop=$('cab6DropWrap'),route=q('.cab6RouteInputs',sheet);
+ if(drop&&route){sheet.insertBefore(drop,route);drop.classList.add('cab6HomeDestination');}
+ const pick=q('.pick',route||sheet);if(pick)pick.classList.add('cab6HomePickup');
+ const search=q('#cab6D',sheet);
+ if(drop&&search){
+  const icon=document.createElement('span');icon.className='cab6HomeSearchIcon';icon.innerHTML=homeIcon('search');drop.prepend(icon);
+  const mic=document.createElement('button');mic.type='button';mic.className='cab6HomeMic';mic.setAttribute('aria-label','Speak destination');mic.innerHTML=homeIcon('mic');icon.after(mic);
+  mic.onclick=()=>speakCabDestination(search,mic);
+  search.addEventListener('focus',()=>drop.classList.add('editing'));
+  search.addEventListener('blur',()=>setTimeout(()=>{if(!drop.contains(document.activeElement))drop.classList.remove('editing')},200));
+ }
+ const rec=document.createElement('div');rec.id='cab6Recents';rec.className='cab6HomeRecents';const quick=q('.cab6Quick',sheet);
+ if(quick){
+  const tour=$('cab6Tour');if(tour)quick.appendChild(tour);
+  for(const [selector,kind] of [['[data-q="schedule"]','calendar'],['[data-q="other"]','person'],['#cab6Tour','car']]){
+   const span=q(selector+' span',quick);if(span)span.innerHTML=homeIcon(kind);
+  }
+  quick.insertAdjacentElement('afterend',rec);
+ }
+ const hist=document.createElement('button');hist.type='button';hist.id='cab6HomeHistory';hist.className='cab6HomeHistory';hist.innerHTML=homeIcon('history')+'<span>Ride History</span>';wrap.appendChild(hist);hist.onclick=showCabHistory;
+ $('cab6HomeBack').onclick=()=>backHome();
+ $('cab6HomeLocation').onclick=()=>{
+  const on=route.classList.toggle('cab6HomePickupOpen');
+  $('cab6HomeLocation').setAttribute('aria-expanded',String(on));
+  if(on){$('cab6P').focus();}else{$('cab6D').focus();}
+ };
+ const done=document.createElement('button');done.type='button';done.className='cab6HomePickupDone';done.textContent='Done';route.appendChild(done);
+ done.onclick=()=>{route.classList.remove('cab6HomePickupOpen');$('cab6HomeLocation').setAttribute('aria-expanded','false');updateCabHome()};
+ updateCabHome();renderEntryMap();
+}
+function speakCabDestination(input,button){
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Speech)return say('Voice input is unavailable on this device. Type your destination instead.');
+ let rec;try{rec=new Speech()}catch(e){return say('Voice input is unavailable.')}
+ const lang=String($('lang')?.value||document.documentElement.lang||'en').toLowerCase();
+ const langs={hi:'hi-IN',bn:'bn-IN',or:'or-IN',ta:'ta-IN',te:'te-IN',en:'en-IN'};
+ const nativeLang={'हिन्दी':'hi-IN','বাংলা':'bn-IN','ଓଡ଼ିଆ':'or-IN','தமிழ்':'ta-IN','తెలుగు':'te-IN'};
+ rec.lang=nativeLang[lang]||langs[Object.keys(langs).find(k=>lang.startsWith(k))||'en'];rec.interimResults=false;rec.maxAlternatives=1;
+ button.classList.add('listening');button.setAttribute('aria-label','Listening');
+ rec.onresult=e=>{const t=String(e.results?.[0]?.[0]?.transcript||'').trim();if(t){input.value=t;input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));}};
+ rec.onerror=()=>say('Voice input could not start. Check microphone permission or type your destination.');
+ rec.onend=()=>{button.classList.remove('listening');button.setAttribute('aria-label','Speak destination')};
+ try{rec.start()}catch(e){button.classList.remove('listening');say('Voice input could not start.')}
+}
+const CAB_FAVORITES='dbest_cab_favorite_places_v1';
+function cabFavorites(){try{const a=JSON.parse(localStorage.getItem(CAB_FAVORITES)||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string').slice(0,20):[]}catch(e){return []}}
+function renderCabHomeRecents(){
+ const h=$('cab6Recents');if(!h)return;
+ const favorites=cabFavorites(),all=[...favorites,...recents()].filter((v,i,a)=>a.findIndex(x=>x.toLowerCase()===v.toLowerCase())===i).slice(0,6);
+ h.innerHTML=all.map((v,i)=>'<div class="cab6HomeRecent"><button type="button" class="cab6RecentSelect" data-recent="'+i+'">'+homeIcon('history')+'<span><b>'+esc(v.split(',')[0])+'</b><small>'+esc(v.split(',').slice(1).join(',').trim())+'</small></span></button><button type="button" class="cab6Heart '+(favorites.some(x=>x.toLowerCase()===v.toLowerCase())?'saved':'')+'" data-fav="'+i+'" aria-label="Toggle favorite '+esc(v)+'">'+homeIcon('heart')+'</button></div>').join('');
+ qa('[data-fav]',h).forEach(b=>b.onclick=()=>{
+  const v=all[+b.dataset.fav],f=cabFavorites(),exists=f.some(x=>x.toLowerCase()===v.toLowerCase());
+  try{localStorage.setItem(CAB_FAVORITES,JSON.stringify(exists?f.filter(x=>x.toLowerCase()!==v.toLowerCase()):[v,...f].slice(0,20)))}catch(e){}
+  renderCabHomeRecents();
+ });
+ qa('[data-recent]',h).forEach(b=>b.onclick=()=>{
+  const d=$('cab6D');if(!d)return;
+  if(!cabOrigin())S.destinationScope='allIndia';
+  const scope=$('cab6DestScope');if(scope)scope.textContent=S.destinationScope==='allIndia'?'Search nearby':'Search all India';
+  d.value=all[+b.dataset.recent];d.focus();d.dispatchEvent(new Event('input',{bubbles:true}));
+ });
+}
+async function showCabHistory(){
+ screen('<div class="cab6HistoryPage"><h2>Ride History</h2><div id="cab6HistoryBody" role="status">Loading your rides…</div></div>','DBEST_CAB_SELECTED_UI.goCabHome()');
+ const box=$('cab6HistoryBody');if(!box)return;
+ let token='';try{token=localStorage.getItem('dbest_member_live_token')||''}catch(e){}
+ if(!token){box.innerHTML='<p>Sign in to view your ride history.</p><a href="/preview-member-login-v2.html?return=%2F">Sign in to DBest</a>';return}
+ try{
+  const c=cfg(),key=c.supabasePublishableKey||c.supabaseAnonKey||'';
+  const r=await fetch(String(c.supabaseUrl||'').replace(/\/$/,'')+'/functions/v1/member-ride-history',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'content-type':'application/json','x-dbest-member-token':token},body:'{}',signal:AbortSignal.timeout(15000)});
+  const data=await r.json();if(!r.ok)throw Error(r.status===401?'Please sign in again to view your rides.':'Ride history is temporarily unavailable.');
+  const rides=Array.isArray(data.rides)?data.rides:[];
+  if(!box.isConnected)return;
+  box.innerHTML=rides.length?rides.map(v=>'<article class="cab6HistoryItem"><b>'+esc(v.vehicle_type||'Cab ride')+'</b><p>'+esc(String(v.pickup||'Pickup'))+' → '+esc(String(v.dropoff||'Destination'))+'</p><small>'+esc(v.status||'')+' · '+esc(v.created_at?new Date(v.created_at).toLocaleDateString('en-IN'):'')+' · ₹'+esc(v.fare||0)+'</small></article>').join(''):'<p>No rides yet.</p>';
+ }catch(e){if(box.isConnected)box.textContent=e.message||'Ride history is temporarily unavailable.'}
+}
+
 function returnToSearch(){open(true)}
 function goCabHome(){
  // Cab home starts a new booking but keeps accurate GPS pickup if available.
@@ -277,6 +382,7 @@ function open(restore=false){
  // Closing/reopening the Cab screen invalidates old GPS callbacks.
  pickupGpsSeq++;
  screen(`<div class="cab6Search cab6EntrySheet"><div class="cab6Spark">✦</div><h1 class="cab6Title">Enter Your Destination</h1><p class="cab6Sub">Choose pickup, destination and ride preference.</p><div class="cab6EntryHandle"></div><div class="cab6EntryHeading"><b>Book a ride</b></div><div class="cab6RouteInputs"><div class="cab6Field pick"><span class="cab6RouteIcon pickupIcon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></span><label class="cab6EntryLabel" for="cab6P">Pickup</label><textarea id="cab6P" rows="1" autocomplete="off" placeholder="Enter pickup location"></textarea><button type="button" id="cab6EntryLocate" class="cab6LocateButton" aria-label="Use my live location" title="Use my live location"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button><div id="cab6PS" class="cab6Suggest"></div><small id="cab6PickupGpsStatus" role="status" aria-live="polite">Finding live location…</small><div class="cab6PickupNoteRow"><button type="button" id="cab6NoteToggle" aria-expanded="false">＋ Add landmark</button><input type="text" id="cab6PickupNote" maxlength="160" autocomplete="off" placeholder="Building, house number or landmark" aria-label="Additional pickup address details" hidden></div></div><div id="cab6DropWrap" class="cab6Field drop"><span class="cab6RouteIcon destinationIcon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><label class="cab6EntryLabel" for="cab6D">Destination</label><textarea id="cab6D" rows="1" autocomplete="off" placeholder="Where are you going?"></textarea><div id="cab6DS" class="cab6Suggest"></div><div class="cab6DestSearchMode"><span id="cab6DestScopeLabel">Nearby search</span><button type="button" id="cab6DestScope" aria-label="Change destination search area">Search all India</button></div></div></div><div id="cab6Stops" class="cab6Stops"></div><div class="cab6StopBar"><button type="button" id="cab6AddStop" class="cab6AddStop">＋ Add Stop</button></div><div class="cab6TripType"><button type="button" class="on" data-trip="oneway">One Way</button><button type="button" data-trip="roundtrip">2 Way</button><button type="button" data-trip="carpool">Car Pool</button></div><div id="cab6RoundNote" class="cab6RoundNote"><b>Same vehicle for onward + return</b><br>Sedan ₹15/km • SUV ₹18/km • Tolls extra<br><label><input type="checkbox" id="cab6NightHalt"> Night halt: Sedan ₹1,000 / SUV ₹1,500</label></div><div id="cab6PoolBox" class="cab6PoolBox"><div class="cab6PoolNote"><b>Scheduled shared ride</b><br>Request seats on the same route. Co-passenger mobile numbers stay private.</div><div class="cab6PoolGrid"><div class="cab6Field"><select id="cab6PoolSeats"><option value="1">1 Seat</option><option value="2">2 Seats</option><option value="3">3 Seats</option><option value="4">4 Seats</option><option value="5">5 Seats</option></select></div><div class="cab6Field"><select id="cab6PoolVehicle"><option value="Any">Sedan / SUV</option><option value="Sedan">Sedan</option><option value="SUV">SUV</option></select></div></div><div class="cab6Field"><input id="cab6PoolName" placeholder="Passenger name"></div><div class="cab6Field"><input id="cab6PoolMobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div class="cab6Tools"><button type="button" class="gps" id="cab6Gps">◎ Current location</button><button type="button" id="cab6Swap">⇅</button></div><div class="cab6Quick"><button type="button" id="cab6Tour"><span>🚐</span>Tour Cab</button><button type="button" data-q="schedule"><span>🗓</span>Schedule Later</button><button type="button" data-q="other"><span>👥</span>Book for Someone Else</button></div><div id="cab6Schedule" class="cab6Extra"><div class="cab6Field"><input id="cab6At" type="datetime-local" min="${minLocal()}" max="${maxLocal()}"></div></div><div id="cab6Other" class="cab6Extra"><div class="cab6Field"><input id="cab6Name" placeholder="Rider name"></div><div class="cab6Field"><input id="cab6Mobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div id="cab6Rental" class="cab6Extra"><div class="cab6Field"><select id="cab6RentalPkg"><option value="1|10">1 Hour / 10 km</option><option value="2|20" selected>2 Hours / 20 km</option><option value="4|40">4 Hours / 40 km</option><option value="8|80">8 Hours / 80 km</option><option value="12|120">12 Hours / 120 km</option></select></div></div><button type="button" id="cab6Go" class="cab6Go">Search Rides</button></div><div id="cab6Nearby" class="cab6Nearby"><div class="cab6NearbyHead"><b>Popular near you</b><small>Based on your pickup area</small></div><div id="cab6NearbyRail" class="cab6NearbyRail"><div class="cab6Place loading">Finding nearby places…</div></div></div>`);
+ decorateCabHome();
  bindSearchPage();
  if(saathiDraft){
   const pickup=String(saathiParams.get('saathiPickup')||saathiDraft.pickup||'').trim();
@@ -554,18 +660,18 @@ async function loadNearbyPlaces(lat,lng){
   }
   if(!nearbyCombined.length)return false;
   const ordered=[...nearbyCombined].sort((a,b)=>
-   cabPlacePriority(a)-cabPlacePriority(b)||distance(a)-distance(b)).slice(0,8);
+   ([2,1,0,3,4,5,6].indexOf(cabPlacePriority(a))-[2,1,0,3,4,5,6].indexOf(cabPlacePriority(b)))||distance(a)-distance(b)).slice(0,6);
   rail.innerHTML=ordered.map((p,i)=>{
    const icon=cabPlacePriority(p)===0?'🏥':cabPlacePriority(p)===1?'🚉':cabPlacePriority(p)===2?'🚌':
      cabPlacePriority(p)===3?'✈️':cabPlacePriority(p)===4?'🎓':cabPlacePriority(p)===5?'🌳':'📍';
-   const credit=p.photo&&p.attribution?
-     '<small class="cab6PhotoCredit" style="position:absolute;top:6px;right:6px;left:6px;z-index:2;font-size:9px;color:white;text-align:right;text-shadow:0 1px 4px #000;pointer-events:none">Photo: '+esc(p.attribution)+'</small>':'';
-   const img=p.photo?
-     '<img class="cab6PlacePhoto" src="'+esc(p.photo)+'" alt="" loading="'+(i<3?'eager':'lazy')+'" decoding="async" onerror="this.style.display=\'none\';this.parentElement.querySelector(\'.cab6PhotoCredit\')?.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit;z-index:1">':'';
-   return '<button type="button" class="cab6Place" data-place="'+esc(p.name)+
-     '" data-lat="'+p.lat+'" data-lng="'+p.lng+'">'+
-     '<span class="cab6PhotoFallback" aria-hidden="true" style="position:absolute;top:13px;left:13px;z-index:0;font-size:24px">'+icon+'</span>'+
-     img+'<span style="position:absolute;bottom:12px;left:12px;right:8px;z-index:2;color:white;font-weight:700;text-shadow:0 1px 4px #000">'+esc(p.name)+'</span>'+credit+'</button>';
+   const priority=cabPlacePriority(p);
+   const category=priority===1?'Railway Station':priority===2?'Bus Stand':p.name;
+   const symbol=priority===1?'train':priority===2?'bus':priority===3?'car':'search';
+   const credit=p.photo&&p.attribution?'<small class="cab6PhotoCredit">Photo: '+esc(p.attribution)+'</small>':'';
+   const img=p.photo?'<img src="'+esc(p.photo)+'" alt="" loading="lazy" decoding="async" onerror="this.style.display=\'none\'">':'';
+   return '<button type="button" class="cab6Place" title="'+esc(p.name)+'" aria-label="Choose '+esc(p.name)+' as destination" data-place="'+esc(p.name)+'" data-lat="'+p.lat+'" data-lng="'+p.lng+'">'+
+     '<div class="cab6PlaceMedia"><span class="cab6PlacePhotoFallback">'+homeIcon(symbol)+'</span>'+img+credit+'</div>'+
+     '<div class="cab6PlaceCaption"><span>'+esc(category)+'</span>'+homeIcon('arrow')+'</div></button>';
   }).join('');
   qa('.cab6Place',rail).forEach(btn=>btn.onclick=()=>{
    const d=$('cab6D');if(!d)return;
@@ -711,24 +817,23 @@ async function useGps(noisy){
  },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
 }
 async function renderEntryMap(){
- const request=++entryMapSeq;
- const el=$('cab6EntryMap');if(!el)return;
- let pos=null;
- if(S.p&&Number.isFinite(S.p.lat)&&Number.isFinite(S.p.lng))pos={lat:S.p.lat,lng:S.p.lng};
- if(!pos){const txt=String($('cab6P')?.value||'').trim();if(txt.length>=3){try{const p=await Promise.race([geocodeText(txt),new Promise(r=>setTimeout(()=>r(null),2500))]);if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)){S.p=p;pos={lat:p.lat,lng:p.lng}}}catch(e){}}}
- // Do not paint a stale cached low-accuracy GPS pin while fresh GPS
- // acquisition is in progress. A selected pickup or fresh fix is required.
- if(!pos||request!==entryMapSeq)return;
- try{if(S.entryMap&&S.entryMap.remove)S.entryMap.remove()}catch(e){}S.entryMap=null;
+ const request=++entryMapSeq,el=$('cab6EntryMap');if(!el)return;
+ let pos=cabOrigin();
  try{
-   const L=await initLeaflet();if(request!==entryMapSeq||!el.isConnected)return;
-   el.innerHTML='';S.entryMap=L.map(el,{zoomControl:false,attributionControl:true,preferCanvas:true}).setView([pos.lat,pos.lng],14);
-   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(S.entryMap);
-   L.circleMarker([pos.lat,pos.lng],{radius:8,weight:4,color:'#fff',fillColor:'#2362ee',fillOpacity:1}).addTo(S.entryMap);
-   setTimeout(()=>S.entryMap?.invalidateSize?.(),100);
- }catch(e){console.warn('Entry map failed',e)}
+  const L=await initLeaflet();if(request!==entryMapSeq||!el.isConnected)return;
+  if(S.entryMap){try{S.entryMap.remove()}catch(e){}S.entryMap=null}
+  el.innerHTML='';
+  const map=L.map(el,{zoomControl:false,attributionControl:true,preferCanvas:true,scrollWheelZoom:false}).setView(pos?[pos.lat,pos.lng]:[22.5,80],pos?14:5);
+  S.entryMap=map;
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+  if(pos){
+   map.panBy([0,-18],{animate:false});
+   const pin=L.divIcon({className:'',html:'<span class="cab6HomePin"></span>',iconSize:[26,26],iconAnchor:[13,25]});
+   L.marker([pos.lat,pos.lng],{icon:pin,interactive:false}).addTo(map);
+  }
+  setTimeout(()=>{if(S.entryMap===map)map.invalidateSize()},120);
+ }catch(e){console.warn('Cab home map unavailable',e)}
 }
-
 const CAB_DESTINATION_NEARBY_KM=500;
 let cabDestinationSession=null;
 function cabOrigin(){
@@ -901,6 +1006,7 @@ function cabEstimateSignature(){
  return [S.p.lat,S.p.lng,S.d.lat,S.d.lng,S.tripType].join('|');
 }
 function scheduleCabEstimate(){
+ if($('cab6HomeMap')||$('cab6HomeLocation'))updateCabHome();
  const wrap=$('cab6DropWrap');if(!wrap?.isConnected)return;
  let label=$('cab6RouteEstimate');
  if(!label){label=document.createElement('div');label.id='cab6RouteEstimate';label.setAttribute('role','status');label.style.cssText='margin:8px 2px;color:#3156a4;font-size:13px;font-weight:700';wrap.insertAdjacentElement('afterend',label)}
@@ -976,6 +1082,7 @@ function bindSearch(i,b,k){
          pickupStatus('Manual pickup selected. Tap ◎ to use phone GPS instead.');
        }
        S[k]=p;inp.value=p.label;syncCabAddresses();box.classList.remove('show');
+       if(k==='p'){q('.cab6RouteInputs')?.classList.remove('cab6HomePickupOpen');$('cab6HomeLocation')?.setAttribute('aria-expanded','false');}
        if(k==='p'){
          renderEntryMap();
          const d=$('cab6D');
@@ -1131,3 +1238,4 @@ function book(id){const pay=q('input[name="cab6pay"]:checked')?.value||'cash';tr
 const api={version:VERSION,open,vehicles,confirm:confirmRide,returnToSearch,goCabHome};
 window.DBEST_CAB_SELECTED_UI=api;window.DBEST_CAB_GOOGLE=api;window.DBEST_CAB_MAPPLS_RENTAL=api;window.DBEST_ACTIVE_CAB_VERSION='SELECTED_REALMAP_V6';window.openRidePlatform=open;css();
 })();
+
