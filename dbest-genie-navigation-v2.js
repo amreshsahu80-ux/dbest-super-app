@@ -23,7 +23,8 @@
     await waitFor(()=>typeof env.openService==="function");
     if(svc==="car"){
       const pickup=q.get("saathiPickup"),drop=q.get("saathiDrop"),date=q.get("saathiDate"),time=q.get("saathiTime");
-      if(!pickup||!drop)throw new Error("Pickup and destination are required.");
+      const currentPickup=q.get("saathiCurrentPickup")==="1"&&!pickup;
+      if((!pickup&&!currentPickup)||!drop)throw new Error("Pickup and destination are required.");
       // The active cab screen consumes this handoff when its lazy loader opens.
       // Passing the parameters also prevents automatic GPS from replacing the requested pickup.
       if(env.rideDraft)Object.assign(env.rideDraft,{pickup,drop,pickupCoords:null,dropCoords:null,stops:[],schedule:"Now",scheduledDate:"",scheduledTime:"",scheduledAt:null});
@@ -47,7 +48,8 @@
         return;
       }
       delete env.DBEST_GENIE_CAB_HANDOFF;
-      setField(p,pickup);setField(d,drop);
+      if(pickup)setField(p,pickup);setField(d,drop);
+      if(currentPickup){const locate=env.document.getElementById("cab6Gps");if(locate)locate.click();return;}
       if(date&&time&&time!=="now"){
         const schedule=await waitFor(()=>env.document.querySelector('[data-q="schedule"]'));
         if(!schedule.classList.contains("on"))schedule.click();
