@@ -107,6 +107,19 @@ Deno.serve(async (req: Request) => {
       if(!data) return reply({error:"request_already_updated"},409);
       return reply({ok:true});
     }
+    if (body.action === "estimate" || body.action === "request") {
+      const ip = (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown").split(",")[0].trim().slice(0,100);
+      const clientHash = await hash((Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "") + ":" + ip);
+      const {data:allowed,error:limitError} = await sb.rpc("dbest_tour_allow_estimate",{p_client_hash:clientHash});
+      if (limitError || !allowed) return reply({error:"estimate_rate_limited"},429);
+    }
+    if (body.action === "estimate") {
+      const t = itinerary(body.itinerary);
+      const {data:rates,error} = await sb.from("dbest_tour_vehicle_rates").select("*").eq("enabled",true);
+      if (error || !rates?.length) throw new Error("rates_unavailable");
+      const r = await route(t);
+      return reply({ok:true,quotes:rates.filter(v=>Number(v.seats)>=t.passengers).map(v=>price(t,r,v).public)});
+    }
     const token = (req.headers.get("x-dbest-member-token") || "").trim();
     if (!token || token.length > 512) return reply({error:"member_session_required"},401);
     const {data:session,error:se} = await sb.from("member_sessions_live").select("member_id").eq("token_hash",await hash(token)).gt("expires_at",new Date().toISOString()).maybeSingle();
