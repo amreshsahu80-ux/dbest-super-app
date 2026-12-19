@@ -72,6 +72,9 @@
 #dbest-tour .dt-places{margin-top:14px}
 #dbest-tour .dt-place-head{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#e9f1ff;font-weight:750;font-size:16px}
 #dbest-tour .dt-place-head svg{color:#0065fa}
+#dbest-tour .dt-place-head .dt-add-place{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:5px 11px;border:0;border-radius:20px;background:#065eef;color:white;font-weight:750;font-size:14px}
+#dbest-tour .dt-add-place span{font-size:22px;line-height:1}
+#dbest-tour .dt-place-empty{padding:12px 14px;color:#59677c;font-size:14px}
 #dbest-tour .dt-place-line{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid #e8edf4}
 #dbest-tour .dt-place-line button{flex:1;text-align:left;background:none;border:0;color:#182843;font-weight:650}
 #dbest-tour .dt-place-line svg{color:#0065fa}
@@ -154,7 +157,7 @@
       const b=e.target.closest('button');if(!b||busy)return;
       const act=b.dataset.act;if(!act)return;
       if(act==='close')return close();
-      if(act==='back'){if(state.edit){state.edit=null;state.pickupPrompt=false;render();return;}if(state.step===0)return close();if(state.step===1){state.step=0;render();return;}state.step=1;state.error='';render();return;}
+      if(act==='back'){if(state.edit){if(state.edit.startsWith('stop')){const i=Number(state.edit.slice(4));if(!state.stops[i]){state.stops.splice(i,1);state.stopEnabled.splice(i,1);delete state.fields[state.edit];}}state.edit=null;state.pickupPrompt=false;render();return;}if(state.step===0)return close();if(state.step===1){state.step=0;render();return;}state.step=1;state.error='';render();return;}
       if(act==='edit'){state.edit=state.edit===b.dataset.key?null:b.dataset.key;state.pickupPrompt=false;render();const el=state.edit&&dialog.querySelector('#dt-'+state.edit);if(el&&el.type==='text')el.focus();return;}
       if(act==='confirmPickup'){if(!state.pickup)return;state.pickupConfirmed=true;state.pickupPrompt=false;state.edit=null;state.error='';render();return;}
       if(act==='done'){
@@ -167,7 +170,7 @@
       }
       if(act==='toggle'){const i=Number(b.dataset.i);state.stopEnabled[i]=state.stopEnabled[i]===false;render();return;}
       if(act==='group'){state.requestKey=null;state.group=b.dataset.key;const keys=state.group==='cars'?['sedan','ertiga','innova','crysta']:[state.group];const source=state.step===0?state.catalog:state.quotes;state.selected=keys.find(k=>source.some(q=>q.vehicleKey===k))||null;render();return;}
-      if(act==='add'){if(state.stops.length<8){state.stops.push(null);state.stopEnabled.push(true);state.edit='stop'+(state.stops.length-1);render();dialog.querySelector('#dt-'+state.edit)?.focus();}return;}
+      if(act==='add'){if(!state.destination){state.edit='destination';}else if(state.stops.length<8){state.stops.push(null);state.stopEnabled.push(true);state.edit='stop'+(state.stops.length-1);}else return;state.error='';render();dialog.querySelector('#dt-'+state.edit)?.focus();return;}
       if(act==='remove'){const i=Number(b.dataset.i);state.stops.splice(i,1);state.stopEnabled.splice(i,1);state.edit=null;const f={pickup:state.fields.pickup,destination:state.fields.destination};state.stops.forEach((p,n)=>{f['stop'+n]=p?.label||'';});state.fields=f;render();return;}
       if(act==='pick'){selectResult(b);return;}
       if(act==='gps'){gps();return;}
@@ -289,14 +292,14 @@
     } else if(state.step===1) {
       body=title('Plan your tour','calendar')+'<div class="dt-fields">'+
         detail('pickup','Tour pickup point',state.pickup?.label||'Select where the tour starts','pin')+
-        detail('destination','First place to visit',state.destination?.label||'Select first tourist place','pin')+
         detail('start','Pickup',dateLabel(state.start),'calendar')+
         detail('end','Drop',dateLabel(state.end),'calendar')+
         detail('passengers','Passengers',String(state.passengers),'people')+'</div>'+
-        '<div class="dt-places"><div class="dt-place-head">'+icon('camera')+'Places to visit</div>'+
+        '<div class="dt-places"><div class="dt-place-head">'+icon('camera')+'Destination places'+(state.stops.length<8||!state.destination?'<button type="button" class="dt-add-place" data-act="add" aria-label="Add destination place"><span aria-hidden="true">＋</span> Add place</button>':'')+'</div>'+
+        (state.destination?'<div class="dt-place-line">'+icon('pin')+'<button type="button" data-act="edit" data-key="destination">'+esc(state.destination.label)+'</button></div>':'<div class="dt-place-empty">Tap + Add place to select the first tourist destination.</div>')+
         state.stops.map((p,i)=>'<div class="dt-place-line"><button type="button" data-act="edit" data-key="stop'+i+'">'+esc(p?.label||state.fields['stop'+i]||'Select a place')+'</button>'+
           '<button type="button" style="flex:none;width:32px" data-act="toggle" data-i="'+i+'" role="checkbox" aria-checked="'+(state.stopEnabled[i]!==false)+'" aria-label="Include place">'+icon(state.stopEnabled[i]!==false?'check':'empty')+'</button></div>').join('')+
-        (state.stops.length<8?'<div class="dt-place-line"><button type="button" class="dt-link" data-act="add">＋ Add a place</button></div>':'')+'</div>'+
+        '</div>'+
         '<label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" data-field="returnToPickup" '+(state.returnToPickup?'checked':'')+'> Return to pickup location</label>';
       foot='<button type="button" class="dt-primary" data-act="estimate">'+icon('refresh')+' Update estimate</button><button type="button" class="dt-link" data-act="history">My tour requests</button>';
     } else if(state.step===2) {
@@ -351,7 +354,7 @@
     const k=b.dataset.k,box=dialog.querySelector('[data-results="'+k+'"]'),row=box?._rows?.[Number(b.dataset.i)];if(!row)return;
     const p=await api.resolve(row);if(!p||!Number.isFinite(+p.lat)||!Number.isFinite(+p.lng))return error('Could not resolve this place. Please search again.');
     const y=dialog.querySelector('.dt-body').scrollTop;setPoint(k,{label:p.label,lat:+p.lat,lng:+p.lng});state.fields[k]=p.label;state.edit=null;state.error='';
-    if(k==='pickup'){state.pickupConfirmed=true;state.pickupPrompt=false;if(!state.destination)state.edit='destination';}
+    if(k==='pickup'){state.pickupConfirmed=true;state.pickupPrompt=false;}
     state.quotes=[];state.requestKey=null;
     render();dialog.querySelector('.dt-body').scrollTop=state.edit?0:y;
   }
