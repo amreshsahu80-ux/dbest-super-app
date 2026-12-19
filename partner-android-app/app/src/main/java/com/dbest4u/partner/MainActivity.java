@@ -235,6 +235,11 @@ public final class MainActivity extends ComponentActivity {
         TextView ready = txt("• DBest Partner", 10, color, true);
         ready.setSingleLine(true);
         // The decorative badge must not squeeze the actual role name off screen.
+        // On compact displays or with enlarged fonts, prioritize the role name.
+        if (getResources().getConfiguration().screenWidthDp < 360
+                || getResources().getConfiguration().fontScale > 1.15f) {
+            ready.setVisibility(View.GONE);
+        }
         ready.setMaxWidth(dp(100));
         ready.setEllipsize(android.text.TextUtils.TruncateAt.END);
         ready.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
