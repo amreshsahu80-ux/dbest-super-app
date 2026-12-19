@@ -218,6 +218,11 @@ function open(restore=false){
   hint.textContent=handoffMessage;
   const searchPage=$('cab6P')?.closest('.cab6Search');
   if(searchPage)searchPage.insertBefore(hint,searchPage.querySelector('.cab6EntryHandle')||searchPage.firstChild);
+  if(saathiParams.get('saathiCurrentPickup')==='1'&&!pickup){
+   handoffMessage='Finding your current pickup location. Allow location access if prompted, then review the pickup and destination before searching.';
+   hint.textContent=handoffMessage;
+   useGps(false);
+  }
   if(pickup&&drop)setTimeout(()=>{const searchButton=$('cab6Go');if(searchButton)searchButton.click()},450);
  }
  const noteInput=$('cab6PickupNote');
@@ -261,7 +266,7 @@ function open(restore=false){
   pickupStatus(S.p?'Pickup retained from previous step. Tap ◎ to refresh GPS.':'Choose a pickup or tap ◎ for GPS.');
   if(S.p&&Number.isFinite(S.p.lat)&&Number.isFinite(S.p.lng))
    loadNearbyPlaces(S.p.lat,S.p.lng).catch(()=>{});
- }else if(!saathiDraft)useGps(false);else pickupStatus('Saathi filled your route. Tap ◎ if you want to use your current GPS pickup instead.');
+ }else if(!saathiDraft)useGps(false);else if(saathiParams.get('saathiCurrentPickup')!=='1')pickupStatus('Genie filled your route. Tap ◎ if you want to use your current GPS pickup instead.');
  nearbyWatchdog();initSearchProvider().catch(()=>{});$('cab6EntryLocate').onclick=()=>useGps(true);renderEntryMap();
 }
 function bindSearchPage(){
