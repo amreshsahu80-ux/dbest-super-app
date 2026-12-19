@@ -1,0 +1,1 @@
+alter table public.dbest_tour_requests add column supplier_reference text, add column confirmed_total numeric(12,2) check(confirmed_total>0), add column confirmation_note text, add column updated_at timestamptz not null default now();
