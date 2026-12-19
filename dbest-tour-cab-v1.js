@@ -179,12 +179,12 @@
     },()=>{if(b.isConnected){b.disabled=false;error('Location permission unavailable. Search for your pickup instead.');}},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
   }
   async function call(body) {
-    if(!token())throw new Error('Please sign in to your DBest account to continue.');
+    if(body.action!=='estimate'&&!token())throw new Error('Please sign in to your DBest account to continue.');
     const c=cfg(),base=String(c.supabaseUrl||'').replace(/\/$/,'');
     const r=await fetch(base+'/functions/v1/tour-cab-live',{method:'POST',headers:{'content-type':'application/json',apikey:c.supabasePublishableKey||c.supabaseAnonKey||'','x-dbest-member-token':token()},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
     const j=await r.json();
     if(r.status===401)throw new Error('Please sign in to your DBest account to continue.');
-    if(!r.ok) {const e=new Error(j.error==='route_unavailable'?'Route estimation is temporarily unavailable. Please try again.':j.error==='estimate_changed'?'The estimate changed. Review the updated price.':'Unable to complete the request. Check your journey details and try again.');e.data=j;throw e;}
+    if(!r.ok) {const e=new Error(r.status===429?'Too many estimate requests. Please try again shortly.':j.error==='route_unavailable'?'Route estimation is temporarily unavailable. Please try again.':j.error==='estimate_changed'?'The estimate changed. Review the updated price.':'Unable to complete the request. Check your journey details and try again.');e.data=j;throw e;}
     return j;
   }
   const trip=()=>({pickup:state.pickup,destination:state.destination,stops:state.stops,start:state.start,end:state.end,passengers:state.passengers,returnToPickup:state.returnToPickup});
