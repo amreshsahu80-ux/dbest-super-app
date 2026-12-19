@@ -75,3 +75,13 @@
 @media(min-width:600px){.cab6HomeBrand{height:55px}.cab6Page .cab6EntrySheet .cab6Quick button{font-size:15px!important}.cab6HomeRecent .cab6RecentSelect b{font-size:17px}.cab6PlaceCaption{font-size:17px}}
 
 .cab6BrandMark svg{width:29px;height:27px;display:block}
+
+/* Keep the map flush with the Cab page and place voice input at the end of search. */
+.cab6HomeBrand{display:none!important}
+.cab6Page .cab6HomeDestination .cab6HomeSearchIcon{order:0}
+.cab6Page .cab6HomeDestination #cab6D{order:1}
+.cab6Page .cab6HomeDestination .cab6HomeMic{order:2;margin-left:7px}
+.cab6Page .cab6HomeDestination :is(.cab6Suggest,.cab6DestSearchMode){order:3}
+.cab6HomeMapCanvas{height:clamp(165px,28vw,245px)}
+.cab6LocationPrompt{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;color:#52617a;font:500 13px/1.4 system-ui,sans-serif;padding:10px 0}
+.cab6LocationPrompt button{border:1px solid #b6ccef;border-radius:12px;padding:8px 12px;background:#eef4ff;color:#075df5;font-weight:700;white-space:nowrap}
