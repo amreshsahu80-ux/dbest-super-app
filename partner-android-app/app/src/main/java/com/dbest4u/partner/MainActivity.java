@@ -128,8 +128,13 @@ public final class MainActivity extends ComponentActivity {
         brand.addView(empty, new LinearLayout.LayoutParams(0, 1, 1));
         TextView partner = txt("PARTNER\nNETWORK", 11, BLUE, true);
         partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        brand.addView(partner);
-        spaceWidth(brand, 8);
+        // Keep the privacy action reachable on narrow screens and at large font sizes.
+        // The hero already identifies the Partner Network when this redundant label is hidden.
+        if (getResources().getConfiguration().screenWidthDp >= 360
+                && getResources().getConfiguration().fontScale <= 1.15f) {
+            brand.addView(partner);
+            spaceWidth(brand, 8);
+        }
         Button privacyMenu = button("⋮", NAVY, 0xFFF0F4FB);
         privacyMenu.setContentDescription("Account & Privacy");
         privacyMenu.setTextSize(23);
