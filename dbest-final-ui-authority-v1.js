@@ -5,7 +5,7 @@ if(window.DBEST_FINAL_UI_AUTHORITY?.version===VERSION)return;
 
 /* Final Cab entry: keep the approved cab6/V16 experience authoritative while
    allowing legacy background booking/tracking APIs to load for compatibility. */
-const CAB_BASE='20261219-tour-add-place-v10';
+const CAB_BASE='20261219-tour-inline-dates-v11';
 let cabLoad=null;
 function selectedCab(){const u=window.DBEST_CAB_SELECTED_UI;return u&&typeof u.open==='function'?u:null}
 function ensureSelected(){
