@@ -850,8 +850,8 @@ function cabDistanceKm(a,b){
  const h=Math.sin(dlat/2)**2+Math.cos(la)*Math.cos(lb)*Math.sin(dlng/2)**2;
  return 6371*2*Math.atan2(Math.sqrt(Math.max(0,h)),Math.sqrt(Math.max(0,1-h)));
 }
-function cabSearchBounds(p){
- const dy=CAB_DESTINATION_NEARBY_KM/111.2;
+function cabSearchBounds(p,km=CAB_DESTINATION_NEARBY_KM){
+ const dy=km/111.2;
  const dx=dy/Math.max(.2,Math.cos(p.lat*Math.PI/180));
  return {north:Math.min(90,p.lat+dy),south:Math.max(-90,p.lat-dy),
    east:Math.min(180,p.lng+dx),west:Math.max(-180,p.lng-dx)};
@@ -862,11 +862,27 @@ function cabDestinationPermitted(p){
  return !!(center&&p&&Number.isFinite(+p.lat)&&Number.isFinite(+p.lng)&&
    cabDistanceKm(center,p)<=CAB_DESTINATION_NEARBY_KM);
 }
-function cabFilterLocal(rows,nearby,origin){
- const valid=(rows||[]).filter(r=>r&&r.label&&Number.isFinite(+r.lat)&&Number.isFinite(+r.lng));
+function cabMatchRank(label,term){
+ const norm=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const name=norm(label),query=norm(term);
+ if(!query)return 0;
+ if(name.startsWith(query))return 0;
+ if(name.includes(query))return 1;
+ const words=query.split(' ').filter(Boolean);
+ if(words.every(w=>name.includes(w)))return 2;
+ return 3;
+}
+function cabFilterLocal(rows,nearby,origin,term=''){
+ const valid=(rows||[]).filter(r=>r&&r.label&&r.lat!=null&&r.lng!=null&&Number.isFinite(+r.lat)&&Number.isFinite(+r.lng));
+ const seen=new Set();
  return valid.filter(r=>!nearby||cabDestinationPermitted(r))
-   .map(r=>({...r,distanceKm:origin?cabDistanceKm(origin,r):undefined}))
-   .sort((a,b)=>(a.distanceKm??Infinity)-(b.distanceKm??Infinity)).slice(0,8);
+   .filter(r=>{const k=String(r.label).toLowerCase()+'|'+(+r.lat).toFixed(4)+'|'+(+r.lng).toFixed(4);if(seen.has(k))return false;seen.add(k);return true})
+   .map(r=>({...r,distanceKm:origin?cabDistanceKm(origin,r):undefined,matchRank:cabMatchRank(r.label,term)}))
+   .sort((a,b)=>{
+     if(!nearby)return a.matchRank-b.matchRank||((a.distanceKm??Infinity)-(b.distanceKm??Infinity));
+     const band=d=>d<=30?0:d<=100?1:2;
+     return band(a.distanceKm)-band(b.distanceKm)||a.matchRank-b.matchRank||a.distanceKm-b.distanceKm;
+   }).slice(0,8);
 }
 async function cabGoogleSuggestions(query,origin,nearby){
  const maps=window.google?.maps;
@@ -874,33 +890,33 @@ async function cabGoogleSuggestions(query,origin,nearby){
  try{
    const places=typeof maps.importLibrary==='function'?await maps.importLibrary('places'):maps.places;
    if(places.AutocompleteSuggestion?.fetchAutocompleteSuggestions){
-     const request={input:query,includedRegionCodes:['in'],region:'in'};
-     if(origin){
-       request.origin={lat:origin.lat,lng:origin.lng};
-       if(nearby)request.locationRestriction=cabSearchBounds(origin);
-     }
      if(!cabDestinationSession&&places.AutocompleteSessionToken)
        cabDestinationSession=new places.AutocompleteSessionToken();
-     if(cabDestinationSession)request.sessionToken=cabDestinationSession;
-     const out=await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
-     return (out.suggestions||[]).map(s=>{
-       const p=s.placePrediction;
-       return p?{label:String(p.text?.text||p.mainText?.text||''),
-         googlePrediction:p,distanceMeters:Number.isFinite(+p.distanceMeters)?+p.distanceMeters:undefined}:null;
-     }).filter(p=>p&&p.label&&(!nearby||(Number.isFinite(p.distanceMeters)&&p.distanceMeters<=CAB_DESTINATION_NEARBY_KM*1000))).slice(0,8);
+     // Search locally first, widening only when the closer area has no predictions.
+     for(const km of (nearby&&origin?[30,100,CAB_DESTINATION_NEARBY_KM]:[null])){
+       const request={input:query,includedRegionCodes:['in'],region:'in'};
+       if(origin){request.origin={lat:origin.lat,lng:origin.lng};if(km)request.locationRestriction=cabSearchBounds(origin,km);}
+       if(cabDestinationSession)request.sessionToken=cabDestinationSession;
+       const out=await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
+       const rows=(out.suggestions||[]).map(s=>{
+         const p=s.placePrediction;
+         return p?{label:String(p.text?.text||p.mainText?.text||''),googlePrediction:p,
+           distanceMeters:p.distanceMeters!=null&&Number.isFinite(+p.distanceMeters)?+p.distanceMeters:undefined}:null;
+       }).filter(p=>p&&p.label&&(!nearby||!Number.isFinite(p.distanceMeters)||p.distanceMeters<=CAB_DESTINATION_NEARBY_KM*1000));
+       rows.sort((a,b)=>nearby?(a.distanceMeters??Infinity)-(b.distanceMeters??Infinity):0);
+       if(rows.length)return rows.slice(0,8);
+     }
    }
-   // Old Google API offers a location *bias*, not a hard boundary.
-   // Suppress predictions lacking trustworthy distance while in local mode.
    if(typeof maps.places.AutocompleteService==='function'){
      return await new Promise(resolve=>{
        const req={input:query,componentRestrictions:{country:'in'}};
-       if(origin){req.origin=new maps.LatLng(origin.lat,origin.lng);req.location=req.origin;req.radius=CAB_DESTINATION_NEARBY_KM*1000}
+       if(origin){req.origin=new maps.LatLng(origin.lat,origin.lng);req.location=req.origin;req.radius=30000;}
        new maps.places.AutocompleteService().getPlacePredictions(req,(preds,status)=>{
          if(status!==maps.places.PlacesServiceStatus.OK)return resolve([]);
          const list=(preds||[]).map(p=>({label:p.description,placeId:p.place_id,
-           distanceMeters:Number.isFinite(+p.distance_meters)?+p.distance_meters:undefined}));
+           distanceMeters:p.distance_meters!=null&&Number.isFinite(+p.distance_meters)?+p.distance_meters:undefined}));
          resolve(list.filter(p=>!nearby||(Number.isFinite(p.distanceMeters)&&p.distanceMeters<=CAB_DESTINATION_NEARBY_KM*1000))
-           .sort((a,b)=>(a.distanceMeters??Infinity)-(b.distanceMeters??Infinity)).slice(0,8));
+           .sort((a,b)=>nearby?(a.distanceMeters??Infinity)-(b.distanceMeters??Infinity):0).slice(0,8));
        });
      });
    }
@@ -919,17 +935,17 @@ async function searchLocations(term,kind='p'){
  const base=String(cfg().supabaseUrl||'').replace(/\/$/,'');
  const key=String(cfg().supabasePublishableKey||cfg().supabaseAnonKey||'');
  if(base&&key){
-   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
    try{
      const r=await fetch(base+'/functions/v1/location-search-live',{method:'POST',
        headers:{'content-type':'application/json',apikey:key},
-       body:JSON.stringify({q:term,nearby,...(origin?{lat:origin.lat,lng:origin.lng,radiusKm:CAB_DESTINATION_NEARBY_KM}:{})}),
+       body:JSON.stringify({q:term,nearby,...(origin?{lat:origin.lat,lon:origin.lng,lng:origin.lng,radiusKm:CAB_DESTINATION_NEARBY_KM}:{})}),
        signal:controller.signal});
      if(r.ok){
        const j=await r.json();
        const rows=cabFilterLocal((j.results||[]).map(x=>({
          label:String(x.label||x.detail||'').trim(),lat:+x.lat,lng:+(x.lon??x.lng)
-       })),nearby,origin);
+       })),nearby,origin,term);
        if(rows.length)return rows;
      }
    }catch(e){console.warn('Cab local backend search unavailable',e)}
@@ -951,7 +967,7 @@ async function searchLocations(term,kind='p'){
      const j=await r.json();
      return cabFilterLocal((Array.isArray(j)?j:[]).map(x=>({
        label:String(x.display_name||'').trim(),lat:+x.lat,lng:+x.lon
-     })),nearby,origin);
+     })),nearby,origin,term);
    }finally{clearTimeout(timer)}
  }catch(e){return []}
 }
