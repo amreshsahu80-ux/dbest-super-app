@@ -29,7 +29,7 @@
   const token = () => { try { return localStorage.getItem('dbest_member_live_token') || ''; } catch (_) { return ''; } };
   const ist = d => new Date(d.getTime()+330*60000).toISOString().slice(0,16);
   function fresh() {
-    return {step:1,edit:null,group:'cars',stopEnabled:[],pickup:null,destination:null,stops:[],start:'',end:'',passengers:1,returnToPickup:true,quotes:[],selected:null,requestKey:null,fields:{},error:'',result:null};
+    return {step:1,edit:null,pickupConfirmed:false,pickupPrompt:false,group:'cars',stopEnabled:[],pickup:null,destination:null,stops:[],start:'',end:'',passengers:1,returnToPickup:true,quotes:[],selected:null,requestKey:null,fields:{},error:'',result:null};
   }
   function styles() {
     if(document.getElementById('dbest-tour-css')) return;
@@ -102,7 +102,19 @@
 #dbest-tour .dt-notice{background:#edf3ff;border-radius:12px;padding:11px;margin:12px 0 0}
 #dbest-tour .dt-error{background:#fff0ed;color:#9b2e21;padding:12px;border-radius:12px;margin:0 0 10px}
 #dbest-tour .dt-card{border:1px solid #dfe6f0;border-radius:15px;padding:13px;margin-bottom:10px}
-@media(max-width:600px){#dbest-tour{margin:0;width:100%;height:100dvh;max-height:100dvh;border-radius:0}#dbest-tour .dt-body{padding:15px 12px 20px}}
+#dbest-tour .dt-search-hint{color:#53637a;font-size:14px;margin:14px 0}
+#dbest-tour .dt-current{display:flex;align-items:center;gap:8px;flex-wrap:wrap;text-align:left;width:100%;border:1px solid #c9dcfb;border-radius:14px;padding:14px;background:#eaf2ff;color:#005bdc;font-weight:750;margin:12px 0}
+#dbest-tour .dt-current small{width:100%;font-weight:500;color:#344965}
+#dbest-tour .dt-search{margin-top:14px}
+#dbest-tour .dt-head{min-height:64px}
+#dbest-tour .dt-head .dt-icon{top:11px}
+#dbest-tour .dt-detail{min-height:70px;padding:12px 14px}
+#dbest-tour .dt-detail b{font-size:17px}
+#dbest-tour .dt-detail small{font-size:15px;margin-top:2px}
+#dbest-tour .dt-title{font-size:28px;margin-bottom:20px}
+#dbest-tour .dt-body{padding:18px 16px 20px}
+#dbest-tour .dt-foot:has([data-act="back"]){border:0}
+@media(max-width:600px){#dbest-tour{position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-height:100dvh;border-radius:0;box-shadow:none}#dbest-tour .dt-body{padding:18px 14px 20px}}
 `;document.head.appendChild(s);
   }
   function mount() {
@@ -113,15 +125,16 @@
       const b=e.target.closest('button');if(!b||busy)return;
       const act=b.dataset.act;if(!act)return;
       if(act==='close')return close();
-      if(act==='back'){if(state.edit){state.edit=null;render();return;}if(state.step===1)return close();state.step=state.step>=4?1:state.step-1;state.error='';render();return;}
-      if(act==='edit'){state.edit=state.edit===b.dataset.key?null:b.dataset.key;render();const el=state.edit&&dialog.querySelector('#dt-'+state.edit);if(el&&el.type==='text')el.focus();return;}
+      if(act==='back'){if(state.edit){state.edit=null;state.pickupPrompt=false;render();return;}if(state.step===1)return close();state.step=state.step>=4?1:state.step-1;state.error='';render();return;}
+      if(act==='edit'){state.edit=state.edit===b.dataset.key?null:b.dataset.key;state.pickupPrompt=false;render();const el=state.edit&&dialog.querySelector('#dt-'+state.edit);if(el&&el.type==='text')el.focus();return;}
+      if(act==='confirmPickup'){if(!state.pickup)return;state.pickupConfirmed=true;state.pickupPrompt=false;state.edit=null;state.error='';render();return;}
       if(act==='done'){
         const k=state.edit;
         if((k==='pickup'||k==='destination'||k?.startsWith('stop'))&&
           !(k==='pickup'?state.pickup:k==='destination'?state.destination:state.stops[Number(k.slice(4))])){
           const el=dialog.querySelector('#dt-'+k);if(el){el.focus();el.setCustomValidity('Select a location from the suggestions.');el.reportValidity();el.setCustomValidity('');}return;
         }
-        state.edit=null;render();return;
+        if(k==='pickup')state.pickupConfirmed=true;state.pickupPrompt=false;state.edit=null;render();return;
       }
       if(act==='toggle'){const i=Number(b.dataset.i);state.stopEnabled[i]=state.stopEnabled[i]===false;render();return;}
       if(act==='group'){state.requestKey=null;state.group=b.dataset.key;const keys=state.group==='cars'?['sedan','ertiga','innova','crysta']:[state.group];state.selected=keys.find(k=>state.quotes.some(q=>q.vehicleKey===k))||null;render();return;}
@@ -143,7 +156,7 @@
       else if(k==='passengers')state.passengers=Number(el.value);
       else if(k==='returnToPickup')state.returnToPickup=el.checked;
       else {
-        state.fields[k]=el.value;setPoint(k,null);
+        state.fields[k]=el.value;setPoint(k,null);if(k==='pickup')state.pickupConfirmed=false;
         clearTimeout(timer);const seq=++searchSeq;
         const box=dialog.querySelector('[data-results="'+k+'"]');if(box)box.innerHTML='';
         if(el.value.trim().length>=3)timer=setTimeout(()=>suggest(k,el.value.trim(),seq),450);
@@ -196,20 +209,33 @@
     }
     return '<button type="button" class="dt-detail" data-act="edit" data-key="'+esc(k)+'" aria-expanded="'+(state.edit===k)+'"><span class="dt-symbol">'+icon(symbol)+'</span><span style="flex:1;min-width:0"><b>'+esc(label)+'</b><small>'+esc(value||'Select '+label.toLowerCase())+'</small></span><span class="dt-chevron">'+icon('chevron')+'</span></button>'+editor;
   }
+  function locationPage(k) {
+    const pickup=k==='pickup', destination=k==='destination';
+    const label=pickup?'Pickup location':destination?'Tourist destination':'Place to visit';
+    const point=pickup?state.pickup:destination?state.destination:state.stops[Number(k.slice(4))];
+    return title(pickup?'Confirm pickup location':destination?'Search tourist destination':'Add a place','pin')+
+      (state.pickupPrompt?'<p class="dt-search-hint">Confirm where your tour starts.</p>':'')+
+      (pickup&&point?'<button type="button" class="dt-current" data-act="confirmPickup">'+icon('check')+' Confirm this pickup <small>'+esc(point.label)+'</small></button>':'')+
+      '<div class="dt-search">'+field(k,label,point,pickup?'<button type="button" class="dt-icon" data-act="gps" aria-label="Use current location">'+icon('locate')+'</button>':'')+'</div>'+
+      (k.startsWith('stop')?'<button type="button" class="dt-link" data-act="remove" data-i="'+Number(k.slice(4))+'">Remove place</button>':'')+
+      '<p class="dt-search-hint">Choose a place from the search results.</p>';
+  }
   function render() {
     if(!dialog)return;
     let body='',foot='';
-    if(state.step===1) {
+    if(state.step===1 && state.edit && (state.edit==='pickup'||state.edit==='destination'||state.edit.startsWith('stop'))) {
+      body=locationPage(state.edit);
+      foot='<button type="button" class="dt-link" data-act="back">Back to tour plan</button>';
+    } else if(state.step===1) {
       body=title('Plan your tour','calendar')+'<div class="dt-fields">'+
         detail('pickup','Pickup location',state.fields.pickup||state.pickup?.label,'pin')+
-        detail('destination','Tourist destination',state.fields.destination||state.destination?.label,'pin')+
+        detail('destination','Tourist destination',state.fields.destination||state.destination?.label||'Select tourist destination','pin')+
         detail('start','Pickup',dateLabel(state.start),'calendar')+
         detail('end','Drop',dateLabel(state.end),'calendar')+
         detail('passengers','Passengers',String(state.passengers),'people')+'</div>'+
         '<div class="dt-places"><div class="dt-place-head">'+icon('camera')+'Places to visit</div>'+
         state.stops.map((p,i)=>'<div class="dt-place-line"><button type="button" data-act="edit" data-key="stop'+i+'">'+esc(p?.label||state.fields['stop'+i]||'Select a place')+'</button>'+
-          '<button type="button" style="flex:none;width:32px" data-act="toggle" data-i="'+i+'" role="checkbox" aria-checked="'+(state.stopEnabled[i]!==false)+'" aria-label="Include place">'+icon(state.stopEnabled[i]!==false?'check':'empty')+'</button></div>'+
-          (state.edit==='stop'+i?detail('stop'+i,'Place '+(i+1),p?.label,'pin').replace(/^<button[\s\S]*?<\/button>/,''):'')).join('')+
+          '<button type="button" style="flex:none;width:32px" data-act="toggle" data-i="'+i+'" role="checkbox" aria-checked="'+(state.stopEnabled[i]!==false)+'" aria-label="Include place">'+icon(state.stopEnabled[i]!==false?'check':'empty')+'</button></div>').join('')+
         (state.stops.length<8?'<div class="dt-place-line"><button type="button" class="dt-link" data-act="add">＋ Add a place</button></div>':'')+'</div>'+
         '<label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" data-field="returnToPickup" '+(state.returnToPickup?'checked':'')+'> Return to pickup location</label>';
       foot='<button type="button" class="dt-primary" data-act="estimate">'+icon('refresh')+' Update estimate</button><button type="button" class="dt-link" data-act="history">My tour requests</button>';
@@ -264,7 +290,10 @@
   async function selectResult(b) {
     const k=b.dataset.k,box=dialog.querySelector('[data-results="'+k+'"]'),row=box?._rows?.[Number(b.dataset.i)];if(!row)return;
     const p=await api.resolve(row);if(!p||!Number.isFinite(+p.lat)||!Number.isFinite(+p.lng))return error('Could not resolve this place. Please search again.');
-    const y=dialog.querySelector('.dt-body').scrollTop;setPoint(k,{label:p.label,lat:+p.lat,lng:+p.lng});state.fields[k]=p.label;state.edit=null;state.error='';render();dialog.querySelector('.dt-body').scrollTop=y;
+    const y=dialog.querySelector('.dt-body').scrollTop;setPoint(k,{label:p.label,lat:+p.lat,lng:+p.lng});state.fields[k]=p.label;state.edit=null;state.error='';
+    if(k==='destination'&&!state.pickupConfirmed){state.edit='pickup';state.pickupPrompt=true;}
+    else if(k==='pickup'){state.pickupConfirmed=true;state.pickupPrompt=false;}
+    render();dialog.querySelector('.dt-body').scrollTop=state.edit?0:y;
   }
   function gps() {
     if(!navigator.geolocation)return error('Location is unavailable. Search for your pickup instead.');
@@ -274,7 +303,7 @@
       let label='Current location';
       try {label=await api.reverse(lat,lng)||label;}catch(_){}
       if(!dialog.open||state.step!==1)return;
-      state.pickup={label,lat,lng};state.fields.pickup=label;state.edit=null;state.error='';render();
+      state.pickup={label,lat,lng};state.fields.pickup=label;state.pickupConfirmed=true;state.pickupPrompt=false;state.edit=null;state.error='';render();
     },()=>{if(b.isConnected){b.disabled=false;error('Location permission unavailable. Search for your pickup instead.');}},{enableHighAccuracy:true,timeout:12000,maximumAge:30000});
   }
   async function call(body) {
@@ -288,6 +317,7 @@
   }
   const trip=()=>({pickup:state.pickup,destination:state.destination,stops:state.stops.filter((p,i)=>state.stopEnabled[i]!==false),start:state.start,end:state.end,passengers:state.passengers,returnToPickup:state.returnToPickup});
   async function estimate() {
+    if(!state.pickupConfirmed && state.destination){state.edit='pickup';state.pickupPrompt=true;render();dialog.querySelector('.dt-body').scrollTop=0;return;}
     if(!state.pickup||!state.destination||state.stops.some((p,i)=>state.stopEnabled[i]!==false&&!p))return error('Select a pickup, destination and each added place from the search results.');
     if(!state.start||!state.end||state.end<=state.start||state.start<ist(new Date()))return error('Choose a future pickup and a later drop date and time.');
     busy=true;const b=dialog.querySelector('[data-act="estimate"]');b.disabled=true;b.textContent='Calculating estimates…';
