@@ -583,15 +583,24 @@
     else if (!/today|\baaj\b|आज|இன்று|ఈరోజు|ଆଜି/u.test(s)) return "";
     return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
   }
+  // Time expressions belong to the booking, never to an address.
+  function cleanRidePlace(value) {
+    var place = String(value || "").trim().replace(/[,.!?।]+$/, "").trim().replace(/\s+please$/iu, "").trim();
+    place = place.replace(/\s+(?:(?:right\s+)?now|asap|immediately|today|tomorrow|aaj|kal|abhi|अभी|आज|कल|এখন|আজ|আগামীকাল|இப்போது|ఇప్పుడు)\b.*$/iu, "")
+      .replace(/\s+(?:अभी|आज|कल|এখন|আজ|আগামীকাল|இப்போது|இன்று|இன்று|ఇప్పుడు|ఈరోజు)(?:\s|$).*$/u, "")
+      .replace(/\s+(?:at|on)\s+(?=\d|today\b|tomorrow\b).*$/iu, "")
+      .replace(/[,.!?।]+$/, "").trim();
+    return place.slice(0, 100);
+  }
   function routeFrom(text) {
-    var s = String(text).replace(/\b(?:at\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/ig, " ");
-    var match = s.match(/\bfrom\s+(.+?)\s+to\s+(.+?)(?=\s+(?:on|tomorrow|today|at)\b|$)/i) ||
-      s.match(/^\s*(.+?)\s+to\s+(.+?)(?=\s+(?:on|tomorrow|today|at)\b|$)/i) ||
-      s.match(/(.+?)\s+se\s+(.+?)\s+tak\b/i) || s.match(/(.+?)\s+से\s+(.+?)\s+तक/u);
+    var s = String(text || "").trim();
+    var match = s.match(/\bfrom\s+(.+?)\s+to\s+(.+)$/iu) ||
+      s.match(/^\s*(.+?)\s+to\s+(.+)$/iu) ||
+      s.match(/(.+?)\s+se\s+(.+?)\s+tak\b/iu) || s.match(/(.+?)\s+से\s+(.+?)\s+तक/u);
     if (!match) return null;
-    var pickup = match[1].replace(/^.*?\b(?:cab|taxi|ride)\b\s*/i, "").trim().replace(/[,.!?।]+$/, "");
-    var drop = match[2].trim().replace(/[,.!?।]+$/, "");
-    return pickup.length >= 2 && pickup.length <= 100 && drop.length >= 2 && drop.length <= 100 ? { pickup: pickup, drop: drop } : null;
+    var pickup = cleanRidePlace(match[1].replace(/^.*?\b(?:cab|taxi|ride)\b\s*/iu, ""));
+    var drop = cleanRidePlace(match[2]);
+    return pickup.length >= 2 && drop.length >= 2 ? { pickup: pickup, drop: drop } : null;
   }
   function parseMarketItems(text) {
     var parts = String(text || "")
@@ -795,8 +804,9 @@
       }
       if (isCab(text) || pendingRide) {
         var route = routeFrom(text) || pendingRide;
-        var time = parseTime(text) || pendingRide && pendingRide.time || "";
-        var date = parseDate(text) || pendingRide && pendingRide.date || "";
+        var immediate = /^(?:right\s+now|now|asap|immediately|abhi|अभी)[.!?।\s]*$/iu.test(text.trim());
+        var time = immediate ? "" : parseTime(text) || pendingRide && pendingRide.time || "";
+        var date = immediate ? "" : parseDate(text) || pendingRide && pendingRide.date || "";
         if (!route) { pendingRide = { time: time, date: date }; return { reply: "Where should the cab pick you up, and where should it drop you?" }; }
         if (!time && !date) {
           pendingRide = null;
@@ -926,10 +936,14 @@
       }
       if (task === "cab_booking") {
         var prior = pendingRide || {}, parsedRoute = routeFrom(text) || {};
-        var pickup = String(plan.pickup || parsedRoute.pickup || prior.pickup || "").trim().slice(0, 100);
-        var drop = String(plan.drop || parsedRoute.drop || prior.drop || "").trim().slice(0, 100);
+        var pickup = cleanRidePlace(parsedRoute.pickup || plan.pickup || prior.pickup || "");
+        var drop = cleanRidePlace(parsedRoute.drop || plan.drop || prior.drop || "");
         var date = String(plan.date || parseDate(text) || prior.date || "").trim();
         var time = String(plan.time || parseTime(text) || prior.time || "").trim();
+        if (pickup && drop && /\b(?:right\s+now|now|asap|immediately)\b|अभी/iu.test(text) && !parseDate(text) && !parseTime(text)) {
+          pendingRide = null;
+          return { reply: "I’ll open ride options for " + pickup + " to " + drop + ". Review the vehicle and fare before confirming.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiVehicle: vehicleFrom(text), saathiFindRides: "1" }) } };
+        }
         if (!pickup || !drop || !time || !date) { pendingRide = { pickup: pickup, drop: drop, time: time, date: date }; return { reply: reply || (!pickup || !drop ? "Where should the cab pick you up and drop you?" : !time ? "What pickup time should I use?" : "What date should I schedule it for? You can say today, tomorrow, or give a date.") }; }
         pendingRide = null; return { reply: reply || "Your route is ready. Review the available vehicle and fare before continuing to secure payment.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: pickup, saathiDrop: drop, saathiDate: date, saathiTime: time, saathiVehicle: vehicleFrom(text), saathiFindRides: "1", saathiConfirm: "1" }) } };
       }
