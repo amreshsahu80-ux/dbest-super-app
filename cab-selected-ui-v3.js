@@ -287,7 +287,7 @@ function open(restore=false){
  nearbyWatchdog();initSearchProvider().catch(()=>{});$('cab6EntryLocate').onclick=()=>useGps(true);syncCabAddresses();
 }
 function bindSearchPage(){
- renderRecents();const addStop=$('cab6AddStop');if(addStop)addStop.onclick=()=>{const list=$('cab6Stops'),count=list?.querySelectorAll('.cab6StopRow').length||0;if(count>=3)return say('Maximum 3 stops allowed.');const row=document.createElement('div');row.className='cab6StopRow';row.innerHTML='<div class="cab6Field"><input class="cab6StopInput" autocomplete="off" placeholder="Enter stop '+(count+1)+'"></div><button type="button" class="cab6StopRemove" aria-label="Remove stop">✕</button>';row.querySelector('.cab6StopRemove').onclick=()=>row.remove();list.appendChild(row)};qa('[data-trip]').forEach(btn=>btn.onclick=()=>{qa('[data-trip]').forEach(x=>x.classList.toggle('on',x===btn));S.tripType=btn.dataset.trip||'oneway';const round=S.tripType==='roundtrip',pool=S.tripType==='carpool';$('cab6RoundNote')?.classList.toggle('show',round);$('cab6PoolBox')?.classList.toggle('show',pool);if(round)S.selected='sedan';if(pool){S.mode='ride';S.schedule='later';if($('cab6Go'))$('cab6Go').textContent='Find / Create Pool';const sch=q('[data-q="schedule"]');if(sch)sch.classList.add('on');$('cab6Schedule')?.classList.add('show');if($('cab6Stops'))$('cab6Stops').innerHTML='';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display='none'}else{if($('cab6Go'))$('cab6Go').textContent='Search Cabs';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display='';}});const nh=$('cab6NightHalt');if(nh)nh.onchange=e=>S.nightHalt=!!e.target.checked;$('cab6Gps').onclick=()=>useGps(true);$('cab6Swap').onclick=()=>{pickupUserRevision++;pickupGpsSeq++;const a=$('cab6P').value;$('cab6P').value=$('cab6D').value;$('cab6D').value=a;const t=S.p;S.p=S.d;S.d=t;syncCabAddresses()};
+ renderRecents();const addStop=$('cab6AddStop');if(addStop)addStop.onclick=()=>{const list=$('cab6Stops'),count=list?.querySelectorAll('.cab6StopRow').length||0;if(count>=3)return say('Maximum 3 stops allowed.');const row=document.createElement('div');row.className='cab6StopRow';row.innerHTML='<div class="cab6Field"><input class="cab6StopInput" autocomplete="off" placeholder="Enter stop '+(count+1)+'"></div><button type="button" class="cab6StopRemove" aria-label="Remove stop">✕</button>';row.querySelector('.cab6StopRemove').onclick=()=>row.remove();list.appendChild(row)};qa('[data-trip]').forEach(btn=>btn.onclick=()=>{qa('[data-trip]').forEach(x=>x.classList.toggle('on',x===btn));S.tripType=btn.dataset.trip||'oneway';scheduleCabEstimate();const round=S.tripType==='roundtrip',pool=S.tripType==='carpool';$('cab6RoundNote')?.classList.toggle('show',round);$('cab6PoolBox')?.classList.toggle('show',pool);if(round)S.selected='sedan';if(pool){S.mode='ride';S.schedule='later';if($('cab6Go'))$('cab6Go').textContent='Find / Create Pool';const sch=q('[data-q="schedule"]');if(sch)sch.classList.add('on');$('cab6Schedule')?.classList.add('show');if($('cab6Stops'))$('cab6Stops').innerHTML='';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display='none'}else{if($('cab6Go'))$('cab6Go').textContent='Search Cabs';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display='';}});const nh=$('cab6NightHalt');if(nh)nh.onchange=e=>S.nightHalt=!!e.target.checked;$('cab6Gps').onclick=()=>useGps(true);$('cab6Swap').onclick=()=>{pickupUserRevision++;pickupGpsSeq++;const a=$('cab6P').value;$('cab6P').value=$('cab6D').value;$('cab6D').value=a;const t=S.p;S.p=S.d;S.d=t;syncCabAddresses()};
  qa('[data-q]').forEach(b=>b.onclick=()=>{const k=b.dataset.q;if(k==='schedule'){S.schedule=S.schedule==='later'?'now':'later';b.classList.toggle('on',S.schedule==='later');$('cab6Schedule').classList.toggle('show',S.schedule==='later')}else if(k==='other'){S.rider=S.rider==='other'?'self':'other';b.classList.toggle('on',S.rider==='other');$('cab6Other').classList.toggle('show',S.rider==='other')}else{S.mode=S.mode==='rental'?'ride':'rental';b.classList.toggle('on',S.mode==='rental');$('cab6Rental').classList.toggle('show',S.mode==='rental');$('cab6DropWrap').style.display=S.mode==='rental'?'none':'';if($('cab6Stops'))$('cab6Stops').style.display=S.mode==='rental'?'none':'';if($('cab6AddStop'))$('cab6AddStop').parentElement.style.display=S.mode==='rental'?'none':''}});
  $('cab6At').onchange=e=>S.scheduledAt=e.target.value;$('cab6Name').oninput=e=>S.riderName=e.target.value.trim();$('cab6Mobile').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,10);S.riderMobile=e.target.value};$('cab6RentalPkg').onchange=e=>{const[h,k]=e.target.value.split('|').map(Number);S.rentalHours=h;S.rentalKm=k};$('cab6PoolSeats').onchange=e=>S.carpoolSeats=Number(e.target.value||1);$('cab6PoolVehicle').onchange=e=>S.carpoolVehicle=e.target.value||'Any';$('cab6PoolName').oninput=e=>S.carpoolName=e.target.value.trim();$('cab6PoolMobile').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,10);S.carpoolMobile=e.target.value};$('cab6Go').onclick=continueRide;bindSearch('cab6P','cab6PS','p');bindSearch('cab6D','cab6DS','d');
  const scopeButton=$('cab6DestScope');
@@ -487,7 +487,7 @@ async function loadNearbyPlaces(lat,lng){
   qa('.cab6Place',rail).forEach(btn=>btn.onclick=()=>{
    const d=$('cab6D');if(!d)return;
    d.value=btn.dataset.place;
-   S.d={label:d.value,lat:Number(btn.dataset.lat),lng:Number(btn.dataset.lng)};
+   S.d={label:d.value,lat:Number(btn.dataset.lat),lng:Number(btn.dataset.lng)};syncCabAddresses();
    $('cab6DS')?.classList.remove('show');
   });
   return true;
@@ -811,7 +811,35 @@ async function geocodeText(v,kind='p'){
  const options=await searchLocations(v,'p');
  return options[0]?resolvePlace(options[0]):null;
 }
+let cabEstimateTimer=0,cabEstimateKey='',cabEstimateResult=null,cabEstimateSeq=0;
+function cabEstimateSignature(){
+ if(S.mode==='rental'||!S.p||!S.d||!Number.isFinite(S.p.lat)||!Number.isFinite(S.p.lng)||!Number.isFinite(S.d.lat)||!Number.isFinite(S.d.lng))return '';
+ if(qa('.cab6StopInput').some(x=>String(x.value||'').trim()))return '';
+ return [S.p.lat,S.p.lng,S.d.lat,S.d.lng,S.tripType].join('|');
+}
+function scheduleCabEstimate(){
+ const wrap=$('cab6DropWrap');if(!wrap?.isConnected)return;
+ let label=$('cab6RouteEstimate');
+ if(!label){label=document.createElement('div');label.id='cab6RouteEstimate';label.setAttribute('role','status');label.style.cssText='margin:8px 2px;color:#3156a4;font-size:13px;font-weight:700';wrap.insertAdjacentElement('afterend',label)}
+ const key=cabEstimateSignature();
+ if(key&&key===cabEstimateKey)return;
+ clearTimeout(cabEstimateTimer);const seq=++cabEstimateSeq;cabEstimateKey=key;cabEstimateResult=null;label.textContent='';
+ if(!key)return;
+ label.textContent='Calculating road distance and ride time…';
+ cabEstimateTimer=setTimeout(async()=>{
+  try{
+   const route=await routeOSRM([]);
+   if(seq!==cabEstimateSeq||key!==cabEstimateSignature()||!label.isConnected)return;
+   cabEstimateResult={key,route,at:Date.now()};
+   label.textContent=route.km.toFixed(1)+' km · ~'+route.min+' min'+(S.tripType==='roundtrip'?' round trip':'');
+  }catch(e){
+   if(seq!==cabEstimateSeq||!label.isConnected)return;
+   label.textContent='Estimate unavailable. Retry with Search Cabs.';cabEstimateKey='';
+  }
+ },350);
+}
 function syncCabAddresses(){
+ scheduleCabEstimate();
  for(const id of ['cab6P','cab6D']){
    const input=$(id);if(!input)continue;
    let full=$(id+'Full');
@@ -823,6 +851,7 @@ function bindSearch(i,b,k){
  const inp=$(i),box=$(b);let timer=0,seq=0;
  inp.addEventListener('input',syncCabAddresses);inp.addEventListener('change',syncCabAddresses);
  inp.oninput=()=>{
+   S[k]=null;scheduleCabEstimate();
    if(k==='p'){
      pickupUserRevision++;pickupGpsSeq++;pickupGpsPending=false;
      pickupStatus('Manual pickup: choose a suggested location to set your pin.');
@@ -879,9 +908,9 @@ function realisticRoadMinutes(km,providerMin){
  const floor=Math.max(2,Math.ceil((k/avgKmph)*60));
  return Math.max(Math.round(raw),floor)
 }
-async function routeOSRM(){
+async function routeOSRM(stops=S.stops||[]){
  const round=S.mode!=='rental'&&S.tripType==='roundtrip';
- const outward=[S.p,...(S.stops||[]),S.d].filter(Boolean);
+ const outward=[S.p,...stops,S.d].filter(Boolean);
  const journey=async points=>{
   const coords=points.map(x=>`${x.lng},${x.lat}`).join(';');
   const url=`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
@@ -917,7 +946,7 @@ async function continueRide(){
  if(S.tripType==='carpool'){S.schedule='later';if(!validCabSchedule(S.scheduledAt))return say('Choose a Car Pool departure at least 10 minutes ahead and within the next 90 days.');if(!S.carpoolName||S.carpoolMobile.length!==10)return say('Please enter passenger name and 10-digit mobile.');if(S.carpoolVehicle==='Sedan'&&S.carpoolSeats>3)return say('Sedan Car Pool supports up to 3 passenger seats.');}
  if(S.schedule==='later'&&!S.scheduledAt)return say('Please select schedule date and time.');if(S.rider==='other'&&(!S.riderName||S.riderMobile.length!==10))return say('Please enter rider name and 10-digit mobile.');
  const b=$('cab6Go');if(b){b.disabled=true;b.textContent='Checking route…'}
- try{if(!S.p)S.p=await geocodeText($('cab6P')?.value);if(S.mode!=='rental'&&!S.d)S.d=await geocodeText($('cab6D')?.value,'d');if(S.mode!=='rental'){const stopTexts=qa('.cab6StopInput').map(x=>String(x.value||'').trim()).filter(Boolean).slice(0,3);S.stops=[];for(const t of stopTexts){const p=await geocodeText(t);if(!p)return say('Please enter a valid stop location.');S.stops.push(p)}}if(!S.p||S.mode!=='rental'&&!S.d)return say(S.mode==='rental'?'Please enter a valid pickup location.':'Please enter valid pickup and destination.');if(S.mode==='rental'){S.route={km:S.rentalKm,min:S.rentalHours*60,geo:[]};return vehicles()}S.route=await routeOSRM();saveRecent(S.d?.label||$('cab6D')?.value);if(S.tripType==='carpool')return createCarpoolRequest();const genieReview=new URLSearchParams(location.search).get('saathiConfirm')==='1';if(genieReview){const list=visibleVehicles();S.selected=list.some(v=>v.id==='sedan')?'sedan':(list[0]?.id||'auto');return confirmRide(S.selected)}vehicles()}catch(e){console.warn('Cab route error',e);say('Unable to calculate the route. Please try again.')}finally{if(b){b.disabled=false;b.textContent=S.tripType==='carpool'?'Find / Create Pool':'Search Cabs'}}
+ try{if(!S.p)S.p=await geocodeText($('cab6P')?.value);if(S.mode!=='rental'&&!S.d)S.d=await geocodeText($('cab6D')?.value,'d');if(S.mode!=='rental'){const stopTexts=qa('.cab6StopInput').map(x=>String(x.value||'').trim()).filter(Boolean).slice(0,3);S.stops=[];for(const t of stopTexts){const p=await geocodeText(t);if(!p)return say('Please enter a valid stop location.');S.stops.push(p)}}if(!S.p||S.mode!=='rental'&&!S.d)return say(S.mode==='rental'?'Please enter a valid pickup location.':'Please enter valid pickup and destination.');if(S.mode==='rental'){S.route={km:S.rentalKm,min:S.rentalHours*60,geo:[]};return vehicles()}const estimateKey=cabEstimateSignature();S.route=cabEstimateResult&&cabEstimateResult.key===estimateKey&&Date.now()-cabEstimateResult.at<60000?cabEstimateResult.route:await routeOSRM();saveRecent(S.d?.label||$('cab6D')?.value);if(S.tripType==='carpool')return createCarpoolRequest();const genieReview=new URLSearchParams(location.search).get('saathiConfirm')==='1';if(genieReview){const list=visibleVehicles();S.selected=list.some(v=>v.id==='sedan')?'sedan':(list[0]?.id||'auto');return confirmRide(S.selected)}vehicles()}catch(e){console.warn('Cab route error',e);say('Unable to calculate the route. Please try again.')}finally{if(b){b.disabled=false;b.textContent=S.tripType==='carpool'?'Find / Create Pool':'Search Cabs'}}
 }
 async function carpoolApi(action,extra={}){
  const base=String(cfg().supabaseUrl||'').replace(/\/$/,'');
