@@ -79,7 +79,13 @@ public final class PartnerMessagingService extends FirebaseMessagingService {
             eventKey.hashCode() & 0x7fffffff, intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         boolean ride = "vaahak_ride_offer".equals(eventType);
-        String jobId = ride ? PartnerRideAlert.jobId(eventKey) : null;
+        String jobId = PartnerRideAlert.jobId(eventKey);
+        if (!ride) {
+            String dataId = message.getData().get("orderId");
+            if (!PartnerRideAlert.valid(dataId)) dataId = message.getData().get("transactionId");
+            if (!PartnerRideAlert.valid(dataId)) dataId = message.getData().get("jobId");
+            if (PartnerRideAlert.valid(dataId)) jobId = dataId;
+        }
         Notification.Builder notification = DbestAlertChannel.builder(this, ride);
         notification.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title).setContentText(body)
@@ -90,7 +96,7 @@ public final class PartnerMessagingService extends FirebaseMessagingService {
             long elapsed = sent > 0 ? Math.max(0L, System.currentTimeMillis() - sent) : 0L;
             PartnerRideAlert.post(this, jobId, notification, 180000L - elapsed);
         } else if (!ride) {
-            manager.notify(eventKey.hashCode() & 0x7fffffff, notification.build());
+            PartnerRideAlert.postUpdate(this, jobId, eventKey.hashCode() & 0x7fffffff, notification);
         }
     }
 }
