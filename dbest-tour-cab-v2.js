@@ -173,7 +173,7 @@
       if(act==='gps'){gps();return;}
       if(act==='estimate'){estimate();return;}
       if(act==='vehicle'){state.selected=b.dataset.key;state.requestKey=null;render();return;}
-      if(act==='plan'){if(!state.selected)return;state.step=1;state.error='';render();return;}
+      if(act==='plan'){if(!state.selected)return;state.step=1;state.error='';if(!state.pickup){state.edit='pickup';state.pickupPrompt=true;}render();return;}
       if(act==='catalogRetry'){loadCatalog();return;}
       if(act==='review'){state.step=3;state.error='';render();return;}
       if(act==='request'){submit();return;}
@@ -187,7 +187,7 @@
       else if(k==='passengers')state.passengers=Number(el.value);
       else if(k==='returnToPickup')state.returnToPickup=el.checked;
       else {
-        state.fields[k]=el.value;setPoint(k,null);if(k==='pickup')state.pickupConfirmed=false;
+        state.fields[k]=el.value;setPoint(k,null);state.quotes=[];state.requestKey=null;if(k==='pickup')state.pickupConfirmed=false;
         clearTimeout(timer);const seq=++searchSeq;
         const box=dialog.querySelector('[data-results="'+k+'"]');if(box)box.innerHTML='';
         if(el.value.trim().length>=3)timer=setTimeout(()=>suggest(k,el.value.trim(),seq),450);
@@ -242,12 +242,12 @@
   }
   function locationPage(k) {
     const pickup=k==='pickup', destination=k==='destination';
-    const label=pickup?'Pickup location':destination?'Tourist destination':'Place to visit';
+    const label=pickup?'Tour pickup point':destination?'First place to visit':'Place to visit';
     const point=pickup?state.pickup:destination?state.destination:state.stops[Number(k.slice(4))];
-    return title(pickup?'Confirm pickup location':destination?'Search tourist destination':'Add a place','pin')+
-      (state.pickupPrompt?'<p class="dt-search-hint">Confirm where your tour starts.</p>':'')+
+    return title(pickup?'Select tour pickup point':destination?'Search first tourist place':'Add a place','pin')+
+      (state.pickupPrompt?'<p class="dt-search-hint">Search for the hotel, station or tourist place where the tour begins.</p>':'')+
       (pickup&&point?'<button type="button" class="dt-current" data-act="confirmPickup">'+icon('check')+' Confirm this pickup <small>'+esc(point.label)+'</small></button>':'')+
-      '<div class="dt-search">'+field(k,label,point,pickup?'<button type="button" class="dt-icon" data-act="gps" aria-label="Use current location">'+icon('locate')+'</button>':'')+'</div>'+
+      '<div class="dt-search">'+field(k,label,point)+'</div>'+
       (k.startsWith('stop')?'<button type="button" class="dt-link" data-act="remove" data-i="'+Number(k.slice(4))+'">Remove place</button>':'')+
       '<p class="dt-search-hint">Choose a place from the search results.</p>';
   }
@@ -288,8 +288,8 @@
       foot='<button type="button" class="dt-link" data-act="back">Back to tour plan</button>';
     } else if(state.step===1) {
       body=title('Plan your tour','calendar')+'<div class="dt-fields">'+
-        detail('pickup','Pickup location',state.fields.pickup||state.pickup?.label,'pin')+
-        detail('destination','Tourist destination',state.fields.destination||state.destination?.label||'Select tourist destination','pin')+
+        detail('pickup','Tour pickup point',state.pickup?.label||'Select where the tour starts','pin')+
+        detail('destination','First place to visit',state.destination?.label||'Select first tourist place','pin')+
         detail('start','Pickup',dateLabel(state.start),'calendar')+
         detail('end','Drop',dateLabel(state.end),'calendar')+
         detail('passengers','Passengers',String(state.passengers),'people')+'</div>'+
@@ -351,7 +351,8 @@
     const k=b.dataset.k,box=dialog.querySelector('[data-results="'+k+'"]'),row=box?._rows?.[Number(b.dataset.i)];if(!row)return;
     const p=await api.resolve(row);if(!p||!Number.isFinite(+p.lat)||!Number.isFinite(+p.lng))return error('Could not resolve this place. Please search again.');
     const y=dialog.querySelector('.dt-body').scrollTop;setPoint(k,{label:p.label,lat:+p.lat,lng:+p.lng});state.fields[k]=p.label;state.edit=null;state.error='';
-    if(k==='pickup'){state.pickupConfirmed=true;state.pickupPrompt=false;}
+    if(k==='pickup'){state.pickupConfirmed=true;state.pickupPrompt=false;if(!state.destination)state.edit='destination';}
+    state.quotes=[];state.requestKey=null;
     render();dialog.querySelector('.dt-body').scrollTop=state.edit?0:y;
   }
   function gps() {
@@ -376,7 +377,7 @@
   }
   const trip=()=>({pickup:state.pickup,destination:state.destination,stops:state.stops.filter((p,i)=>state.stopEnabled[i]!==false),start:state.start,end:state.end,passengers:state.passengers,returnToPickup:state.returnToPickup});
   async function estimate() {
-    if(!state.pickup && state.destination){state.edit='pickup';state.pickupPrompt=true;render();dialog.querySelector('.dt-body').scrollTop=0;return;}
+    if(!state.pickup || !state.pickupConfirmed){state.edit='pickup';state.pickupPrompt=true;render();dialog.querySelector('.dt-body').scrollTop=0;return;}
     if(!state.pickup||!state.destination||state.stops.some((p,i)=>state.stopEnabled[i]!==false&&!p))return error('Select a pickup, destination and each added place from the search results.');
     if(!state.start||!state.end||state.end<=state.start||state.start<ist(new Date()))return error('Choose a future pickup and a later drop date and time.');
     busy=true;const b=dialog.querySelector('[data-act="estimate"]');b.disabled=true;b.textContent='Calculating estimates…';
@@ -413,7 +414,7 @@
     open(helpers) {
       api=helpers;mount();if(dialog.open)return;
       state=fresh();
-      const p=helpers.pickup;if(p?.label&&Number.isFinite(+p.lat)&&Number.isFinite(+p.lng)){state.pickup={label:String(p.label).slice(0,250),lat:+p.lat,lng:+p.lng};}
+      // Tour pickup is chosen explicitly. The ordinary cab's GPS pickup must never seed this itinerary.
       try{history.pushState({dbestTour:true},'',location.href);pushed=true;}catch(_){pushed=false;}
       render();dialog.showModal();loadCatalog();
     }
