@@ -24,8 +24,12 @@ let pickupGpsSeq=0,pickupUserRevision=0,pickupGpsPending=false,entryMapSeq=0;
 function pickupStatus(message,warn=false){
  syncCabAddresses();
  const el=document.getElementById('cab6PickupGpsStatus');if(!el)return;
- el.textContent=message;
- el.style.color=warn?'#98551c':'#27664e';
+ const live=S.p?.source==='device-gps';
+ if(warn){el.textContent=/denied|allow|settings/i.test(message)?'Allow location access or enter pickup manually.':'Location could not be confirmed. Retry or enter pickup.';el.hidden=false;el.style.color='#87551c';return}
+ const locating=/locating|finding current gps/i.test(message);
+ el.textContent=warn&&!live?'Choose pickup or retry location':live?'● Live location':locating?'Finding live location…':'';
+ el.hidden=!el.textContent;
+ el.style.color=warn&&!live?'#87551c':'#26715a';
 }
 function gpsAccuracyText(m){return Number.isFinite(m)?'±'+Math.round(m)+' m':'accuracy unavailable'}
 function pickupDisplayLabel(){
@@ -172,6 +176,38 @@ body:has(.cab6Page) #dbestServicePartnerQuick,body:has(.cab6Page) .floatingServi
 .cab6RouteSummary small{font-size:11px;color:#59677c;margin-bottom:3px}
 .cab6RouteSummary b{font-size:15px;color:#17203b;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:480px){.cab6Search.cab6EntrySheet{padding:13px 12px 18px}.cab6EntryHeading b{font-size:19px}}
+
+/* Cab entry */
+.cab6Search.cab6EntrySheet{background:#fff!important;border:1px solid #e1e7f0!important;box-shadow:0 8px 24px rgba(33,51,91,.07)!important;backdrop-filter:none;padding:16px!important;border-radius:22px!important}
+.cab6EntrySheet .cab6EntryHandle{display:none}
+.cab6EntrySheet .cab6EntryHeading{margin:0 0 15px;gap:8px}
+.cab6EntrySheet .cab6EntryHeading b{background:none!important;color:#182b48!important;font-size:21px;font-weight:750;-webkit-text-fill-color:initial}
+.cab6EntrySheet .cab6LocateButton{border:1px solid #dce5f6;background:#f1f6ff;color:#2856ad;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:650;min-height:38px;width:auto;box-shadow:none}
+.cab6Search.cab6EntrySheet .cab6Field{margin:8px 0 4px;border:1px solid #dce4ef;border-radius:15px;background:#f8faff;padding:10px 12px;box-shadow:none}
+.cab6EntrySheet .cab6EntryLabel{display:block;color:#51647e;font-size:12px;font-weight:700;margin:0 0 4px}
+.cab6EntrySheet .cab6Field textarea{display:block;width:100%;box-sizing:border-box;resize:none;border:0!important;outline:0;background:transparent;color:#172b47;font:500 17px/1.4 system-ui,sans-serif;padding:0;min-height:26px;max-height:120px;overflow:auto}
+.cab6EntrySheet .cab6Field:focus-within{border-color:#6384df;box-shadow:0 0 0 2px #e5ecff}
+.cab6EntrySheet .cab6Field textarea::placeholder{color:#738199}
+.cab6EntrySheet #cab6PickupGpsStatus{display:block;margin:5px 0 0;color:#26715a;font-size:12px;font-weight:650}
+.cab6EntrySheet #cab6PickupGpsStatus[hidden],.cab6EntrySheet input[hidden]{display:none!important}
+.cab6EntrySheet .cab6PickupNoteRow{margin:5px 0 0!important}
+.cab6EntrySheet #cab6NoteToggle{border:0;background:none;color:#365fae;font-size:13px;font-weight:650;padding:6px 0;box-shadow:none}
+.cab6EntrySheet .cab6PickupNoteRow input{margin-top:5px;min-height:42px!important;font-size:15px!important}
+.cab6EntrySheet .cab6DestSearchMode{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:4px 0}
+.cab6EntrySheet #cab6DestScopeLabel{font-size:12px;color:#62718a}
+.cab6EntrySheet #cab6DestScope{font-size:12px;border:0;background:#edf2ff;color:#3159af;border-radius:10px;padding:7px 9px}
+.cab6EntrySheet .cab6StopBar{display:flex;justify-content:flex-end;margin:0}
+.cab6EntrySheet .cab6AddStop{font-size:13px;padding:6px 0;color:#365fae}
+.cab6EntrySheet .cab6TripType{margin:8px 0;gap:3px;border-radius:14px;padding:4px}
+.cab6EntrySheet .cab6TripType button{min-height:40px;border-radius:10px;font-size:14px}
+.cab6EntrySheet .cab6TripType button.on,.cab6EntrySheet .cab6Go{background:#315ce8!important;box-shadow:none!important}
+.cab6Search.cab6EntrySheet .cab6Quick{display:flex;gap:8px;margin:8px 0}
+.cab6Search.cab6EntrySheet .cab6Quick button{display:flex;align-items:center;justify-content:center;gap:5px;flex:1;min-height:42px;padding:7px 5px;font-size:12px;border-radius:11px;background:#f5f7fb;box-shadow:none;color:#334763}
+.cab6EntrySheet .cab6Quick span{display:inline;width:auto;height:auto;margin:0!important;background:none;font-size:15px}
+.cab6Search.cab6EntrySheet .cab6Go{min-height:49px!important;margin-top:10px!important;font-size:16px;border-radius:13px}
+.cab6EntrySheet .cab6Nearby{border-top:1px solid #e5eaf2;margin-top:16px;padding-top:12px}
+@media(max-width:390px){.cab6Search.cab6EntrySheet{padding:12px!important}.cab6EntrySheet .cab6EntryHeading b{font-size:19px}.cab6EntrySheet .cab6Quick button{font-size:11px}}
+
 `;document.head.appendChild(x)}
 function header(back){
  const inner=back!=='backHome()';
@@ -208,7 +244,7 @@ function open(restore=false){
  S.route=null;
  // Closing/reopening the Cab screen invalidates old GPS callbacks.
  pickupGpsSeq++;
- screen(`<div class="cab6Search cab6EntrySheet"><div class="cab6Spark">✦</div><h1 class="cab6Title">Enter Your Destination</h1><p class="cab6Sub">Choose pickup, destination and ride preference.</p><div class="cab6EntryHandle"></div><div class="cab6EntryHeading"><b>Book Your Ride</b><button type="button" id="cab6EntryLocate" class="cab6LocateButton">◎ My location</button></div><div class="cab6Field pick"><input id="cab6P" autocomplete="off" placeholder="My Location / Pickup"><div id="cab6PS" class="cab6Suggest"></div><small id="cab6PickupGpsStatus" role="status" aria-live="polite" style="display:block;padding:6px 4px 0;color:#27664e;font-size:11px">Locating pickup with phone GPS…</small><div class="cab6PickupNoteRow"><input type="text" id="cab6PickupNote" maxlength="160" autocomplete="off" placeholder="Add building, house number or landmark (optional)" aria-label="Additional pickup address details"></div></div><div id="cab6DropWrap" class="cab6Field drop"><input id="cab6D" autocomplete="off" placeholder="Enter destination"><div id="cab6DS" class="cab6Suggest"></div><div class="cab6DestSearchMode"><span id="cab6DestScopeLabel">Nearby destinations · within 500 km of pickup</span><button type="button" id="cab6DestScope" aria-label="Change destination search area">Search all India</button></div></div><div id="cab6Stops" class="cab6Stops"></div><div class="cab6StopBar"><button type="button" id="cab6AddStop" class="cab6AddStop">＋ Add Stop</button></div><div class="cab6TripType"><button type="button" class="on" data-trip="oneway">One Way</button><button type="button" data-trip="roundtrip">2 Way</button><button type="button" data-trip="carpool">Car Pool</button></div><div id="cab6RoundNote" class="cab6RoundNote"><b>Same vehicle for onward + return</b><br>Sedan ₹15/km • SUV ₹18/km • Tolls extra<br><label><input type="checkbox" id="cab6NightHalt"> Night halt: Sedan ₹1,000 / SUV ₹1,500</label></div><div id="cab6PoolBox" class="cab6PoolBox"><div class="cab6PoolNote"><b>Scheduled shared ride</b><br>Request seats on the same route. Co-passenger mobile numbers stay private.</div><div class="cab6PoolGrid"><div class="cab6Field"><select id="cab6PoolSeats"><option value="1">1 Seat</option><option value="2">2 Seats</option><option value="3">3 Seats</option><option value="4">4 Seats</option><option value="5">5 Seats</option></select></div><div class="cab6Field"><select id="cab6PoolVehicle"><option value="Any">Sedan / SUV</option><option value="Sedan">Sedan</option><option value="SUV">SUV</option></select></div></div><div class="cab6Field"><input id="cab6PoolName" placeholder="Passenger name"></div><div class="cab6Field"><input id="cab6PoolMobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div class="cab6Tools"><button type="button" class="gps" id="cab6Gps">◎ Current location</button><button type="button" id="cab6Swap">⇅</button></div></div><div class="cab6Quick"><button type="button" data-q="schedule"><span>🗓</span>Schedule Later</button><button type="button" data-q="other"><span>👥</span>Book for Someone Else</button></div><div id="cab6Schedule" class="cab6Extra"><div class="cab6Field"><input id="cab6At" type="datetime-local" min="${minLocal()}" max="${maxLocal()}"></div></div><div id="cab6Other" class="cab6Extra"><div class="cab6Field"><input id="cab6Name" placeholder="Rider name"></div><div class="cab6Field"><input id="cab6Mobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div id="cab6Rental" class="cab6Extra"><div class="cab6Field"><select id="cab6RentalPkg"><option value="1|10">1 Hour / 10 km</option><option value="2|20" selected>2 Hours / 20 km</option><option value="4|40">4 Hours / 40 km</option><option value="8|80">8 Hours / 80 km</option><option value="12|120">12 Hours / 120 km</option></select></div></div><button type="button" id="cab6Go" class="cab6Go">Search Cabs</button><div id="cab6Nearby" class="cab6Nearby"><div class="cab6NearbyHead"><b>Popular near you</b><small>Based on your pickup area</small></div><div id="cab6NearbyRail" class="cab6NearbyRail"><div class="cab6Place loading">Finding nearby places…</div></div></div>`);
+ screen(`<div class="cab6Search cab6EntrySheet"><div class="cab6Spark">✦</div><h1 class="cab6Title">Enter Your Destination</h1><p class="cab6Sub">Choose pickup, destination and ride preference.</p><div class="cab6EntryHandle"></div><div class="cab6EntryHeading"><b>Book Your Ride</b><button type="button" id="cab6EntryLocate" class="cab6LocateButton">◎ My location</button></div><div class="cab6Field pick"><label class="cab6EntryLabel" for="cab6P">Pickup</label><textarea id="cab6P" rows="1" autocomplete="off" placeholder="Enter pickup location"></textarea><div id="cab6PS" class="cab6Suggest"></div><small id="cab6PickupGpsStatus" role="status" aria-live="polite">Finding live location…</small><div class="cab6PickupNoteRow"><button type="button" id="cab6NoteToggle" aria-expanded="false">＋ Add landmark</button><input type="text" id="cab6PickupNote" maxlength="160" autocomplete="off" placeholder="Building, house number or landmark" aria-label="Additional pickup address details" hidden></div></div><div id="cab6DropWrap" class="cab6Field drop"><label class="cab6EntryLabel" for="cab6D">Destination</label><textarea id="cab6D" rows="1" autocomplete="off" placeholder="Where to?"></textarea><div id="cab6DS" class="cab6Suggest"></div><div class="cab6DestSearchMode"><span id="cab6DestScopeLabel">Nearby destinations · within 500 km of pickup</span><button type="button" id="cab6DestScope" aria-label="Change destination search area">Search all India</button></div></div><div id="cab6Stops" class="cab6Stops"></div><div class="cab6StopBar"><button type="button" id="cab6AddStop" class="cab6AddStop">＋ Add Stop</button></div><div class="cab6TripType"><button type="button" class="on" data-trip="oneway">One Way</button><button type="button" data-trip="roundtrip">2 Way</button><button type="button" data-trip="carpool">Car Pool</button></div><div id="cab6RoundNote" class="cab6RoundNote"><b>Same vehicle for onward + return</b><br>Sedan ₹15/km • SUV ₹18/km • Tolls extra<br><label><input type="checkbox" id="cab6NightHalt"> Night halt: Sedan ₹1,000 / SUV ₹1,500</label></div><div id="cab6PoolBox" class="cab6PoolBox"><div class="cab6PoolNote"><b>Scheduled shared ride</b><br>Request seats on the same route. Co-passenger mobile numbers stay private.</div><div class="cab6PoolGrid"><div class="cab6Field"><select id="cab6PoolSeats"><option value="1">1 Seat</option><option value="2">2 Seats</option><option value="3">3 Seats</option><option value="4">4 Seats</option><option value="5">5 Seats</option></select></div><div class="cab6Field"><select id="cab6PoolVehicle"><option value="Any">Sedan / SUV</option><option value="Sedan">Sedan</option><option value="SUV">SUV</option></select></div></div><div class="cab6Field"><input id="cab6PoolName" placeholder="Passenger name"></div><div class="cab6Field"><input id="cab6PoolMobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div class="cab6Tools"><button type="button" class="gps" id="cab6Gps">◎ Current location</button><button type="button" id="cab6Swap">⇅</button></div></div><div class="cab6Quick"><button type="button" data-q="schedule"><span>🗓</span>Schedule Later</button><button type="button" data-q="other"><span>👥</span>Book for Someone Else</button></div><div id="cab6Schedule" class="cab6Extra"><div class="cab6Field"><input id="cab6At" type="datetime-local" min="${minLocal()}" max="${maxLocal()}"></div></div><div id="cab6Other" class="cab6Extra"><div class="cab6Field"><input id="cab6Name" placeholder="Rider name"></div><div class="cab6Field"><input id="cab6Mobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div id="cab6Rental" class="cab6Extra"><div class="cab6Field"><select id="cab6RentalPkg"><option value="1|10">1 Hour / 10 km</option><option value="2|20" selected>2 Hours / 20 km</option><option value="4|40">4 Hours / 40 km</option><option value="8|80">8 Hours / 80 km</option><option value="12|120">12 Hours / 120 km</option></select></div></div><button type="button" id="cab6Go" class="cab6Go">Search Cabs</button><div id="cab6Nearby" class="cab6Nearby"><div class="cab6NearbyHead"><b>Popular near you</b><small>Based on your pickup area</small></div><div id="cab6NearbyRail" class="cab6NearbyRail"><div class="cab6Place loading">Finding nearby places…</div></div></div>`);
  bindSearchPage();
  if(saathiDraft){
   const pickup=String(saathiParams.get('saathiPickup')||saathiDraft.pickup||'').trim();
@@ -243,7 +279,7 @@ function open(restore=false){
   if(pickup&&drop)setTimeout(()=>{const searchButton=$('cab6Go');if(searchButton)searchButton.click()},450);
  }
  const noteInput=$('cab6PickupNote');
- if(noteInput){noteInput.value=S.pickupNote||'';noteInput.oninput=()=>{S.pickupNote=noteInput.value.slice(0,160)}}
+ if(noteInput){noteInput.value=S.pickupNote||'';noteInput.oninput=()=>{S.pickupNote=noteInput.value.slice(0,160)};const toggle=$('cab6NoteToggle');const show=on=>{noteInput.hidden=!on;toggle.setAttribute('aria-expanded',String(on));toggle.textContent=on?'− Hide landmark':'＋ Add landmark'};if(toggle){show(!!noteInput.value);toggle.onclick=()=>{show(noteInput.hidden);if(!noteInput.hidden)noteInput.focus()}}}
  if(restore){
   // Restore selected route and trip type without replacing accurate GPS pickup.
   if(S.p)$('cab6P').value=S.p.label||'';
@@ -296,7 +332,7 @@ function bindSearchPage(){
      const nearby=S.destinationScope!=='allIndia';
      scopeButton.textContent=nearby?'Search all India':'Search nearby';
      const hint=$('cab6DestScopeLabel');
-     if(hint)hint.textContent=nearby?'Nearby destinations · within 500 km of pickup':'Outstation search · all India';
+     if(hint)hint.textContent=nearby?'Nearby search':'All India search';
      const d=$('cab6D');
      if(d?.value.trim().length>=2)d.dispatchEvent(new Event('input',{bubbles:true}));
      else $('cab6DS')?.classList.remove('show');
@@ -841,14 +877,19 @@ function scheduleCabEstimate(){
 function syncCabAddresses(){
  scheduleCabEstimate();
  for(const id of ['cab6P','cab6D']){
-   const input=$(id);if(!input)continue;
-   let full=$(id+'Full');
-   if(!full){full=document.createElement('small');full.id=id+'Full';full.className='cab6FullAddress';input.insertAdjacentElement('afterend',full)}
-   const value=input.value.trim();full.textContent=value;full.hidden=value.length<=36;
+  const input=$(id);if(!input)continue;
+  const old=$(id+'Full');if(old)old.remove();
+  if(input.tagName==='TEXTAREA'){
+   input.style.height='auto';
+   input.style.height=Math.min(120,Math.max(26,input.scrollHeight))+'px';
+  }
  }
+ const status=$('cab6PickupGpsStatus');
+ if(status&&S.p?.source==='device-gps'){status.textContent='● Live location';status.hidden=false}
 }
 function bindSearch(i,b,k){
  const inp=$(i),box=$(b);let timer=0,seq=0;
+ if(inp?.tagName==='TEXTAREA')inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault()});
  inp.addEventListener('input',syncCabAddresses);inp.addEventListener('change',syncCabAddresses);
  inp.oninput=()=>{
    S[k]=null;scheduleCabEstimate();
