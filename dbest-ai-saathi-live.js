@@ -597,10 +597,17 @@
     var match = s.match(/\bfrom\s+(.+?)\s+to\s+(.+)$/iu) ||
       s.match(/^\s*(.+?)\s+to\s+(.+)$/iu) ||
       s.match(/(.+?)\s+se\s+(.+?)\s+tak\b/iu) || s.match(/(.+?)\s+से\s+(.+?)\s+तक/u);
-    if (!match) return null;
-    var pickup = cleanRidePlace(match[1].replace(/^.*?\b(?:cab|taxi|ride)\b\s*/iu, ""));
-    var drop = cleanRidePlace(match[2]);
-    return pickup.length >= 2 && drop.length >= 2 ? { pickup: pickup, drop: drop } : null;
+    var pickup = match ? cleanRidePlace(match[1].replace(/^.*?\b(?:cab|taxi|ride)\b\s*/iu, "")) : "";
+    var drop = match ? cleanRidePlace(match[2]) : "";
+    if (pickup.length >= 2 && drop.length >= 2) return { pickup: pickup, drop: drop };
+    // A ride requested to a destination without an explicit pickup uses GPS.
+    // Scheduled rides still need a pickup address from the user.
+    var implicit = String(text).match(/\b(?:cab|taxi|ride|car)\s+to\s+(.+)$/iu);
+    if (implicit && !/\b(?:from|tomorrow|today|at\s+\d|on\s+\d)\b|कल|आज/iu.test(implicit[1])) {
+      var destination = cleanRidePlace(implicit[1]);
+      if (destination.length >= 2) return { pickup: "", drop: destination, currentPickup: true };
+    }
+    return null;
   }
   function parseMarketItems(text) {
     var parts = String(text || "")
@@ -810,7 +817,7 @@
         if (!route) { pendingRide = { time: time, date: date }; return { reply: "Where should the cab pick you up, and where should it drop you?" }; }
         if (!time && !date) {
           pendingRide = null;
-          return { reply: "I’ll open ride options for " + route.pickup + " to " + route.drop + ". Choose a vehicle and review the fare before confirming.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiDrop: route.drop, saathiVehicle: vehicleFrom(text), saathiFindRides: "1" }) } };
+          return { reply: route.currentPickup ? "I’ll use your current location for pickup and open the cab screen for " + route.drop + ". Allow location access if prompted and review the pickup pin." : "I’ll open ride options for " + route.pickup + " to " + route.drop + ". Choose a vehicle and review the fare before confirming.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiCurrentPickup: route.currentPickup ? "1" : "", saathiDrop: route.drop, saathiVehicle: vehicleFrom(text), saathiFindRides: "1" }) } };
         }
         if (!time) { pendingRide = { pickup: route.pickup, drop: route.drop, date: date }; return { reply: "What pickup time should I use?" }; }
         if (!date) { pendingRide = { pickup: route.pickup, drop: route.drop, time: time }; return { reply: "What date should I schedule it for? You can say today, tomorrow, or give a date." }; }
