@@ -862,9 +862,11 @@ function cabDestinationPermitted(p){
  return !!(center&&p&&Number.isFinite(+p.lat)&&Number.isFinite(+p.lng)&&
    cabDistanceKm(center,p)<=CAB_DESTINATION_NEARBY_KM);
 }
-function cabMatchRank(label,term){
+function cabMatchRank(label,term,kind=''){
  const norm=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  const name=norm(label),query=norm(term);
+ if(/^(railway|rail|train) (station|stations)$/.test(query)&&/^(railway:station|railway:halt|railway:stop)$/.test(kind))return 0;
+ if(/^(bus|bus stop) (stand|station)$/.test(query)&&/^(highway:bus_stop|amenity:bus_station)$/.test(kind))return 0;
  if(!query)return 0;
  if(name.startsWith(query))return 0;
  if(name.includes(query))return 1;
@@ -877,7 +879,7 @@ function cabFilterLocal(rows,nearby,origin,term=''){
  const seen=new Set();
  return valid.filter(r=>!nearby||cabDestinationPermitted(r))
    .filter(r=>{const k=String(r.label).toLowerCase()+'|'+(+r.lat).toFixed(4)+'|'+(+r.lng).toFixed(4);if(seen.has(k))return false;seen.add(k);return true})
-   .map(r=>({...r,distanceKm:origin?cabDistanceKm(origin,r):undefined,matchRank:cabMatchRank(r.label,term)}))
+   .map(r=>({...r,distanceKm:origin?cabDistanceKm(origin,r):undefined,matchRank:cabMatchRank(r.label,term,r.kind||'')}))
    .sort((a,b)=>{
      if(!nearby)return a.matchRank-b.matchRank||((a.distanceKm??Infinity)-(b.distanceKm??Infinity));
      const band=d=>d<=30?0:d<=100?1:2;
@@ -923,10 +925,37 @@ async function cabGoogleSuggestions(query,origin,nearby){
  }catch(e){console.warn('Cab local Google suggestions unavailable',e)}
  return [];
 }
+let cabStationIndexPromise=null;
+async function cabStationSuggestions(term,origin,nearby){
+ if(!nearby||!origin)return [];
+ const norm=v=>String(v||'').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const words=norm(term).split(' '), category=words.some(w=>['station','stations'].includes(w))&&words.some(w=>['railway','rail','train'].includes(w));
+ if(!category||words.some(w=>['road','street','market','hospital','colony'].includes(w)))return [];
+ const nameTerms=words.filter(w=>!['railway','rail','train','station','stations','junction','jn'].includes(w));
+ if(!cabStationIndexPromise)cabStationIndexPromise=fetch('/cab-india-rail-stations-v1.json')
+   .then(r=>{if(!r.ok)throw Error('Station index unavailable');return r.json()})
+   .then(j=>Array.isArray(j.stations)?j.stations:[])
+   .catch(()=>{cabStationIndexPromise=null;return []});
+ const rows=await cabStationIndexPromise;
+ return rows.map(([name,code,lat,lng,state])=>{
+   const n=norm(name+' '+code+' '+state);
+   if(!nameTerms.every(w=>n.includes(w)))return null;
+   const title=String(name).toLowerCase().replace(/\b\p{L}/gu,c=>c.toUpperCase());
+   return {label:title+' Railway Station ('+code+')'+(state?', '+state:''),lat,lng,kind:'railway:station'};
+ }).filter(Boolean).filter(p=>cabDestinationPermitted(p))
+   .map(p=>({...p,distanceKm:cabDistanceKm(origin,p)}))
+   .sort((a,b)=>a.distanceKm-b.distanceKm).slice(0,8);
+}
 async function searchLocations(term,kind='p'){
  term=String(term||'').trim();if(term.length<2)return [];
  const nearby=kind==='d'&&S.destinationScope!=='allIndia',origin=cabOrigin();
  if(nearby&&!origin)return [];
+ // A local station directory keeps common station searches responsive even
+ // when the online provider is unavailable.
+ if(nearby){
+   const stations=await cabStationSuggestions(term,origin,true);
+   if(stations.length)return stations;
+ }
  await initSearchProvider();
  if(S.provider==='google'&&window.google?.maps?.places){
    const googleRows=await cabGoogleSuggestions(term,origin,nearby);
@@ -935,7 +964,7 @@ async function searchLocations(term,kind='p'){
  const base=String(cfg().supabaseUrl||'').replace(/\/$/,'');
  const key=String(cfg().supabasePublishableKey||cfg().supabaseAnonKey||'');
  if(base&&key){
-   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),22000);
    try{
      const r=await fetch(base+'/functions/v1/location-search-live',{method:'POST',
        headers:{'content-type':'application/json',apikey:key},
@@ -944,7 +973,7 @@ async function searchLocations(term,kind='p'){
      if(r.ok){
        const j=await r.json();
        const rows=cabFilterLocal((j.results||[]).map(x=>({
-         label:String(x.label||x.detail||'').trim(),lat:+x.lat,lng:+(x.lon??x.lng)
+         label:String(x.label||x.detail||'').trim(),lat:+x.lat,lng:+(x.lon??x.lng),kind:x.kind||''
        })),nearby,origin,term);
        if(rows.length)return rows;
      }
