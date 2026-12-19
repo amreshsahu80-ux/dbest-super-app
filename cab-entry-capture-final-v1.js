@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const V='20261219-cab-clean-entry-v2';
+const V='20261219-cab-modern-fields-v1';
 if(window.DBEST_CAB_ENTRY_CAPTURE?.version===V)return;
-const ASSET_V='20261219-cab-clean-entry-v2';
+const ASSET_V='20261219-cab-modern-fields-v1';
 let opening=false,ensurePromise=null;
 
 function preload(src){
