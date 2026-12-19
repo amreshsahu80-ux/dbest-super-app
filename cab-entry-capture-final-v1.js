@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const V='20261219-cab-nearby-v3';
+const V='20261219-cab-station-v4';
 if(window.DBEST_CAB_ENTRY_CAPTURE?.version===V)return;
-const ASSET_V='20261219-cab-nearby-v3';
+const ASSET_V='20261219-cab-station-v4';
 let opening=false,ensurePromise=null;
 
 function preload(src){
