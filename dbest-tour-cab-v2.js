@@ -114,7 +114,25 @@
 #dbest-tour .dt-title{font-size:28px;margin-bottom:20px}
 #dbest-tour .dt-body{padding:18px 16px 20px}
 #dbest-tour .dt-foot:has([data-act="back"]){border:0}
-@media(max-width:600px){#dbest-tour{position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-height:100dvh;border-radius:0;box-shadow:none}#dbest-tour .dt-body{padding:18px 14px 20px}}
+/* Tour Cab is a page on every screen size. */
+#dbest-tour[open]{position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fafafa!important}
+#dbest-tour .dt-shell{background:#fafafa;color:#142139}
+#dbest-tour .dt-head{background:#fafafa;flex:none;min-height:64px;border-bottom:1px solid #dfe2e6}
+#dbest-tour .dt-brand{font-size:23px;letter-spacing:-.8px}
+#dbest-tour .dt-head .dt-icon{left:max(10px,calc((100% - 600px)/2));}
+#dbest-tour .dt-body{width:100%;max-width:600px;margin:0 auto;padding:20px 14px 22px}
+#dbest-tour .dt-title{font-size:clamp(26px,7vw,34px);line-height:1.2;margin:0 0 20px;gap:12px}
+#dbest-tour .dt-title svg{width:29px;height:29px}
+#dbest-tour .dt-fields,#dbest-tour .dt-places{border:1px solid #d9dde1;border-radius:16px;background:#fafafa}
+#dbest-tour .dt-detail{background:transparent;min-height:70px;padding:12px 14px;gap:14px;border-bottom:1px solid #dfe2e6}
+#dbest-tour .dt-detail b{font-size:17px;line-height:1.3;color:#142139}
+#dbest-tour .dt-detail small{font-size:15px;line-height:1.4;color:#536170;margin-top:3px}
+#dbest-tour .dt-detail .dt-symbol{width:27px;height:27px;color:#0065fa}
+#dbest-tour .dt-place-head{background:#e4edfb;padding:12px 14px}
+#dbest-tour .dt-foot{flex:none;background:#fafafa;border-top:1px solid #dfe2e6;padding:12px max(14px,calc((100vw - 572px)/2)) max(20px,env(safe-area-inset-bottom))}
+#dbest-tour .dt-foot .dt-link{display:block;text-align:left;margin-top:3px;font-size:16px}
+#dbest-tour .dt-primary{min-height:50px;border-radius:14px;background:#0065fa;font-size:18px}
+#dbest-tour::backdrop{background:#fafafa}
 `;document.head.appendChild(s);
   }
   function mount() {
@@ -291,8 +309,7 @@
     const k=b.dataset.k,box=dialog.querySelector('[data-results="'+k+'"]'),row=box?._rows?.[Number(b.dataset.i)];if(!row)return;
     const p=await api.resolve(row);if(!p||!Number.isFinite(+p.lat)||!Number.isFinite(+p.lng))return error('Could not resolve this place. Please search again.');
     const y=dialog.querySelector('.dt-body').scrollTop;setPoint(k,{label:p.label,lat:+p.lat,lng:+p.lng});state.fields[k]=p.label;state.edit=null;state.error='';
-    if(k==='destination'&&!state.pickupConfirmed){state.edit='pickup';state.pickupPrompt=true;}
-    else if(k==='pickup'){state.pickupConfirmed=true;state.pickupPrompt=false;}
+    if(k==='pickup'){state.pickupConfirmed=true;state.pickupPrompt=false;}
     render();dialog.querySelector('.dt-body').scrollTop=state.edit?0:y;
   }
   function gps() {
@@ -317,7 +334,7 @@
   }
   const trip=()=>({pickup:state.pickup,destination:state.destination,stops:state.stops.filter((p,i)=>state.stopEnabled[i]!==false),start:state.start,end:state.end,passengers:state.passengers,returnToPickup:state.returnToPickup});
   async function estimate() {
-    if(!state.pickupConfirmed && state.destination){state.edit='pickup';state.pickupPrompt=true;render();dialog.querySelector('.dt-body').scrollTop=0;return;}
+    if(!state.pickup && state.destination){state.edit='pickup';state.pickupPrompt=true;render();dialog.querySelector('.dt-body').scrollTop=0;return;}
     if(!state.pickup||!state.destination||state.stops.some((p,i)=>state.stopEnabled[i]!==false&&!p))return error('Select a pickup, destination and each added place from the search results.');
     if(!state.start||!state.end||state.end<=state.start||state.start<ist(new Date()))return error('Choose a future pickup and a later drop date and time.');
     busy=true;const b=dialog.querySelector('[data-act="estimate"]');b.disabled=true;b.textContent='Calculating estimates…';
