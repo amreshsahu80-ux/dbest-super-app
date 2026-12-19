@@ -483,6 +483,7 @@
     window.openService(id);
   }
   function explicitTask(text) {
+    if (isCab(text) && /\b(?:book|booking|chahiye|bulao|bulaao|mangwao)\b|बुक|चाहिए|बुला|मंगवा/iu.test(text)) return true;
     return /\b(book|order|buy|purchase|open|show|find|search|apply|start|schedule|take me|khol|kholo|book karo|mangwao|mangao|chahiye)\b|बुक|ऑर्डर|खोल|मंगवा|खरीद|दिखा|चाहिए|खोलें|चाहता|चाहती|খুল|অর্ডার|பதிவு|வேண்டும்|బుక్|కావాలి|ବୁକ୍|ଚାହିଁ/iu.test(text) ||
       /\b(need|want|looking for|take me to|go to|navigate to)\b/iu.test(text);
   }
@@ -594,6 +595,23 @@
   }
   function routeFrom(text) {
     var s = String(text || "").trim();
+    // Hinglish and Hindi often put the destination before "ke liye".
+    if (isCab(s)) {
+      var hindiRoute = s.match(/^(.+?)\s+se\s+(.+?)\s+(?:tak|ke\s+liye)(?:\s|$)/iu) ||
+        s.match(/^(.+?)\s+से\s+(.+?)\s+(?:तक|के\s+लिए)(?:\s|$)/u);
+      if (hindiRoute) {
+        var hp = cleanRidePlace(hindiRoute[1].replace(/^(?:mujhe|mere\s+liye|मुझे|मेरे\s+लिए)\s+/iu, ""));
+        var hd = cleanRidePlace(hindiRoute[2]);
+        if (hp.length >= 2 && hd.length >= 2) return { pickup: hp, drop: hd };
+      }
+      var hindiDestination = s.match(/^(.+?)\s+ke\s+liye(?:\s|$)/iu) ||
+        s.match(/^(.+?)\s+के\s+लिए(?:\s|$)/u);
+      if (hindiDestination) {
+        var hdOnly = cleanRidePlace(hindiDestination[1].replace(/^(?:mujhe|mere\s+liye|मुझे|मेरे\s+लिए)\s+/iu, "").replace(/\s+(?:jaane|jane|जाने)\s*$/iu, ""));
+        if (hdOnly.length >= 2 && !/\b(?:kal|tomorrow|baje)\b|कल|बजे|\bat\s+\d/iu.test(s) && !/\b(?:kal|aaj|abhi)\b|आज|अभी|कल/iu.test(hdOnly))
+          return { pickup: "", drop: hdOnly, currentPickup: true };
+      }
+    }
     var match = s.match(/\bfrom\s+(.+?)\s+to\s+(.+)$/iu) ||
       s.match(/^\s*(.+?)\s+to\s+(.+)$/iu) ||
       s.match(/(.+?)\s+se\s+(.+?)\s+tak\b/iu) || s.match(/(.+?)\s+से\s+(.+?)\s+तक/u);
@@ -608,6 +626,18 @@
       if (destination.length >= 2) return { pickup: "", drop: destination, currentPickup: true };
     }
     return null;
+  }
+  function cabRouteReply(pickup, drop, text) {
+    if (/[\u0900-\u097F]/u.test(text)) return pickup + " से " + drop + " की कैब खोजने का पेज खोल रहा हूँ। वाहन और किराया देखकर पुष्टि करें।";
+    if (detectLanguageCode(text, "en") === "hi") return pickup + " se " + drop + " ke liye cab options khol raha hoon. Gaadi aur kiraya dekhkar confirm karein.";
+    return "I’ll open ride options for " + pickup + " to " + drop + ". Choose a vehicle and review the fare before confirming.";
+  }
+  function cabCurrentReply(destination, text) {
+    if (/[\u0900-\u097F]/u.test(text))
+      return destination + " के लिए आपकी मौजूदा लोकेशन से कैब खोजने का पेज खोल रहा हूँ। अनुमति माँगे तो लोकेशन चालू करें और पिकअप जाँच लें।";
+    if (detectLanguageCode(text, "en") === "hi")
+      return destination + " ke liye aapki current location se cab booking khol raha hoon. Location permission dein aur pickup check kar lein.";
+    return "I’ll use your current location for pickup and open the cab screen for " + destination + ". Allow location access if prompted and review the pickup pin.";
   }
   function parseMarketItems(text) {
     var parts = String(text || "")
@@ -665,7 +695,12 @@
       }) }
     };
   }
-  function isCab(text) { return /\b(cab|taxi|ride|book\s+(?:me\s+)?(?:a\s+)?car)\b|कैब|टैक्सी|ସାଥୀ|ক্যাব|டாக்ஸி|క్యాబ్/iu.test(text); }
+  function isCab(text) {
+    var s = String(text || "");
+    return /\b(cab|taxi|ride|book\s+(?:me\s+)?(?:a\s+)?car)\b|कैब|टैक्सी|ক্যাব|டாக்ஸி|క్యాబ్/iu.test(s) ||
+      (/\b(?:gaadi|gadi|gaaree|car)\b|गाड़ी|गाड़ी/iu.test(s) &&
+       /\b(?:book|booking|chahiye|mangwao|lena|bulao|bulaao)\b|बुक|चाहिए|मंगवा|बुला/iu.test(s));
+  }
   function partnerHomeUrl(id) {
     try {
       var link = window.DBEST_UNIVERSAL_DEEPLINKS && window.DBEST_UNIVERSAL_DEEPLINKS.linkFor
@@ -772,6 +807,7 @@
   }
   function handoff(text, context) {
     var lower = text.toLowerCase();
+    if (pendingMarket && isCab(text)) pendingMarket = null;
     if ((context.role === "customer" || context.role === "visitor") && pendingMarket) {
       var followupItems = parseMarketItems(text);
       if (followupItems.length) { var marketType = pendingMarket.type; pendingMarket = null; return marketOrderAction(marketType, followupItems, detectLanguageCode(text, "en")); }
@@ -817,7 +853,7 @@
         if (!route) { pendingRide = { time: time, date: date }; return { reply: "Where should the cab pick you up, and where should it drop you?" }; }
         if (!time && !date) {
           pendingRide = null;
-          return { reply: route.currentPickup ? "I’ll use your current location for pickup and open the cab screen for " + route.drop + ". Allow location access if prompted and review the pickup pin." : "I’ll open ride options for " + route.pickup + " to " + route.drop + ". Choose a vehicle and review the fare before confirming.", action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiCurrentPickup: route.currentPickup ? "1" : "", saathiDrop: route.drop, saathiVehicle: vehicleFrom(text), saathiFindRides: "1" }) } };
+          return { reply: route.currentPickup ? cabCurrentReply(route.drop, text) : cabRouteReply(route.pickup, route.drop, text), action: { label: "Review cab options", url: makeUrl("car", { saathiPickup: route.pickup, saathiCurrentPickup: route.currentPickup ? "1" : "", saathiDrop: route.drop, saathiVehicle: vehicleFrom(text), saathiFindRides: "1" }) } };
         }
         if (!time) { pendingRide = { pickup: route.pickup, drop: route.drop, date: date }; return { reply: "What pickup time should I use?" }; }
         if (!date) { pendingRide = { pickup: route.pickup, drop: route.drop, time: time }; return { reply: "What date should I schedule it for? You can say today, tomorrow, or give a date." }; }
