@@ -107,11 +107,21 @@ Deno.serve(async (req: Request) => {
       if(!data) return reply({error:"request_already_updated"},409);
       return reply({ok:true});
     }
-    if (body.action === "estimate" || body.action === "request") {
+    if (body.action === "catalog" || body.action === "estimate" || body.action === "request") {
       const ip = (req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown").split(",")[0].trim().slice(0,100);
       const clientHash = await hash((Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "") + ":" + ip);
       const {data:allowed,error:limitError} = await sb.rpc("dbest_tour_allow_estimate",{p_client_hash:clientHash});
       if (limitError || !allowed) return reply({error:"estimate_rate_limited"},429);
+    }
+    if (body.action === "catalog") {
+      const {data:rates,error} = await sb.from("dbest_tour_vehicle_rates")
+        .select("vehicle_key,label,seats,rate_per_km,min_km_day,driver_day")
+        .eq("enabled",true);
+      if (error || !rates?.length) throw new Error("rates_unavailable");
+      return reply({ok:true,vehicles:rates.map(v=>({
+        vehicleKey:v.vehicle_key,label:v.label,seats:v.seats,minKmDay:v.min_km_day,
+        fromDaily:Math.ceil(round(round(Number(v.min_km_day)*Number(v.rate_per_km))+Number(v.driver_day))/0.95)
+      }))});
     }
     if (body.action === "estimate") {
       const t = itinerary(body.itinerary);
