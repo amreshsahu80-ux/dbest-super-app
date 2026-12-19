@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const s=fs.readFileSync(__dirname+'/dbest-ai-saathi-live.js','utf8');
+const start=s.indexOf('  function cleanRidePlace('),end=s.indexOf('  function parseMarketItems(',start);
+assert(start>=0&&end>start);
+const {routeFrom}=new Function(s.slice(start,end)+';return {routeFrom}')();
+assert.deepEqual(routeFrom('Book me a cab to Sonua now'),{pickup:'',drop:'Sonua',currentPickup:true});
+assert.deepEqual(routeFrom('Book a cab from Chakradharpur to Sonua now'),{pickup:'Chakradharpur',drop:'Sonua'});
+assert.deepEqual(routeFrom('Book a taxi to New Town right now'),{pickup:'',drop:'New Town',currentPickup:true});
+assert.equal(routeFrom('Book a cab to Sonua tomorrow'),null);
+assert.equal(routeFrom('Book a cab to Sonua at 9 AM'),null);
+const navFactory=require('./dbest-genie-navigation-v2.js');
+(async()=>{
+ let vals={},clicked=[];
+ const fields={cab6P:{value:'',dispatchEvent(){}},cab6D:{value:'',dispatchEvent(){}},cab6Gps:{click(){clicked.push('gps')}},cab6Go:{click(){clicked.push('search')}}};
+ const env={location:{origin:'https://dbest4u.com'},Event:class{},document:{getElementById:id=>fields[id]},openService(){},rideDraft:{}};
+ const nav=navFactory(env);
+ await nav.open('/?openService=car&saathiCurrentPickup=1&saathiDrop=Sonua&saathiFindRides=1');
+ assert.equal(fields.cab6D.value,'Sonua');assert.deepEqual(clicked,['gps']);
+ await assert.rejects(()=>nav.open('/?openService=car&saathiDrop=Sonua'));
+ console.log('PASS: implicit current pickup, explicit pickup, scheduled safeguards and GPS handoff');
+})().catch(e=>{console.error(e);process.exitCode=1});
