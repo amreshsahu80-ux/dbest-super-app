@@ -170,43 +170,36 @@ final class NativeAccountBinding {
         }
     }
 
+    private boolean connecting = false;
     void connectWithConsent() {
-        if (!trustedPage()) { ui("Open the DBest website inside this app first."); return; }
-        // A different member must never overwrite a pending prior binding.
-        // Let the logout monitor unregister the original account first.
-        if (hasAccountBinding()) {
-            ui("This device is already linked or pending revocation. Turn test alerts OFF and complete unlinking before connecting another member.");
-            return;
-        }
+        if (!trustedPage()) { ui("Open DBest first."); return; }
         new AlertDialog.Builder(activity)
             .setTitle("Connect DBest account notifications?")
-            .setMessage("Register this device only to the account currently signed in. You can turn alerts OFF to revoke this device.")
-            .setPositiveButton("Connect this device", (dialog, which) -> readActiveSession(session -> {
-                if (session.isEmpty()) {
-                    ui("Please sign in to your signed-in DBest account first.");
-                    return;
-                }
-                FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
-                    if (!task.isSuccessful() || task.getResult() == null) {
-                        ui("Firebase token unavailable. Try again.");
-                        return;
+            .setMessage("Register this device to the account currently signed in.")
+            .setPositiveButton("Connect this device", (dialog, which) -> connectAuthorized())
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    // Called after the partner has already opted in on the Partner home screen.
+    void connectAuthorized() {
+        if (!trustedPage() || hasAccountBinding() || connecting) return;
+        connecting = true;
+        readActiveSession(session -> {
+            if (session.isEmpty()) { connecting = false; return; }
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (!task.isSuccessful() || task.getResult() == null) { connecting = false; return; }
+                final String fcm = task.getResult(), hash = fingerprint(session);
+                requests.execute(() -> {
+                    boolean ok = request("register", session, fcm);
+                    if (ok) {
+                        sessionInMemory = session;
+                        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                            .edit().putBoolean("bound", true).putString("session_hash", hash).apply();
                     }
-                    final String fcm = task.getResult();
-                    final String hash = fingerprint(session);
-                    requests.execute(() -> {
-                        boolean ok = request("register", session, fcm);
-                        if (ok) {
-                            sessionInMemory = session;
-                            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                                .edit().putBoolean("bound", true).putString("session_hash", hash).apply();
-                        }
-                        ui(ok ? "This device is linked to your signed-in DBest account." :
-                            "Account registration failed. Check login and retry.");
-                    });
+                    activity.runOnUiThread(() -> { connecting = false; });
                 });
-            }))
-            .setNegativeButton("Cancel", null)
-            .show();
+            });
+        });
     }
 
     boolean hasAccountBinding() {
