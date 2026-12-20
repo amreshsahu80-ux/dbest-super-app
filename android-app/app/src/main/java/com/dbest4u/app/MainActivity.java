@@ -233,7 +233,7 @@ public class MainActivity extends ComponentActivity {
 
         if (isPartner()) {
             Uri incoming = getIntent() != null ? getIntent().getData() : null;
-            if (incoming != null && "https".equalsIgnoreCase(incoming.getScheme()) && isDbest(incoming)) {
+            if (incoming != null && "https".equalsIgnoreCase(incoming.getScheme()) && isDbest(incoming) && !isPartnerLanding(incoming)) {
                 consentChecked = true;
                 openPortal("Partner workspace", incoming.toString());
             } else {
@@ -266,6 +266,16 @@ public class MainActivity extends ComponentActivity {
 
     private boolean isPartner() { return PartnerRequestAlertService.partnerApp(this); }
 
+    private boolean isPartnerLanding(Uri uri) {
+        String path = uri.getPath();
+        if (path == null || path.isEmpty() || "/".equals(path)) return true;
+        boolean landing = "/partner".equalsIgnoreCase(path) || "/partner/".equalsIgnoreCase(path)
+                || "/partner-onboarding".equalsIgnoreCase(path)
+                || "/partner-onboarding.html".equalsIgnoreCase(path);
+        // Join links carrying a role must still open their selected registration flow.
+        return landing && (uri.getQueryParameter("type") == null || uri.getQueryParameter("native_home") != null);
+    }
+
     private LinearLayout makePartnerHeader() {
         LinearLayout bar = row();
         bar.setPadding(dp(6), 0, dp(12), 0);
@@ -292,6 +302,7 @@ public class MainActivity extends ComponentActivity {
         partnerHomeVisible = false;
         clearPartnerHistory = true;
         partnerHome.setVisibility(View.GONE);
+        offersHandler.removeCallbacks(advanceOffers);
         partnerHeader.setVisibility(View.VISIBLE);
         ((TextView) partnerHeader.getTag()).setText(name);
         webView.setVisibility(View.VISIBLE);
@@ -311,6 +322,7 @@ public class MainActivity extends ComponentActivity {
             ScrollView scroll = (ScrollView) partnerHome;
             scroll.post(() -> scroll.scrollTo(0, 0));
         }
+        scheduleOffers();
         maybeAskPartnerConsent();
     }
 
@@ -531,7 +543,8 @@ public class MainActivity extends ComponentActivity {
         setIntent(intent);
         Uri uri = intent.getData();
         if (webView != null && uri != null && "https".equalsIgnoreCase(uri.getScheme()) && isDbest(uri)) {
-            if (isPartner()) openPortal("Partner workspace", uri.toString());
+            if (isPartner() && isPartnerLanding(uri)) showPartnerHome();
+            else if (isPartner()) openPortal("Partner workspace", uri.toString());
             else webView.loadUrl(uri.toString());
         }
     }
@@ -539,7 +552,7 @@ public class MainActivity extends ComponentActivity {
     private boolean handleUrl(Uri uri) {
         if (uri == null) return false;
         if (isPartner() && "https".equalsIgnoreCase(uri.getScheme()) && isDbest(uri)
-                && "/partner".equalsIgnoreCase(uri.getPath()) && uri.getQuery() == null) {
+                && isPartnerLanding(uri)) {
             showPartnerHome();
             return true;
         }
@@ -622,13 +635,18 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        homeResumed = true;
+        if (isPartner()) scheduleOffers();
         if (nativePush != null) nativePush.startSessionMonitor();
     }
     @Override protected void onPause() {
+        homeResumed = false;
+        offersHandler.removeCallbacks(advanceOffers);
         if (nativePush != null) nativePush.stopSessionMonitor();
         super.onPause();
     }
     @Override protected void onDestroy() {
+        offersHandler.removeCallbacks(advanceOffers);
         if (nativePush != null) nativePush.shutdown();
         if (audioPermissionRequest != null) { audioPermissionRequest.deny(); audioPermissionRequest = null; }
         if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
@@ -639,180 +657,313 @@ public class MainActivity extends ComponentActivity {
     private View makeHome() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
+        FrameLayout holder = new FrameLayout(this);
+        scroll.addView(holder);
         LinearLayout page = column();
-        // Reserve space for the 48dp notification control and its 12dp bottom margin.
-        // Scrolling to the bottom must never put legal/footer text under the overlay.
-        page.setPadding(dp(16), dp(8), dp(16), dp(84));
-        scroll.addView(page);
+        page.setPadding(dp(16), dp(8), dp(16), dp(24));
+        int width = Math.min(680, getResources().getConfiguration().screenWidthDp);
+        holder.addView(page, new FrameLayout.LayoutParams(width >= 680 ? dp(680) : -1, -2,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
-        // Genuine DBest logo, bundled locally so the first screen never waits for network images.
         LinearLayout brand = row();
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.dbest_brand);
-        logo.setAdjustViewBounds(true);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        brand.addView(logo, new LinearLayout.LayoutParams(dp(130), dp(52)));
-        View empty = new View(this);
-        brand.addView(empty, new LinearLayout.LayoutParams(0, 1, 1));
-        TextView partner = txt("PARTNER\nNETWORK", 11, BLUE, true);
-        partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        // Keep the privacy action reachable on narrow screens and at large font sizes.
-        // The hero already identifies the Partner Network when this redundant label is hidden.
-        if (getResources().getConfiguration().screenWidthDp >= 360
-                && getResources().getConfiguration().fontScale <= 1.15f) {
-            brand.addView(partner);
-            spaceWidth(brand, 8);
-        }
-        Button privacyMenu = button("⋮", NAVY, 0xFFF0F4FB);
-        privacyMenu.setContentDescription("Account & Privacy");
-        privacyMenu.setTextSize(23);
-        privacyMenu.setOnClickListener(v -> showAccountSettings());
-        brand.addView(privacyMenu, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        logo.setContentDescription("DBest Partner");
+        brand.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(48)));
+        brand.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        android.widget.ImageButton notifications = new android.widget.ImageButton(this);
+        notifications.setImageResource(R.drawable.hub_bell);
+        notifications.setBackground(rounded(0xFFEAF0FA, 14));
+        notifications.setContentDescription("Notification settings");
+        notifications.setOnClickListener(v -> showPartnerConsent(true));
+        brand.addView(notifications, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        spaceWidth(brand, 8);
+        Button privacy = button("⋮", NAVY, 0xFFEAF0FA);
+        privacy.setTextSize(23);
+        privacy.setContentDescription("Account & Privacy");
+        privacy.setOnClickListener(v -> showAccountSettings());
+        brand.addView(privacy, new LinearLayout.LayoutParams(dp(48), dp(48)));
         page.addView(brand);
-        space(page, 8);
-
-        LinearLayout hero = column();
-        hero.setPadding(dp(16), dp(9), dp(16), dp(10));
-        GradientDrawable heroShape = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF102F68, 0xFF1760FF, 0xFF6D52EF});
-        heroShape.setCornerRadius(dp(18));
-        hero.setBackground(heroShape);
-        hero.addView(txt("ONE PARTNER NETWORK", 10, 0xFFE6EDFF, true));
-        space(hero, 5);
-        hero.addView(txt("Your work. Your growth.", 22, Color.WHITE, true));
-        space(hero, 4);
-        TextView caption = txt("Orders, trips and service jobs—one dedicated DBest app.", 12, 0xFFF0F3FF, false);
-        caption.setLineSpacing(dp(2), 1);
-        hero.addView(caption);
-        page.addView(hero);
-        space(page, 10);
-
-        page.addView(txt("Choose your workspace", 20, NAVY, true));
-        space(page, 4);
-        page.addView(txt("Real opportunities. Secure access to your existing partner account.", 12, 0xFF627189, false));
-        space(page, 6);
-
-        page.addView(roleCard(
-                "Vendor", "RETAIL · FOOD · PHARMACY",
-                "Manage store, orders, catalog and earnings",
-                0xFF0B987F, R.drawable.partner_vendor,
-                "/Vendor", "/partner?type=Vendor"));
-        space(page, 8);
-        page.addView(roleCard(
-                "Vaahak", "CAB · DELIVERY · TRANSPORT",
-                "Manage rides, deliveries and trip earnings",
-                0xFF3465F5, R.drawable.partner_vaahak,
-                "/vaahak", "/partner?type=Vaahak"));
-        space(page, 8);
-        page.addView(roleCard(
-                "Service Partner", "REPAIRS · HOME SERVICES",
-                "Receive service requests and manage jobs",
-                0xFFB84888, R.drawable.partner_service,
-                "/ServicePartnerDashboard", "/partner?type=Service%20Partner"));
         space(page, 12);
 
-        LinearLayout footer = column();
-        footer.setPadding(dp(14), dp(12), dp(14), dp(12));
-        footer.setBackground(rounded(0xFFEAF0FA, 15));
-        footer.addView(txt("Existing DBest partner?", 13, NAVY, true));
-        space(footer, 4);
-        footer.addView(txt("Tap Open workspace for your category. Your login and approvals stay with the existing DBest portal.", 12, 0xFF536780, false));
-        page.addView(footer);
-        // Account deletion stays accessible via the Account & Privacy menu,
-        // not as a prominent button on the Partner home screen.
-        space(page, 18);
-        TextView legal = txt("DBest Partner • Secure partner access", 11, 0xFF8B98AB, false);
-        legal.setGravity(Gravity.CENTER);
-        page.addView(legal);
+        FrameLayout hero = new FrameLayout(this);
+        GradientDrawable heroBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF102951, 0xFF1859E6, 0xFF5A47D9});
+        heroBg.setCornerRadius(dp(20));
+        hero.setBackground(heroBg);
+        hero.setClipToOutline(true);
+        hero.addView(new HubGlaze(), new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout heroText = column();
+        heroText.setPadding(dp(17), dp(12), dp(76), dp(12));
+        heroText.addView(txt("Partner Hub", 22, Color.WHITE, true));
+        space(heroText, 2);
+        heroText.addView(txt("Choose your workspace", 12, 0xFFDCE8FF, false));
+        hero.addView(heroText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        page.addView(hero);
+        space(page, 16);
+
+        boolean compact = width < 340;
+        if (compact) {
+            page.addView(roleTile("Vendor", "Grocery | Restaurant | Pharmacy | More", 0xFF087F70, R.drawable.hub_store,
+                    "/Vendor", "/partner?type=Vendor", true));
+            space(page, 10);
+            page.addView(roleTile("Vaahak", "Cab | Bike | Auto-Erickshaw", 0xFF275ADB, R.drawable.hub_ride,
+                    "/vaahak", "/partner?type=Vaahak", true));
+            space(page, 10);
+        } else {
+            LinearLayout tiles = row();
+            tiles.setGravity(Gravity.TOP);
+            tiles.addView(roleTile("Vendor", "Grocery | Restaurant | Pharmacy | More", 0xFF087F70, R.drawable.hub_store,
+                    "/Vendor", "/partner?type=Vendor", false), new LinearLayout.LayoutParams(0, -2, 1));
+            spaceWidth(tiles, 10);
+            tiles.addView(roleTile("Vaahak", "Cab | Bike | Auto-Erickshaw", 0xFF275ADB, R.drawable.hub_ride,
+                    "/vaahak", "/partner?type=Vaahak", false), new LinearLayout.LayoutParams(0, -2, 1));
+            page.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
+            space(page, 10);
+        }
+        page.addView(roleTile("Service Partner", "Electrician | Plumber | Carpenter", 0xFF8745B8, R.drawable.hub_service,
+                "/ServicePartnerDashboard", "/partner?type=Service%20Partner", true));
+        space(page, 16);
+        addPartnerStories(page);
+        space(page, 16);
+        addPartnerOffers(page);
         return scroll;
     }
 
-    // Full-width real photos sourced from the existing DBest Partner Network artwork.
-    private View roleCard(String title, String category, String summary, int color,
-                          int photoResource, String loginPath, String joinPath) {
-        LinearLayout card = column();
-        card.setPadding(dp(8), dp(8), dp(8), dp(8));
-        card.setBackground(bordered(Color.WHITE, 0xFFE3E8F0, 20));
-        card.setElevation(dp(2));
 
-        FrameLayout photoFrame = new FrameLayout(this);
-        photoFrame.setBackground(rounded(0xFFEAF0F8, 15));
-        photoFrame.setClipToOutline(true);
-        ImageView image = new ImageView(this);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setImageResource(photoResource);
-        image.setContentDescription(title + " partner services photograph");
-        photoFrame.addView(image, new FrameLayout.LayoutParams(-1, -1));
-        TextView overlay = txt("  " + category + "  ", 10, Color.WHITE, true);
-        overlay.setPadding(dp(7), dp(4), dp(7), dp(4));
-        overlay.setSingleLine(true);
-        overlay.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        overlay.setBackground(rounded(0xD3101F3A, 9));
-        FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.LEFT);
-        overlayParams.leftMargin = dp(9);
-        overlayParams.rightMargin = dp(9);
-        overlayParams.topMargin = dp(9);
-        photoFrame.addView(overlay, overlayParams);
-        card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(60)));
-
-        space(card, 5);
-        LinearLayout titleRow = row();
-        titleRow.setPadding(dp(4), 0, dp(4), 0);
-        TextView roleTitle = txt(title, 18, NAVY, true);
-        // Allow the role name to wrap on narrow screens or large accessibility fonts.
-        roleTitle.setMaxLines(2);
-        roleTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        titleRow.addView(roleTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        spaceWidth(titleRow, 6);
-        TextView ready = txt("• DBest Partner", 10, color, true);
-        ready.setSingleLine(true);
-        // The decorative badge must not squeeze the actual role name off screen.
-        // On compact displays or with enlarged fonts, prioritize the role name.
-        if (getResources().getConfiguration().screenWidthDp < 360
-                || getResources().getConfiguration().fontScale > 1.15f) {
-            ready.setVisibility(View.GONE);
+    private final android.os.Handler offersHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean homeResumed;
+    private int offerIndex;
+    private FrameLayout offerBanner;
+    private TextView offerDots;
+    private final int[] spotlightImages = { R.drawable.spot_vendor, R.drawable.spot_vaahak, R.drawable.spot_service };
+    private final String[] spotlightNames = { "Local retailer", "Vaahak partner", "Service professional" };
+    private final String[] spotlightDetails = {
+        "A local retailer can join as a Vendor, manage a catalogue and receive orders through the workspace.",
+        "A driver can join as a Vaahak and use the workspace to manage eligible rides and deliveries.",
+        "A technician can join as a Service Partner and manage service requests through the workspace."
+    };
+    private final String[] offerTitles = { "Grow with DBest", "Join as a Vaahak", "Offer local services" };
+    private final String[] offerSubtitles = { "Explore partner opportunities", "Rides and deliveries", "Join the service network" };
+    private final String[] offerRoutes = { "/partner?type=Vendor", "/partner?type=Vaahak", "/partner?type=Service%20Partner" };
+    private final Runnable advanceOffers = new Runnable() {
+        @Override public void run() {
+            if (!homeResumed || !partnerHomeVisible) return;
+            moveOffer(1);
+            offersHandler.postDelayed(this, 7000);
         }
-        ready.setMaxWidth(dp(100));
-        ready.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        ready.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        titleRow.addView(ready, new LinearLayout.LayoutParams(-2, -2));
-        card.addView(titleRow);
-        space(card, 4);
-        TextView desc = txt(summary, 12, 0xFF657187, false);
-        desc.setPadding(dp(4), 0, dp(4), 0);
-        card.addView(desc);
-        space(card, 5);
+    };
 
+    private void addPartnerStories(LinearLayout page) {
+        TextView heading = txt("Partner Success Stories", 18, NAVY, true);
+        page.addView(heading);
+        space(page, 3);
+        page.addView(txt("Illustrative partner journeys", 12, 0xFF50617A, false));
+        space(page, 8);
+        android.widget.HorizontalScrollView scroller = new android.widget.HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        LinearLayout cards = row();
+        int cardWidth = Math.max(140, Math.min(220, (getResources().getConfiguration().screenWidthDp - 42) / 2));
+        for (int i = 0; i < spotlightImages.length; i++) {
+            final int position = i;
+            FrameLayout card = new FrameLayout(this);
+            card.setBackground(rounded(0xFFE5ECF7, 14));
+            card.setClipToOutline(true);
+            ImageView photo = new ImageView(this);
+            photo.setImageResource(spotlightImages[i]);
+            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            card.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+            TextView label = txt(spotlightNames[i], 12, Color.WHITE, true);
+            label.setPadding(dp(8), dp(5), dp(8), dp(5));
+            label.setBackground(rounded(0xCC10264B, 10));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+            lp.setMargins(dp(6), 0, dp(6), dp(6));
+            card.addView(label, lp);
+            card.setContentDescription("Illustrative story: " + spotlightNames[i]);
+            card.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                    .setTitle(spotlightNames[position])
+                    .setMessage("Illustrative journey\n\n" + spotlightDetails[position])
+                    .setPositiveButton("Close", null).show());
+            if (i > 0) spaceWidth(cards, 8);
+            cards.addView(card, new LinearLayout.LayoutParams(dp(cardWidth), dp(94)));
+        }
+        scroller.addView(cards);
+        page.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void addPartnerOffers(LinearLayout page) {
+        page.addView(txt("Partner Offers & Updates", 18, NAVY, true));
+        space(page, 8);
+        offerBanner = new FrameLayout(this);
+        offerBanner.setClipToOutline(true);
+        offerBanner.setBackground(rounded(BLUE, 16));
+        page.addView(offerBanner, new LinearLayout.LayoutParams(-1, dp(88)));
+        offerBanner.setOnTouchListener(new View.OnTouchListener() {
+            float startX;
+            @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    startX = e.getX();
+                    offersHandler.removeCallbacks(advanceOffers);
+                    return true;
+                }
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                    float delta = e.getX() - startX;
+                    if (Math.abs(delta) > dp(35)) moveOffer(delta < 0 ? 1 : -1);
+                    else v.performClick();
+                    scheduleOffers();
+                    return true;
+                }
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) scheduleOffers();
+                return true;
+            }
+        });
+        offerBanner.setOnClickListener(v -> openPortal(new String[]{"Vendor · Join", "Vaahak · Join", "Service Partner · Join"}[offerIndex], offerRoutes[offerIndex]));
+        LinearLayout controls = row();
+        controls.setGravity(Gravity.CENTER);
+        Button prev = button("‹", NAVY, 0xFFEAF0FA);
+        prev.setContentDescription("Previous partner update");
+        prev.setOnClickListener(v -> { moveOffer(-1); scheduleOffers(); });
+        controls.addView(prev, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        offerDots = txt("", 14, BLUE, true);
+        offerDots.setGravity(Gravity.CENTER);
+        controls.addView(offerDots, new LinearLayout.LayoutParams(dp(72), dp(48)));
+        Button next = button("›", NAVY, 0xFFEAF0FA);
+        next.setContentDescription("Next partner update");
+        next.setOnClickListener(v -> { moveOffer(1); scheduleOffers(); });
+        controls.addView(next, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        page.addView(controls);
+        renderOffer();
+    }
+
+    private void renderOffer() {
+        if (offerBanner == null) return;
+        offerBanner.removeAllViews();
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF102951, 0xFF1859E6, 0xFF5A47D9});
+        bg.setCornerRadius(dp(16));
+        offerBanner.setBackground(bg);
+        ImageView photo = new ImageView(this);
+        photo.setImageResource(spotlightImages[offerIndex]);
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int imageWidth = getResources().getConfiguration().screenWidthDp < 360 ? 86 : 112;
+        offerBanner.addView(photo, new FrameLayout.LayoutParams(dp(imageWidth), -1, Gravity.END));
+        View fade = new View(this);
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFF1748C2, 0x001748C2}));
+        FrameLayout.LayoutParams fadeLp = new FrameLayout.LayoutParams(dp(26), -1, Gravity.END);
+        fadeLp.rightMargin = dp(imageWidth - 26);
+        offerBanner.addView(fade, fadeLp);
+        LinearLayout words = column();
+        words.setGravity(Gravity.CENTER_VERTICAL);
+        words.setPadding(dp(12), 0, dp(2), 0);
+        words.addView(txt(offerTitles[offerIndex], 17, Color.WHITE, true));
+        space(words, 3);
+        words.addView(txt(offerSubtitles[offerIndex], 12, 0xFFDCE8FF, false));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+        lp.rightMargin = dp(imageWidth + 8);
+        offerBanner.addView(words, lp);
+        offerBanner.setContentDescription(offerTitles[offerIndex] + ". " + offerSubtitles[offerIndex] + ". Open workspace");
+        if (offerDots != null) {
+            offerDots.setText((offerIndex == 0 ? "●" : "○") + " " +
+                    (offerIndex == 1 ? "●" : "○") + " " + (offerIndex == 2 ? "●" : "○"));
+            offerDots.setContentDescription("Update " + (offerIndex + 1) + " of " + offerTitles.length);
+        }
+    }
+
+    private void moveOffer(int direction) {
+        offerIndex = (offerIndex + direction + offerTitles.length) % offerTitles.length;
+        renderOffer();
+    }
+
+    private void scheduleOffers() {
+        offersHandler.removeCallbacks(advanceOffers);
+        android.view.accessibility.AccessibilityManager accessibility =
+                (android.view.accessibility.AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
+        if (homeResumed && !!partnerHomeVisible && (accessibility == null || !accessibility.isTouchExplorationEnabled()))
+            offersHandler.postDelayed(advanceOffers, 7000);
+    }
+
+    // Subtle decorative rings stay behind the text and do not receive accessibility focus.
+    private final class HubGlaze extends View {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        HubGlaze() {
+            super(MainActivity.this);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            setMeasuredDimension(MeasureSpec.getMode(widthSpec) == MeasureSpec.EXACTLY
+                    ? MeasureSpec.getSize(widthSpec) : 0,
+                    MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
+                    ? MeasureSpec.getSize(heightSpec) : 0);
+        }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            super.onDraw(c);
+            float x = getWidth() - dp(20), y = getHeight() * .5f;
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            for (int r : new int[]{22, 34, 46, 58}) {
+                paint.setColor(0x44FFFFFF);
+                c.drawCircle(x, y, dp(r), paint);
+            }
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(0x99C7F0FF);
+            c.drawCircle(x - dp(30), y - dp(20), dp(3), paint);
+        }
+    }
+
+    private View roleTile(String title, String subtitle, int accent, int art,
+                          String loginPath, String joinPath, boolean wide) {
+        LinearLayout card = column();
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.WHITE, tint(accent)});
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), tint(accent));
+        card.setBackground(bg);
+        card.setElevation(dp(2));
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setOnClickListener(v -> openPortal(title, loginPath));
+        card.setContentDescription("Open " + title + " workspace");
+        ImageView artView = new ImageView(this);
+        artView.setImageResource(art);
+        artView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        artView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout details = column();
+        if (wide) {
+            LinearLayout content = row();
+            int artWidth = getResources().getConfiguration().screenWidthDp < 360 ? 76 : 112;
+            content.addView(artView, new LinearLayout.LayoutParams(dp(artWidth), dp(76)));
+            spaceWidth(content, 10);
+            content.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+            card.addView(content);
+        } else {
+            artView.setAdjustViewBounds(true);
+            card.addView(artView, new LinearLayout.LayoutParams(-1, dp(90)));
+            space(card, 4);
+            card.addView(details);
+        }
+        details.addView(txt(title, 17, NAVY, true));
+        space(details, 2);
+        TextView categories = txt(subtitle, 12, 0xFF50617A, false);
+        // Keep the two compact tiles aligned while allowing larger accessibility fonts to wrap.
+        if (!wide) categories.setMinLines(2);
+        details.addView(categories);
+        if (wide) space(details, 8);
+        else space(card, 8);
         LinearLayout actions = row();
-        Button workspace = button("Open workspace", Color.WHITE, color);
-        workspace.setContentDescription("Open " + title + " workspace");
-        workspace.setOnClickListener(v -> openPortal(title, loginPath));
-        Button join = button("Join", color, tint(color));
+        Button open = button("Open", Color.WHITE, accent);
+        open.setContentDescription("Open " + title + " workspace");
+        open.setOnClickListener(v -> openPortal(title, loginPath));
+        actions.addView(open, new LinearLayout.LayoutParams(0, dp(48), 1));
+        spaceWidth(actions, 6);
+        Button join = button("Join", accent, tint(accent));
         join.setContentDescription("Join as " + title);
         join.setOnClickListener(v -> openPortal(title + " · Join", joinPath));
-        // Keep both actions readable at accessibility font sizes without
-        // shrinking text or changing the existing workspace/onboarding routes.
-        if (getResources().getConfiguration().fontScale > 1.15f) {
-            actions.setOrientation(LinearLayout.VERTICAL);
-            workspace.setMinHeight(dp(48));
-            join.setMinHeight(dp(48));
-            actions.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
-            space(actions, 4);
-            actions.addView(join, new LinearLayout.LayoutParams(-1, -2));
-        } else {
-            actions.addView(workspace, new LinearLayout.LayoutParams(0, dp(48), 1.5f));
-            spaceWidth(actions, 8);
-            actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.72f));
-        }
-        card.addView(actions);
-        // Make the image/title area actionable without changing the separate Join action.
-        // Child buttons retain their own click handlers and routes.
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setContentDescription(title + " partner card. Open workspace");
-        card.setOnClickListener(v -> openPortal(title, loginPath));
+        actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.75f));
+        if (wide) details.addView(actions);
+        else card.addView(actions);
         return card;
     }
 
