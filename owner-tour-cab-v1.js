@@ -40,7 +40,7 @@
       const t=r.itinerary||{};
       return '<div class="ot-card" data-id="'+esc(r.id)+'"><h3>'+esc(r.estimate?.label||r.vehicle_key)+'</h3><p>'+esc(t.pickup?.label)+' → '+esc(t.destination?.label)+'</p>'+
        (t.stops||[]).map(p=>'<p>Stop: '+esc(p.label)+'</p>').join('')+
-       '<p>'+esc(t.start)+' to '+esc(t.end)+' · '+esc(t.passengers)+' passengers</p><p>Estimate '+money(r.estimate?.total)+' · '+esc(r.status.replaceAll('_',' '))+'</p><p>Member '+esc(r.member_id)+' · '+esc(r.id)+'</p>'+
+       '<p>'+esc(t.start)+' to '+esc(t.end)+' · '+esc(t.passengers)+' passengers</p><p>Estimate '+money(r.estimate?.total)+' · '+esc(r.status.replaceAll('_',' '))+'</p><p>Booking: '+esc(r.booking_mode==='advance_5'?'5% advance':'Zero upfront')+' · Payment: '+esc(r.payment_status||'not collected')+'</p>'+(r.payment_status==='refund_due'?'<p class="ot-error">Refund required. Process the advance refund in Razorpay and record it for the customer.</p>':'')+'<p>Member '+esc(r.member_id)+' · '+esc(r.id)+'</p>'+
        (r.status==='pending_supplier_confirmation'?'<label>Supplier reference<input class="ot-ref" maxlength="120"></label><label>Confirmed customer total (₹)<input class="ot-total" type="number" min="1"></label><label>Customer note / decline reason<textarea class="ot-note" maxlength="500"></textarea></label><button data-ot="confirm">Confirm after supplier approval</button><button data-ot="decline">Decline</button>':('<p>'+esc(r.supplier_reference||'')+' '+esc(r.confirmation_note||'')+'</p>'))+'</div>';
     }).join(''):'<p>No tour requests yet.</p>'):rates.map(v=>
      '<div class="ot-card" data-key="'+esc(v.vehicle_key)+'"><h3>'+esc(v.label)+'</h3>'+

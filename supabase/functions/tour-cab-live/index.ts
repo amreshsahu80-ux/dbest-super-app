@@ -77,7 +77,7 @@ Deno.serve(async (req: Request) => {
       const {data:owner,error:oe} = await sb.rpc("validate_owner_session",{p_token:ownerToken});
       if (oe || !owner) return reply({error:"owner_session_invalid"},401);
       if (body.action === "owner_list") {
-        const {data,error} = await sb.from("dbest_tour_requests").select("id,member_id,itinerary,vehicle_key,estimate,status,created_at,supplier_reference,confirmed_total,confirmation_note").order("created_at",{ascending:false}).limit(200);
+        const {data,error} = await sb.from("dbest_tour_requests").select("id,member_id,itinerary,vehicle_key,estimate,status,created_at,supplier_reference,confirmed_total,confirmation_note,booking_mode,advance_amount,payment_status,invoice_number").neq("status","awaiting_payment").order("created_at",{ascending:false}).limit(200);
         if(error) throw error;
         return reply({ok:true,requests:data});
       }
@@ -102,7 +102,11 @@ Deno.serve(async (req: Request) => {
       const ref=String(body.supplierReference||"").trim().slice(0,120), note=String(body.note||"").trim().slice(0,500);
       const total=Number(body.confirmedTotal);
       if ((body.status==="confirmed" && (!ref || !Number.isFinite(total) || total<=0 || total>10000000)) || (body.status==="declined" && !note)) return reply({error:"invalid_update"},400);
-      const {data,error} = await sb.from("dbest_tour_requests").update({status:body.status,supplier_reference:ref||null,confirmed_total:body.status==="confirmed"?total:null,confirmation_note:note||null,updated_at:new Date().toISOString()}).eq("id",body.id).eq("status","pending_supplier_confirmation").select("id").maybeSingle();
+      const {data:prior,error:priorError}=await sb.from("dbest_tour_requests").select("payment_status,advance_amount").eq("id",body.id).maybeSingle();
+      if(priorError) throw priorError;
+      if(body.status==="confirmed" && total<Number(prior?.advance_amount||0)) return reply({error:"invalid_update"},400);
+      const refund=body.status==="declined"&&prior?.payment_status==="paid"?{payment_status:"refund_due"}:{};
+      const {data,error} = await sb.from("dbest_tour_requests").update({...refund,status:body.status,supplier_reference:ref||null,confirmed_total:body.status==="confirmed"?total:null,confirmation_note:note||null,updated_at:new Date().toISOString()}).eq("id",body.id).eq("status","pending_supplier_confirmation").select("id").maybeSingle();
       if(error) throw error;
       if(!data) return reply({error:"request_already_updated"},409);
       return reply({ok:true});
@@ -135,7 +139,7 @@ Deno.serve(async (req: Request) => {
     const {data:session,error:se} = await sb.from("member_sessions_live").select("member_id").eq("token_hash",await hash(token)).gt("expires_at",new Date().toISOString()).maybeSingle();
     if (se || !session) return reply({error:"member_session_invalid"},401);
     if (body.action === "history") {
-      const {data,error} = await sb.from("dbest_tour_requests").select("id,itinerary,vehicle_key,estimate,status,created_at,supplier_reference,confirmed_total,confirmation_note").eq("member_id",String(session.member_id)).order("created_at",{ascending:false}).limit(100);
+      const {data,error} = await sb.from("dbest_tour_requests").select("id,itinerary,vehicle_key,estimate,status,created_at,supplier_reference,confirmed_total,confirmation_note,booking_mode,advance_amount,payment_status,invoice_number,invoice_issued_at").eq("member_id",String(session.member_id)).order("created_at",{ascending:false}).limit(100);
       if(error) throw error;
       return reply({ok:true,requests:data});
     }
@@ -143,7 +147,7 @@ Deno.serve(async (req: Request) => {
     const member = String(session.member_id);
     if (body.action === "request") {
       if (!uuid.test(String(body.requestKey || ""))) return reply({error:"invalid_request_key"},400);
-      const {data:existing,error} = await sb.from("dbest_tour_requests").select("id,estimate,status").eq("member_id",member).eq("request_key",body.requestKey).maybeSingle();
+      const {data:existing,error} = await sb.from("dbest_tour_requests").select("id,estimate,status,booking_mode,advance_amount,payment_status,invoice_number,invoice_issued_at").eq("member_id",member).eq("request_key",body.requestKey).maybeSingle();
       if(error) throw error;
       if(existing) return reply({ok:true,request:existing});
     }
@@ -156,12 +160,21 @@ Deno.serve(async (req: Request) => {
     const q = quotes.find(q=>q.public.vehicleKey === body.vehicleKey);
     if (!q) return reply({error:"vehicle_unavailable"},400);
     if (Number(body.expectedTotal) !== q.public.total) return reply({error:"estimate_changed",quote:q.public},409);
+    const mode=String(body.bookingMode||"zero");
+    if(!["zero","advance_5"].includes(mode)) return reply({error:"invalid_booking_mode"},400);
+    const advance=mode==="advance_5"?round(q.public.total*0.05):0;
+    const bookingId=crypto.randomUUID(), now=new Date().toISOString();
     const {data:created,error:insertError} = await sb.from("dbest_tour_requests").insert({
+      id:bookingId,booking_mode:mode,advance_amount:advance,
+      status:mode==="advance_5"?"awaiting_payment":"pending_supplier_confirmation",
+      payment_status:mode==="advance_5"?"pending":"not_collected",
+      invoice_number:mode==="zero"?"DTI-"+bookingId.toUpperCase():null,
+      invoice_issued_at:mode==="zero"?now:null,
       member_id:member,request_key:body.requestKey,itinerary:t,vehicle_key:body.vehicleKey,estimate:q.public,internal_cost:q.internal
-    }).select("id,estimate,status").single();
+    }).select("id,estimate,status,booking_mode,advance_amount,payment_status,invoice_number,invoice_issued_at").single();
     if(insertError) {
       if(insertError.code === "23505") {
-        const {data:existing} = await sb.from("dbest_tour_requests").select("id,estimate,status").eq("member_id",member).eq("request_key",body.requestKey).maybeSingle();
+        const {data:existing} = await sb.from("dbest_tour_requests").select("id,estimate,status,booking_mode,advance_amount,payment_status,invoice_number,invoice_issued_at").eq("member_id",member).eq("request_key",body.requestKey).maybeSingle();
         if(existing) return reply({ok:true,request:existing});
       }
       throw insertError;
