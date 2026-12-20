@@ -2,6 +2,12 @@ name: DBest Partner request alerts AAB
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'android-app/**'
+      - '*partner*'
+      - 'tests/partner-request-alerts.test.cjs'
+      - '.github/workflows/partner-request-alert-build.yml'
   push:
     branches: [main]
     paths:
@@ -25,7 +31,12 @@ jobs:
           gradle-version: '8.13'
       - name: Test partner alert timing
         working-directory: .
-        run: node --test tests/partner-request-alerts.test.cjs
+        run: |
+          node --check partner-consent-upfront-v1.js
+          node --check partner-request-sound-v1.js
+          node --check partner-alerts-core-v1.js
+          node --check dbest-push-client-v1.js
+          node --test tests/partner-request-alerts.test.cjs
       - name: Build Partner release bundle
         run: gradle :app:bundleRelease -PdbestPartner=true
       - name: Validate Partner bundle
