@@ -49,6 +49,16 @@ final class NativeAccountBinding {
         + "includes(String(s.role||'').toLowerCase()));"
         + "return active?(localStorage.getItem('dbest_member_live_token')||''):'';"
         + "}catch(e){return ''}})()";
+    private static final String PARTNER_SESSION_SCRIPT =
+        "(function(){try{var p=location.pathname.toLowerCase(),k='',h='';"
+        + "if(p.includes('vendor')){k='dbest_vendor_live_token';h='x-vendor-token'}"
+        + "else if(p.includes('vaahak')){k='dbest_vaahak_live_token';h='x-vaahak-token'}"
+        + "else if(p.includes('servicepartner')||p.includes('service-partner')){k='dbest_partner_live_token';h='x-dbest-partner-token'}"
+        + "var pairs={'x-vendor-token':'dbest_vendor_live_token','x-vaahak-token':'dbest_vaahak_live_token','x-dbest-partner-token':'dbest_partner_live_token'};"
+        + "if(h)localStorage.setItem('dbest_native_partner_role_hint',h);"
+        + "else {h=localStorage.getItem('dbest_native_partner_role_hint')||'';k=pairs[h]||'';}"
+        + "var t=k?localStorage.getItem(k):'';return t?h+'|'+t:''}catch(e){return ''}})()";
+    private boolean partnerBuild() { return "com.dbest4u.partner".equals(activity.getPackageName()); }
     private final Activity activity;
     private final WebView webView;
     private final ExecutorService requests = Executors.newSingleThreadExecutor();
@@ -74,11 +84,11 @@ final class NativeAccountBinding {
     }
 
     private void readSession(java.util.function.Consumer<String> cb) {
-        readSessionScript(SESSION_SCRIPT, cb);
+        readSessionScript(partnerBuild() ? PARTNER_SESSION_SCRIPT : SESSION_SCRIPT, cb);
     }
 
     private void readActiveSession(java.util.function.Consumer<String> cb) {
-        readSessionScript(ACTIVE_SESSION_SCRIPT, cb);
+        readSessionScript(partnerBuild() ? PARTNER_SESSION_SCRIPT : ACTIVE_SESSION_SCRIPT, cb);
     }
 
     private void readSessionScript(String script, java.util.function.Consumer<String> cb) {
@@ -120,7 +130,13 @@ final class NativeAccountBinding {
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json");
-            connection.setRequestProperty("x-dbest-member-token", session);
+            if (partnerBuild()) {
+                int split = session.indexOf('|');
+                if (split < 1) return false;
+                String header = session.substring(0, split);
+                if (!java.util.Arrays.asList("x-vendor-token", "x-vaahak-token", "x-dbest-partner-token").contains(header)) return false;
+                connection.setRequestProperty(header, session.substring(split + 1));
+            } else connection.setRequestProperty("x-dbest-member-token", session);
             connection.setRequestProperty("Cache-Control", "no-store");
             JSONObject b = new JSONObject();
             b.put("action", action);
@@ -154,43 +170,36 @@ final class NativeAccountBinding {
         }
     }
 
+    private boolean connecting = false;
     void connectWithConsent() {
-        if (!trustedPage()) { ui("Open the DBest website inside this app first."); return; }
-        // A different member must never overwrite a pending prior binding.
-        // Let the logout monitor unregister the original account first.
-        if (hasAccountBinding()) {
-            ui("This device is already linked or pending revocation. Turn test alerts OFF and complete unlinking before connecting another member.");
-            return;
-        }
+        if (!trustedPage()) { ui("Open DBest first."); return; }
         new AlertDialog.Builder(activity)
             .setTitle("Connect DBest account notifications?")
-            .setMessage("Register this device only to the member account currently signed in. You can turn alerts OFF to revoke this device.")
-            .setPositiveButton("Connect this device", (dialog, which) -> readActiveSession(session -> {
-                if (session.isEmpty()) {
-                    ui("Please sign in to your DBest member account first.");
-                    return;
-                }
-                FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
-                    if (!task.isSuccessful() || task.getResult() == null) {
-                        ui("Firebase token unavailable. Try again.");
-                        return;
+            .setMessage("Register this device to the account currently signed in.")
+            .setPositiveButton("Connect this device", (dialog, which) -> connectAuthorized())
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    // Called after the partner has already opted in on the Partner home screen.
+    void connectAuthorized() {
+        if (!trustedPage() || hasAccountBinding() || connecting) return;
+        connecting = true;
+        readActiveSession(session -> {
+            if (session.isEmpty()) { connecting = false; return; }
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (!task.isSuccessful() || task.getResult() == null) { connecting = false; return; }
+                final String fcm = task.getResult(), hash = fingerprint(session);
+                requests.execute(() -> {
+                    boolean ok = request("register", session, fcm);
+                    if (ok) {
+                        sessionInMemory = session;
+                        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                            .edit().putBoolean("bound", true).putString("session_hash", hash).apply();
                     }
-                    final String fcm = task.getResult();
-                    final String hash = fingerprint(session);
-                    requests.execute(() -> {
-                        boolean ok = request("register", session, fcm);
-                        if (ok) {
-                            sessionInMemory = session;
-                            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                                .edit().putBoolean("bound", true).putString("session_hash", hash).apply();
-                        }
-                        ui(ok ? "This device is linked to your DBest member account." :
-                            "Account registration failed. Check login and retry.");
-                    });
+                    activity.runOnUiThread(() -> { connecting = false; });
                 });
-            }))
-            .setNegativeButton("Cancel", null)
-            .show();
+            });
+        });
     }
 
     boolean hasAccountBinding() {

@@ -40,7 +40,8 @@ import java.util.Locale;
 import java.util.UUID;
 
 public class MainActivity extends ComponentActivity {
-    private static final String HOME = "https://dbest4u.com/";
+    private static final String HOME = "com.dbest4u.partner".equals(BuildConfig.APPLICATION_ID)
+        ? "https://dbest4u.com/partner" : "https://dbest4u.com/";
     // Bump with each release that must discard a previously saved WebView page or stale Genie scripts.
     private static final int WEBVIEW_CACHE_SCHEMA = 13;
     private static final int LOCATION_REQUEST = 1001;
@@ -172,6 +173,9 @@ public class MainActivity extends ComponentActivity {
             }
         });
 
+        if (PartnerRequestAlertService.partnerApp(this)) {
+            webView.addJavascriptInterface(new PartnerAlertBridge(), "DbestNativePartnerAlert");
+        }
         webView.addJavascriptInterface(new SaathiNativeBridge(), "DBestNativeSaathi");
         textToSpeech = new TextToSpeech(this, status -> {
             textToSpeechReady = status == TextToSpeech.SUCCESS;
@@ -272,6 +276,41 @@ public class MainActivity extends ComponentActivity {
         textToSpeech.setLanguage(Locale.forLanguageTag(language));
         String utteranceId = "dbest-saathi-" + UUID.randomUUID();
         textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+    }
+
+    private final class PartnerAlertBridge {
+        @android.webkit.JavascriptInterface
+        public void setPushConsent(boolean allow) {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page) && nativePush != null)
+                    nativePush.partnerConsent(allow);
+            });
+        }
+        @android.webkit.JavascriptInterface
+        public void syncAccount() {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page) && nativePush != null)
+                    nativePush.syncPartnerAccount();
+            });
+        }
+        @android.webkit.JavascriptInterface
+        public void stop(String id) {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page))
+                    PartnerRequestAlertService.stopFor(id);
+            });
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri uri = intent.getData();
+        if (webView != null && uri != null && "https".equalsIgnoreCase(uri.getScheme()) && isDbest(uri))
+            webView.loadUrl(uri.toString());
     }
 
     private boolean handleUrl(Uri uri) {

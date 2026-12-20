@@ -1,0 +1,51 @@
+name: DBest Partner request alerts AAB
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'android-app/**'
+      - '*partner*'
+      - 'tests/partner-request-alerts.test.cjs'
+      - '.github/workflows/partner-request-alert-build.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/partner-request-alert-build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test partner alert timing
+        working-directory: .
+        run: |
+          node --check partner-consent-upfront-v1.js
+          node --check partner-request-sound-v1.js
+          node --check partner-alerts-core-v1.js
+          node --check dbest-push-client-v1.js
+          node --test tests/partner-request-alerts.test.cjs
+      - name: Build Partner release bundle
+        run: gradle :app:bundleRelease -PdbestPartner=true
+      - name: Validate Partner bundle
+        run: |
+          curl --fail --silent --show-error --location -o /tmp/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          java -jar /tmp/bundletool.jar build-apks --bundle=app/build/outputs/bundle/release/app-release.aab --output=/tmp/dbest-partner.apks --mode=universal --overwrite
+      - name: Upload unsigned Partner AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbest-partner-request-alerts-unsigned-aab
+          path: android-app/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error

@@ -42,5 +42,7 @@ if(IS_VAAHAK_ROUTE){
   .then(()=>load('/vaahak-wallet-razorpay-ui-v1.js?v=20260929-simplified-wallet-v2','data-dbest-vaahak-wallet-razorpay'))
   .catch(e=>console.warn('DBest Vaahak dashboard/wallet loader',e));
 }
-if(!IS_VAAHAK_ROUTE)load('/partner-alerts-core-v1.js?v=20260914-vaahak-actions-v1','data-dbest-partner-alerts-core').catch(e=>console.warn('DBest partner alerts loader',e));
+load('/partner-request-sound-v1.js?v=20261220-request-10s','data-dbest-partner-request-sound')
+ .then(()=>{if(!IS_VAAHAK_ROUTE)return load('/partner-alerts-core-v1.js?v=20261220-request-10s','data-dbest-partner-alerts-core')})
+ .catch(e=>console.warn('DBest partner alerts loader',e));
 })();

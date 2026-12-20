@@ -1,16 +1,19 @@
 plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
 
+def partnerBuild = providers.gradleProperty('dbestPartner').orElse('false').get().toBoolean()
+
 android {
     buildFeatures { buildConfig true }
     namespace 'com.dbest4u.app'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'com.dbest4u.app'
+        applicationId (partnerBuild ? 'com.dbest4u.partner' : 'com.dbest4u.app')
+        manifestPlaceholders = [dbestAppLabel: (partnerBuild ? 'DBest Partner' : 'DBest')]
         minSdk 24
         targetSdk 36
-        versionCode 40
-        versionName '1.0.39'
+        versionCode (partnerBuild ? 41 : 40)
+        versionName (partnerBuild ? '1.0.40' : '1.0.39')
     }
 
     buildTypes {

@@ -37,6 +37,8 @@ import com.google.firebase.messaging.FirebaseMessaging;
 public final class NativePushController {
     public static final int PERMISSION_REQUEST = 1088;
     private static final String PREFS = "dbest_native_push";
+    private boolean partnerConsentPermission;
+    private long lastPartnerConnect;
     private final Activity activity;
     private final WebView webView;
     private final Button button;
@@ -155,12 +157,12 @@ public final class NativePushController {
         if (isEnabled()) {
             final String[] options = BuildConfig.DEBUG
                 ? new String[]{
-                    "Connect to my signed-in DBest member account (pilot)",
+                    "Connect to my signed-in DBest account (pilot)",
                     "Copy Firebase test token",
                     "Turn notifications OFF"
                 }
                 : new String[]{
-                    "Connect to my signed-in DBest member account",
+                    "Connect to my signed-in DBest account",
                     "Turn notifications OFF"
                 };
             new AlertDialog.Builder(activity)
@@ -177,7 +179,7 @@ public final class NativePushController {
             .setTitle(BuildConfig.DEBUG ? "Enable test notifications?" : "Enable DBest notifications?")
             .setMessage(BuildConfig.DEBUG
                 ? "Enable Firebase test notifications on this phone? This does not register your device with the live DBest server."
-                : "Allow this phone to receive DBest alerts? After enabling, connect your signed-in member account. Actual delivery also depends on server enablement.")
+                : "Allow this phone to receive DBest alerts? After enabling, connect your signed-in DBest account. Actual delivery also depends on server enablement.")
             .setPositiveButton(BuildConfig.DEBUG ? "Enable test mode" : "Enable notifications",
                 (d,w) -> requestOrEnable())
             .setNegativeButton("Cancel", null).show();
@@ -194,7 +196,39 @@ public final class NativePushController {
         } else enable();
     }
 
+    public void partnerConsent(boolean allow) {
+        if (!"com.dbest4u.partner".equals(activity.getPackageName())) return;
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("partner_consent", allow).apply();
+        if (!allow) { if (isEnabled() || accountBinding.hasAccountBinding()) disable(); return; }
+        partnerConsentPermission = true;
+        if (!permissionGranted() && Build.VERSION.SDK_INT >= 33)
+            ActivityCompat.requestPermissions(activity,
+                new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST);
+        else enable();
+    }
+
+    public void syncPartnerAccount() {
+        if (!"com.dbest4u.partner".equals(activity.getPackageName()) || !isEnabled()
+            || !activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("partner_consent", false)
+            || accountBinding.hasAccountBinding()) return;
+        long now = SystemClock.elapsedRealtime();
+        if (lastPartnerConnect != 0 && now - lastPartnerConnect < 15000L) return;
+        lastPartnerConnect = now;
+        accountBinding.connectAuthorized();
+    }
+
     public void onPermissionResult(boolean granted) {
+        if (partnerConsentPermission) {
+            partnerConsentPermission = false;
+            if (granted) enable();
+            else {
+                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean("partner_consent", false).apply();
+                webView.evaluateJavascript("window.DBEST_PARTNER_CONSENT?.permissionDenied()", null);
+            }
+            return;
+        }
         if (granted) enable();
         else {
             Toast.makeText(activity, "Notification permission denied. Test alerts remain OFF.", Toast.LENGTH_LONG).show();
@@ -211,6 +245,11 @@ public final class NativePushController {
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .edit().putBoolean("enabled", true).apply();
                 updateButton();
+                if ("com.dbest4u.partner".equals(activity.getPackageName()) &&
+                    activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("partner_consent", false)) {
+                    syncPartnerAccount();
+                    return;
+                }
                 AlertDialog.Builder ready = new AlertDialog.Builder(activity);
                 if (BuildConfig.DEBUG) {
                     ready.setTitle("Device test ready")
@@ -294,6 +333,21 @@ public final class NativePushController {
     // Settings are opened from the website's Notifications inbox.
     public void showSettings() { onTap(); }
     public void refreshVisibility() {
+        if ("com.dbest4u.partner".equals(activity.getPackageName())) {
+            android.net.Uri u = android.net.Uri.parse(String.valueOf(webView.getUrl()));
+            String path = String.valueOf(u.getPath()).toLowerCase(java.util.Locale.ROOT);
+            boolean portal = "https".equalsIgnoreCase(u.getScheme())
+                && ("dbest4u.com".equalsIgnoreCase(u.getHost()) || "www.dbest4u.com".equalsIgnoreCase(u.getHost()))
+                && (path.contains("vendor") || path.contains("vaahak") ||
+                    path.contains("servicepartner") || path.contains("service-partner"));
+            dock.setVisibility(View.GONE);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) webView.getLayoutParams();
+            lp.bottomMargin = 0;
+            webView.setLayoutParams(lp);
+            whatsappProxy.setVisibility(View.INVISIBLE);
+            updateButton();
+            return;
+        }
         dock.setVisibility(View.GONE);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) webView.getLayoutParams();
         if (lp.bottomMargin != 0) { lp.bottomMargin = 0; webView.setLayoutParams(lp); }
