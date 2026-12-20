@@ -436,7 +436,7 @@
     w.document.close();w.focus();w.print();
   }
   async function paymentCall(action,id,extra={}) {
-    const r=await fetch('/api/tour-cab-payment',{method:'POST',headers:{'Content-Type':'application/json','x-dbest-member-token':token()},body:JSON.stringify({action,id,...extra}),signal:AbortSignal.timeout(35000)});
+    const r=await fetch('/api/razorpay/create-order',{method:'POST',headers:{'Content-Type':'application/json','x-dbest-member-token':token()},body:JSON.stringify({tourBookingAction:action,id,...extra}),signal:AbortSignal.timeout(35000)});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Booking payment is unavailable.');return j;
   }
   let checkoutLoader;

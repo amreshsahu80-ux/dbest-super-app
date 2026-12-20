@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const handler=require('../api/tour-cab-payment.js');
+const handler=require('../server/tour-cab-payment.js');
 const id='12345678-1234-4234-8234-123456789abc';
 const base={id,estimate:{total:10000,label:'Sedan'},itinerary:{},booking_mode:'zero',advance_amount:0,payment_status:'not_collected',invoice_number:'DTI-'+id,invoice_issued_at:'2026-12-20T10:00:00Z',status:'pending_supplier_confirmation'};
 function response(){return {statusCode:0,setHeader(){},status(n){this.statusCode=n;return this},json(v){this.body=v;return this}}}
