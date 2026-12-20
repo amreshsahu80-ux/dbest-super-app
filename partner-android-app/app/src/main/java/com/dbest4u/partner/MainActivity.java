@@ -260,12 +260,23 @@ public final class MainActivity extends ComponentActivity {
         Button workspace = button("Open workspace", Color.WHITE, color);
         workspace.setContentDescription("Open " + title + " workspace");
         workspace.setOnClickListener(v -> openPortal(title, loginPath));
-        actions.addView(workspace, new LinearLayout.LayoutParams(0, dp(48), 1.5f));
-        spaceWidth(actions, 8);
         Button join = button("Join", color, tint(color));
         join.setContentDescription("Join as " + title);
         join.setOnClickListener(v -> openPortal(title + " · Join", joinPath));
-        actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.72f));
+        // Keep both actions readable at accessibility font sizes without
+        // shrinking text or changing the existing workspace/onboarding routes.
+        if (getResources().getConfiguration().fontScale > 1.15f) {
+            actions.setOrientation(LinearLayout.VERTICAL);
+            workspace.setMinHeight(dp(48));
+            join.setMinHeight(dp(48));
+            actions.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
+            space(actions, 4);
+            actions.addView(join, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            actions.addView(workspace, new LinearLayout.LayoutParams(0, dp(48), 1.5f));
+            spaceWidth(actions, 8);
+            actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.72f));
+        }
         card.addView(actions);
         // Make the image/title area actionable without changing the separate Join action.
         // Child buttons retain their own click handlers and routes.
