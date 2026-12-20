@@ -155,12 +155,12 @@ public final class NativePushController {
         if (isEnabled()) {
             final String[] options = BuildConfig.DEBUG
                 ? new String[]{
-                    "Connect to my signed-in DBest member account (pilot)",
+                    "Connect to my signed-in DBest account (pilot)",
                     "Copy Firebase test token",
                     "Turn notifications OFF"
                 }
                 : new String[]{
-                    "Connect to my signed-in DBest member account",
+                    "Connect to my signed-in DBest account",
                     "Turn notifications OFF"
                 };
             new AlertDialog.Builder(activity)
@@ -177,7 +177,7 @@ public final class NativePushController {
             .setTitle(BuildConfig.DEBUG ? "Enable test notifications?" : "Enable DBest notifications?")
             .setMessage(BuildConfig.DEBUG
                 ? "Enable Firebase test notifications on this phone? This does not register your device with the live DBest server."
-                : "Allow this phone to receive DBest alerts? After enabling, connect your signed-in member account. Actual delivery also depends on server enablement.")
+                : "Allow this phone to receive DBest alerts? After enabling, connect your signed-in DBest account. Actual delivery also depends on server enablement.")
             .setPositiveButton(BuildConfig.DEBUG ? "Enable test mode" : "Enable notifications",
                 (d,w) -> requestOrEnable())
             .setNegativeButton("Cancel", null).show();
@@ -294,6 +294,21 @@ public final class NativePushController {
     // Settings are opened from the website's Notifications inbox.
     public void showSettings() { onTap(); }
     public void refreshVisibility() {
+        if ("com.dbest4u.partner".equals(activity.getPackageName())) {
+            android.net.Uri u = android.net.Uri.parse(String.valueOf(webView.getUrl()));
+            String path = String.valueOf(u.getPath()).toLowerCase(java.util.Locale.ROOT);
+            boolean portal = "https".equalsIgnoreCase(u.getScheme())
+                && ("dbest4u.com".equalsIgnoreCase(u.getHost()) || "www.dbest4u.com".equalsIgnoreCase(u.getHost()))
+                && (path.contains("vendor") || path.contains("vaahak") ||
+                    path.contains("servicepartner") || path.contains("service-partner"));
+            dock.setVisibility(portal ? View.VISIBLE : View.GONE);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) webView.getLayoutParams();
+            lp.bottomMargin = portal ? dp(64) : 0;
+            webView.setLayoutParams(lp);
+            whatsappProxy.setVisibility(View.INVISIBLE);
+            updateButton();
+            return;
+        }
         dock.setVisibility(View.GONE);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) webView.getLayoutParams();
         if (lp.bottomMargin != 0) { lp.bottomMargin = 0; webView.setLayoutParams(lp); }
