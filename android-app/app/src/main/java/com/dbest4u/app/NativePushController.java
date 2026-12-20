@@ -38,6 +38,7 @@ public final class NativePushController {
     public static final int PERMISSION_REQUEST = 1088;
     private static final String PREFS = "dbest_native_push";
     private boolean partnerConsentPermission;
+    private boolean partnerInitializing;
     private long lastPartnerConnect;
     private final Activity activity;
     private final WebView webView;
@@ -134,9 +135,10 @@ public final class NativePushController {
     }
 
     private boolean permissionGranted() {
-        return Build.VERSION.SDK_INT < 33 ||
+        return (Build.VERSION.SDK_INT < 33 ||
                 ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
-                        == PackageManager.PERMISSION_GRANTED;
+                        == PackageManager.PERMISSION_GRANTED)
+                && androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled();
     }
 
     private void updateButton() {
@@ -201,11 +203,38 @@ public final class NativePushController {
         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("partner_consent", allow).apply();
         if (!allow) { if (isEnabled() || accountBinding.hasAccountBinding()) disable(); return; }
-        partnerConsentPermission = true;
+        partnerConsentPermission = !permissionGranted();
         if (!permissionGranted() && Build.VERSION.SDK_INT >= 33)
             ActivityCompat.requestPermissions(activity,
                 new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST);
         else enable();
+    }
+
+    public String partnerAlertStatus() {
+        org.json.JSONObject status = new org.json.JSONObject();
+        try {
+            status.put("permission", permissionGranted());
+            status.put("firebase", firebaseReady);
+            status.put("enabled", isEnabled());
+            status.put("bound", accountBinding.hasAccountBinding());
+            status.put("consent", activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean("partner_consent", false));
+        } catch (Exception ignored) {}
+        return status.toString();
+    }
+
+    // Resume a previously granted choice without showing an Android permission prompt.
+    public void resumePartnerConsent(boolean allow) {
+        if (!"com.dbest4u.partner".equals(activity.getPackageName())) return;
+        if (!allow) return;
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("partner_consent", true).apply();
+        if (permissionGranted() && !isEnabled()) enable();
+    }
+
+    public void preparePartnerLogout(Runnable done) {
+        lastPartnerConnect = SystemClock.elapsedRealtime();
+        accountBinding.revokeAndThen(done);
     }
 
     public void syncPartnerAccount() {
@@ -237,10 +266,13 @@ public final class NativePushController {
     }
 
     private void enable() {
+        if (partnerInitializing) return;
         if (!permissionGranted() || !firebaseReady) { updateButton(); return; }
         // Do not turn the local switch ON until Firebase confirms a device token.
         FirebaseMessaging.getInstance().setAutoInitEnabled(true);
+        partnerInitializing = true;
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+            partnerInitializing = false;
             if (task.isSuccessful() && task.getResult()!=null && !task.getResult().isEmpty()) {
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .edit().putBoolean("enabled", true).apply();
