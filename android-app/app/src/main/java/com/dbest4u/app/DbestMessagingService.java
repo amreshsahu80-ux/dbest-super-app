@@ -37,6 +37,8 @@ public final class DbestMessagingService extends FirebaseMessagingService {
         String target = message.getData().get("targetUrl");
         Uri uri;
         try {
+            if (PartnerRequestAlertService.partnerApp(this) && target != null &&
+                target.startsWith("/") && !target.startsWith("//")) target = "https://dbest4u.com" + target;
             uri = Uri.parse(target == null || target.isEmpty() ? "https://dbest4u.com/" : target);
             if (!"https".equalsIgnoreCase(uri.getScheme()) ||
                 !("dbest4u.com".equalsIgnoreCase(uri.getHost()) ||
@@ -48,6 +50,21 @@ public final class DbestMessagingService extends FirebaseMessagingService {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pending = PendingIntent.getActivity(this, target == null ? 0 : target.hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        String eventType = message.getData().get("eventType");
+        String eventKey = message.getData().get("eventKey");
+        if (PartnerRequestAlertService.partnerApp(this) &&
+            PartnerRequestAlertService.isRequest(eventType) && eventKey != null && !eventKey.isEmpty()) {
+            android.content.SharedPreferences seen = getSharedPreferences("dbest_partner_alert_seen", MODE_PRIVATE);
+            long now = System.currentTimeMillis(), last = seen.getLong(eventKey, 0L);
+            if (last > 0 && now - last < 600000L) return;
+            try {
+                PartnerRequestAlertService.start(this, eventKey, eventType, title, body, uri.toString());
+                seen.edit().putLong(eventKey, now).apply();
+                return;
+            } catch (RuntimeException ignored) {
+                // Android may restrict foreground services. Still deliver the notification.
+            }
+        }
         Notification.Builder builder = DbestAlertChannel.builder(this);
         builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title)
                 .setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
