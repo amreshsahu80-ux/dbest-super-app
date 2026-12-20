@@ -3,7 +3,7 @@ const fs=require('fs');
 const path=require('path');
 const {PDFDocument,StandardFonts,rgb}=require('pdf-lib');
 const fontkit=require('@pdf-lib/fontkit');
-const W=595.28,H=841.89,M=32,R=W-M,CW=R-M;
+const W=595.28,A4H=841.89,M=32,R=W-M,CW=R-M;
 const col=h=>rgb(...h.match(/../g).map(x=>parseInt(x,16)/255));
 const P={
  navy:col('102b43'),cyan:col('008ab5'),lightCyan:col('eaf6fb'),
@@ -17,6 +17,7 @@ function localTime(v){
  return Number.isNaN(+d)?s:d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
 }
 async function renderInvoice({kind,data,info,assets,fontFiles,script}){
+ const H=kind==='tour'?12000:A4H;
  const pdf=await PDFDocument.create();pdf.registerFontkit(fontkit);
  pdf.setTitle(kind==='tour'?'DBest Tour Cab Booking Invoice':'DBest Payment Invoice');
  pdf.setAuthor('Sarwashresth Services OPC Pvt. Ltd.');
@@ -173,6 +174,59 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
    if(i<items.length)await addPage();
   }
  }
+ async function compactCard(title,rows){
+  const items=[];
+  for(const [label,value] of rows){
+   if(value===null||value===undefined||value==='')continue;
+   const ls=await lines(value,CW-135,9);
+   items.push({label,ls,h:Math.max(19,ls.length*12+5)});
+  }
+  const height=29+items.reduce((a,it)=>a+it.h,0);
+  round(M,y,CW,height,P.white,P.line);
+  rect(M+1,y+7,3,height-14,P.cyan);
+  await text(title,M+13,y+6,10,P.navy,true);
+  rule(M+13,y+22,CW-26);
+  let ry=y+26;
+  for(const it of items){
+   await text(it.label.toUpperCase(),M+13,ry+1,8,P.muted,true);
+   for(let k=0;k<it.ls.length;k++)await text(it.ls[k],M+112,ry+k*12,9,P.ink);
+   ry+=it.h;
+  }
+  y+=height+9;
+ }
+ async function compactTerms(terms){
+  const gap=10,w=(CW-gap)/2;
+  async function listLines(entries,max,size){
+   const out=[];for(const entry of entries||[])out.push(await lines(entry,max,size));return out;
+  }
+  const inc=await listLines(terms.inclusions,w-26,9),exc=await listLines(terms.exclusions,w-26,9);
+  const listHeight=ls=>29+ls.reduce((a,l)=>a+l.length*12+4,0);
+  const h=Math.max(listHeight(inc),listHeight(exc));
+  async function column(x,title,ls){
+   round(x,y,w,h,P.white,P.line);
+   rect(x+1,y+7,3,h-14,P.cyan);
+   await text(title,x+12,y+6,10,P.navy,true);
+   rule(x+12,y+22,w-24);
+   let ry=y+27;
+   for(const item of ls){
+    for(const l of item){await text(l,x+12,ry,9,P.ink);ry+=12;}
+    ry+=4;
+   }
+  }
+  await column(M,'Inclusions',inc);await column(M+w+gap,'Exclusions',exc);y+=h+9;
+  const cond=await listLines(terms.conditions,CW-51,9);
+  const ch=29+cond.reduce((a,l)=>a+l.length*12+4,0);
+  round(M,y,CW,ch,P.white,P.line);rect(M+1,y+7,3,ch-14,P.cyan);
+  await text('Terms and conditions',M+13,y+6,10,P.navy,true);
+  rule(M+13,y+22,CW-26);
+  let ry=y+27;
+  for(let i=0;i<cond.length;i++){
+   await text(String(i+1).padStart(2,'0'),M+13,ry+1,8,P.cyan,true);
+   for(const l of cond[i]){await text(l,M+40,ry,9,P.ink);ry+=12;}
+   ry+=4;
+  }
+  y+=ch+9;
+ }
  async function totals(){
   const height=32+info.totals.length*25+9;
   await space(height+8);round(M,y,CW,height,P.lightCyan,P.cyan);
@@ -197,13 +251,13 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
    for(const l of ls){await text(l,M+3,y,13,P.navy,true);y+=18;}
    rect(M+3,y+2,48,2,P.cyan);y+=13;
   }
-  await section('Trip details',[
+  await compactCard('Trip details',[
    ['Pickup',t.pickup?.label],['Drop',t.destination?.label],
    ...(t.stops||[]).map(p=>['Via',p.label]),
    ['Pickup time',localTime(t.start)],['Drop time',localTime(t.end)],
    ['Vehicle',data.vehicle],['Passengers',t.passengers]
   ]);
-  await section('Booking details',[
+  await compactCard('Booking details',[
    ['Booking type',nice(data.bookingMode==='zero'?'Book at zero':data.bookingMode==='advance_5'?'Book at 5 percent':data.bookingMode)],
    ['Payment status',nice(data.paymentStatus)]
   ]);
@@ -214,15 +268,29 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
  await totals();
  if(kind==='tour'){
   const terms=data.terms||tourInvoiceTerms(data.estimate);
-  await bulletSection('Inclusions',terms.inclusions);
-  await bulletSection('Exclusions',terms.exclusions);
-  await bulletSection('Terms and conditions',terms.conditions);
+  await compactTerms(terms);
  }
  if(kind!=='tour'){
   const notes=await lines(info.note,CW-8,9);
   await space(notes.length*13+27);
   await text('NOTES',M+3,y,8,P.cyan,true);y+=14;
   for(const l of notes){await text(l,M+3,y,9,P.muted);y+=13;}
+ }
+ if(kind==='tour'){
+  // Fit the complete voucher into one A4 page, including unusually long itineraries.
+  const height=y+8,scale=Math.min(1,(A4H-42)/height);
+  const out=await PDFDocument.create();
+  out.setTitle('DBest Tour Cab Booking Invoice');out.setAuthor('Sarwashresth Services OPC Pvt. Ltd.');
+  const outPage=out.addPage([W,A4H]),foot=await out.embedFont(StandardFonts.Helvetica);
+  outPage.drawRectangle({x:0,y:0,width:W,height:A4H,color:P.paper});
+  outPage.drawRectangle({x:0,y:A4H-104*scale,width:W,height:104*scale,color:P.navy});
+  await pdf.flush();
+  const embedded=await out.embedPage(page,{left:0,bottom:H-height,right:W,top:H});
+  outPage.drawPage(embedded,{x:(W-W*scale)/2,y:A4H-height*scale,width:W*scale,height:height*scale});
+  outPage.drawRectangle({x:M,y:32,width:CW,height:0.7,color:P.line});
+  outPage.drawText('DBest  |  Sarwashresth Services OPC Pvt. Ltd.',{x:M,y:19,size:8,font:foot,color:P.muted});
+  outPage.drawText('Page 1 of 1',{x:R-foot.widthOfTextAtSize('Page 1 of 1',8),y:19,size:8,font:foot,color:P.muted});
+  return Buffer.from(await out.save());
  }
  for(let i=0;i<pages.length;i++){
   page=pages[i];rule(M,H-34,CW,P.line);
