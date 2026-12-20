@@ -1,3 +1,4 @@
+const {tourReference}=require('./tour-reference');
 require("regenerator-runtime/runtime");
 const fs=require('fs');
 const path=require('path');
@@ -22,8 +23,8 @@ function date(v){
 function sections(kind,d){
  if(kind==='tour'){
   const t=d.itinerary||{};
-  return {title:'Tour Cab booking invoice',ref:d.number,rows:[
-   ['Booking reference',d.bookingId],['Issued',date(d.issuedAt)],['Vehicle',d.vehicle],
+  return {title:'Tour Cab booking invoice',ref:d.bookingReference||tourReference(d.bookingId),rows:[
+   ['Issued',date(d.issuedAt)],['Vehicle',d.vehicle],
    ['Pickup',t.pickup?.label],['Destination',t.destination?.label],
    ...(t.stops||[]).map(p=>['Via',p.label]),['Pickup time',t.start],['Drop time',t.end],
    ['Passengers',t.passengers],['Status',String(d.status||'').replaceAll('_',' ')],
@@ -106,7 +107,7 @@ async function makeInvoicePdf(kind,data){
  await draw('Sarwashresth Services OPC Pvt. Ltd.',10,muted);
  await draw(info.title,20,blue);
  page.drawLine({start:{x:42,y:y+3},end:{x:553,y:y+3},thickness:1,color:line});y-=13;
- if(info.ref)await wrap('Invoice '+info.ref,11,ink);
+ if(info.ref)await wrap((kind==='tour'?'Booking ref: ':'Invoice ')+info.ref,11,ink);
  for(const [label,value] of info.rows){
   if(value===null||value===undefined||value==='')continue;
   await wrap(label+': '+String(value),10,ink);
