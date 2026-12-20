@@ -688,7 +688,7 @@ public class MainActivity extends ComponentActivity {
         FrameLayout holder = new FrameLayout(this);
         scroll.addView(holder);
         LinearLayout page = column();
-        page.setPadding(dp(16), dp(8), dp(16), dp(24));
+        page.setPadding(dp(12), dp(6), dp(12), dp(24));
         int width = Math.min(680, getResources().getConfiguration().screenWidthDp);
         holder.addView(page, new FrameLayout.LayoutParams(width >= 680 ? dp(680) : -1, -2,
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL));
@@ -713,7 +713,7 @@ public class MainActivity extends ComponentActivity {
         privacy.setOnClickListener(v -> showAccountSettings());
         brand.addView(privacy, new LinearLayout.LayoutParams(dp(48), dp(48)));
         page.addView(brand);
-        space(page, 12);
+        space(page, 8);
 
         FrameLayout hero = new FrameLayout(this);
         GradientDrawable heroBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -723,13 +723,13 @@ public class MainActivity extends ComponentActivity {
         hero.setClipToOutline(true);
         hero.addView(new HubGlaze(), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout heroText = column();
-        heroText.setPadding(dp(17), dp(12), dp(76), dp(12));
+        heroText.setPadding(dp(17), dp(8), dp(76), dp(8));
         heroText.addView(txt("Partner Hub", 22, Color.WHITE, true));
         space(heroText, 2);
         heroText.addView(txt("Choose your workspace", 12, 0xFFDCE8FF, false));
         hero.addView(heroText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
         page.addView(hero);
-        space(page, 16);
+        space(page, 10);
 
         boolean compact = width < 340;
         if (compact) {
@@ -752,9 +752,9 @@ public class MainActivity extends ComponentActivity {
         }
         page.addView(roleTile("Service Partner", "Electrician | Plumber | Carpenter", 0xFF8745B8, R.drawable.hub_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner", true));
-        space(page, 16);
+        space(page, 10);
         addPartnerStories(page);
-        space(page, 16);
+        space(page, 10);
         addPartnerOffers(page);
         return scroll;
     }
