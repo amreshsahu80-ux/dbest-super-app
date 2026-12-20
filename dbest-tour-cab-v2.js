@@ -141,7 +141,6 @@
 #dbest-tour .dt-detail .dt-symbol{width:27px;height:27px;color:#0065fa}
 #dbest-tour .dt-place-head{background:#e4edfb;padding:12px 14px}
 #dbest-tour .dt-foot{flex:none;background:#fafafa;border-top:1px solid #dfe2e6;padding:12px max(14px,calc((100vw - 572px)/2)) max(20px,env(safe-area-inset-bottom))}
-@media print{body *{visibility:hidden!important}#dt-booking-invoice,#dt-booking-invoice *{visibility:visible!important}#dt-booking-invoice{position:fixed;top:0;left:0;width:100%;background:white}}
 #dbest-tour .dt-foot .dt-link{display:block;text-align:left;margin-top:3px;font-size:16px}
 #dbest-tour .dt-primary{min-height:50px;border-radius:14px;background:#0065fa;font-size:18px}
 #dbest-tour .dt-vehicle{min-height:78px;gap:9px;padding:7px 9px;margin-bottom:8px;border:1px solid #d7dce4;border-radius:14px;background:#fff}
@@ -418,7 +417,7 @@
   }
   function invoiceView(i) {
     const t=i.itinerary||{};
-    return title('Booking invoice','document')+'<div class="dt-card" id="dt-booking-invoice"><b>'+esc(i.number)+'</b>'+
+    return title('Booking invoice','document')+'<div class="dt-card" id="dt-booking-invoice"><img src="/dbest-logo.png" alt="DBest" style="display:block;width:150px;max-width:100%;height:auto;object-fit:contain"><b>'+esc(i.number)+'</b>'+
       '<p>Booking reference: '+esc(i.bookingId)+'</p><p>Issued: '+esc(new Date(i.issuedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))+'</p>'+
       '<p>'+esc(i.vehicle)+'</p><p>'+esc(t.pickup?.label)+' → '+esc(t.destination?.label)+'</p>'+
       (t.stops||[]).map(p=>'<p>Via '+esc(p.label)+'</p>').join('')+
@@ -430,10 +429,8 @@
       '<p class="muted">Supplier confirmation and final fare may be pending. Tolls, parking and permits may be extra. This booking invoice is not a GST tax invoice.</p></div>';
   }
   function printInvoice() {
-    const card=dialog.querySelector('#dt-booking-invoice');if(!card)return;
-    const w=window.open('','_blank');if(!w){window.print();return;}
-    w.document.write('<!doctype html><html><head><title>DBest Tour Cab booking invoice</title><style>body{font:15px system-ui;padding:24px;color:#172740}.dt-break{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:8px}</style></head><body><h1>DBest Tour Cab</h1>'+card.outerHTML+'</body></html>');
-    w.document.close();w.focus();w.print();
+    if(!window.DBEST_INVOICE_DOC)return error('Invoice viewer is loading. Please retry.');
+    return window.DBEST_INVOICE_DOC.open('tour',{id:state.result?.id},token());
   }
   async function paymentCall(action,id,extra={}) {
     const r=await fetch('/api/razorpay/create-order',{method:'POST',headers:{'Content-Type':'application/json','x-dbest-member-token':token()},body:JSON.stringify({tourBookingAction:action,id,...extra}),signal:AbortSignal.timeout(35000)});
