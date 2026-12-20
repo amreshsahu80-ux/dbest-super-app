@@ -280,6 +280,22 @@ public class MainActivity extends ComponentActivity {
 
     private final class PartnerAlertBridge {
         @android.webkit.JavascriptInterface
+        public void setPushConsent(boolean allow) {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page) && nativePush != null)
+                    nativePush.partnerConsent(allow);
+            });
+        }
+        @android.webkit.JavascriptInterface
+        public void syncAccount() {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page) && nativePush != null)
+                    nativePush.syncPartnerAccount();
+            });
+        }
+        @android.webkit.JavascriptInterface
         public void stop(String id) {
             runOnUiThread(() -> {
                 Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
