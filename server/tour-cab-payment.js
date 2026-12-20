@@ -1,3 +1,4 @@
+const {tourReference}=require('./tour-reference');
 const crypto = require('crypto');
 const BASE = String(process.env.SUPABASE_URL || 'https://ydedmotbacnllkijzmvp.supabase.co').replace(/\/+$/, '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -35,7 +36,7 @@ function invoice(row) {
   if(!row.invoice_number || !row.invoice_issued_at) return null;
   const total=Number(row.estimate?.total||0), paid=['paid','refund_due'].includes(row.payment_status)?Number(row.advance_amount):0;
   const finalTotal=Number(row.confirmed_total||total);
-  return {number:row.invoice_number,issuedAt:row.invoice_issued_at,bookingId:row.id,
+  return {number:row.invoice_number,bookingReference:tourReference(row.id),issuedAt:row.invoice_issued_at,bookingId:row.id,
     vehicle:row.estimate?.label||row.vehicle_key,itinerary:row.itinerary,
     estimatedTotal:total,paid,balance:Math.max(0,Math.round((finalTotal-paid)*100)/100),
     bookingMode:row.booking_mode,paymentStatus:row.payment_status,status:row.status,

@@ -41,7 +41,7 @@ module.exports=function documentRoute(invoiceDetails){
     const result=await load(v.kind,{'x-dbest-member-token':v.token},v.refs);
     if(result.status!==200||!result.data)return res.status(result.status>=400?result.status:404).json({error:'invoice_unavailable'});
     const pdf=await makeInvoicePdf(v.kind,result.data);
-    const ref=String(v.kind==='tour'?result.data.number:result.data.transaction?.id||'receipt').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
+    const ref=String(v.kind==='tour'?(result.data.bookingReference||'tour'):result.data.transaction?.id||'receipt').replace(/[^a-z0-9_-]/gi,'_').slice(0,80);
     res.setHeader('Content-Type','application/pdf');
     res.setHeader('Content-Disposition','attachment; filename="DBest_Invoice_'+ref+'.pdf"');
     res.setHeader('X-Content-Type-Options','nosniff');
@@ -56,7 +56,7 @@ module.exports=function documentRoute(invoiceDetails){
     const result=await load(kind,{'x-dbest-member-token':token},refs);
     if(result.status!==200||!result.data)return res.status(result.status>=400?result.status:404).json({error:'invoice_unavailable'});
     const ticket=seal({kind,token,refs,exp:Date.now()+180000});
-    const reference=kind==='tour'?result.data.number:result.data.transaction?.id;
+    const reference=kind==='tour'?result.data.bookingReference:result.data.transaction?.id;
     return res.status(200).json({url:'/api/marketplace/invoice-details?documentTicket='+encodeURIComponent(ticket),reference});
    }catch(e){return res.status(503).json({error:'invoice_unavailable'})}
   }
