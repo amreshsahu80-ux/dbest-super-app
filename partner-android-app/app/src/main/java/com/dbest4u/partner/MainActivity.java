@@ -128,8 +128,13 @@ public final class MainActivity extends ComponentActivity {
         brand.addView(empty, new LinearLayout.LayoutParams(0, 1, 1));
         TextView partner = txt("PARTNER\nNETWORK", 11, BLUE, true);
         partner.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        brand.addView(partner);
-        spaceWidth(brand, dp(8));
+        // Keep the privacy action reachable on narrow screens and at large font sizes.
+        // The hero already identifies the Partner Network when this redundant label is hidden.
+        if (getResources().getConfiguration().screenWidthDp >= 360
+                && getResources().getConfiguration().fontScale <= 1.15f) {
+            brand.addView(partner);
+            spaceWidth(brand, 8);
+        }
         Button privacyMenu = button("⋮", NAVY, 0xFFF0F4FB);
         privacyMenu.setContentDescription("Account & Privacy");
         privacyMenu.setTextSize(23);
@@ -153,12 +158,12 @@ public final class MainActivity extends ComponentActivity {
         caption.setLineSpacing(dp(2), 1);
         hero.addView(caption);
         page.addView(hero);
-        space(page, 14);
+        space(page, 10);
 
         page.addView(txt("Choose your workspace", 20, NAVY, true));
         space(page, 4);
         page.addView(txt("Real opportunities. Secure access to your existing partner account.", 12, 0xFF627189, false));
-        space(page, 9);
+        space(page, 6);
 
         page.addView(roleCard(
                 "Vendor", "RETAIL · FOOD · PHARMACY",
@@ -177,7 +182,7 @@ public final class MainActivity extends ComponentActivity {
                 "Receive service requests and manage jobs",
                 0xFFB84888, R.drawable.partner_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner"));
-        space(page, 19);
+        space(page, 12);
 
         LinearLayout footer = column();
         footer.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -199,7 +204,7 @@ public final class MainActivity extends ComponentActivity {
     private View roleCard(String title, String category, String summary, int color,
                           int photoResource, String loginPath, String joinPath) {
         LinearLayout card = column();
-        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
         card.setBackground(bordered(Color.WHITE, 0xFFE3E8F0, 20));
         card.setElevation(dp(2));
 
@@ -223,7 +228,7 @@ public final class MainActivity extends ComponentActivity {
         photoFrame.addView(overlay, overlayParams);
         card.addView(photoFrame, new LinearLayout.LayoutParams(-1, dp(60)));
 
-        space(card, 8);
+        space(card, 5);
         LinearLayout titleRow = row();
         titleRow.setPadding(dp(4), 0, dp(4), 0);
         TextView roleTitle = txt(title, 18, NAVY, true);
@@ -235,6 +240,11 @@ public final class MainActivity extends ComponentActivity {
         TextView ready = txt("• DBest Partner", 10, color, true);
         ready.setSingleLine(true);
         // The decorative badge must not squeeze the actual role name off screen.
+        // On compact displays or with enlarged fonts, prioritize the role name.
+        if (getResources().getConfiguration().screenWidthDp < 360
+                || getResources().getConfiguration().fontScale > 1.15f) {
+            ready.setVisibility(View.GONE);
+        }
         ready.setMaxWidth(dp(100));
         ready.setEllipsize(android.text.TextUtils.TruncateAt.END);
         ready.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -244,18 +254,29 @@ public final class MainActivity extends ComponentActivity {
         TextView desc = txt(summary, 12, 0xFF657187, false);
         desc.setPadding(dp(4), 0, dp(4), 0);
         card.addView(desc);
-        space(card, 8);
+        space(card, 5);
 
         LinearLayout actions = row();
         Button workspace = button("Open workspace", Color.WHITE, color);
         workspace.setContentDescription("Open " + title + " workspace");
         workspace.setOnClickListener(v -> openPortal(title, loginPath));
-        actions.addView(workspace, new LinearLayout.LayoutParams(0, dp(48), 1.5f));
-        spaceWidth(actions, 8);
         Button join = button("Join", color, tint(color));
         join.setContentDescription("Join as " + title);
         join.setOnClickListener(v -> openPortal(title + " · Join", joinPath));
-        actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.72f));
+        // Keep both actions readable at accessibility font sizes without
+        // shrinking text or changing the existing workspace/onboarding routes.
+        if (getResources().getConfiguration().fontScale > 1.15f) {
+            actions.setOrientation(LinearLayout.VERTICAL);
+            workspace.setMinHeight(dp(48));
+            join.setMinHeight(dp(48));
+            actions.addView(workspace, new LinearLayout.LayoutParams(-1, -2));
+            space(actions, 4);
+            actions.addView(join, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            actions.addView(workspace, new LinearLayout.LayoutParams(0, dp(48), 1.5f));
+            spaceWidth(actions, 8);
+            actions.addView(join, new LinearLayout.LayoutParams(0, dp(48), 0.72f));
+        }
         card.addView(actions);
         // Make the image/title area actionable without changing the separate Join action.
         // Child buttons retain their own click handlers and routes.
@@ -295,7 +316,7 @@ public final class MainActivity extends ComponentActivity {
             if (partnerTestPush != null) partnerTestPush.connectAccount();
         });
         bar.addView(linkAccount, new LinearLayout.LayoutParams(dp(52), dp(48)));
-        spaceWidth(bar, dp(4));
+        spaceWidth(bar, 4);
         Button home = button("⌂", BLUE, 0xFFEAF0FF);
         home.setTextSize(23);
         home.setContentDescription("Partner home");
