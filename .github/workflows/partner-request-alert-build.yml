@@ -36,13 +36,14 @@ jobs:
           node --check partner-request-sound-v1.js
           node --check partner-alerts-core-v1.js
           node --check dbest-push-client-v1.js
-          node --test tests/partner-request-alerts.test.cjs
+          node --test tests/partner-request-alerts.test.cjs tests/partner-native-home.test.cjs
       - name: Build Partner release bundle
         run: gradle :app:bundleRelease -PdbestPartner=true
       - name: Validate Partner bundle
         run: |
           curl --fail --silent --show-error --location -o /tmp/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
           java -jar /tmp/bundletool.jar build-apks --bundle=app/build/outputs/bundle/release/app-release.aab --output=/tmp/dbest-partner.apks --mode=universal --overwrite
+          python3 ../tests/verify-partner-home-bundle.py app/build/outputs/bundle/release/app-release.aab
       - name: Upload unsigned Partner AAB
         uses: actions/upload-artifact@v4
         with:
