@@ -354,6 +354,7 @@ public class MainActivity extends ComponentActivity {
         if (p == null || view == null) return;
         Uri page = Uri.parse(String.valueOf(view.getUrl()));
         if (!"https".equalsIgnoreCase(page.getScheme()) || !isDbest(page)) return;
+        if (nativePush != null) nativePush.resumePartnerConsent(p.optBoolean("push"));
         view.evaluateJavascript("localStorage.setItem('dbest_partner_consent_v1',"
                 + JSONObject.quote(p.toString()) + ")", null);
     }
@@ -505,6 +506,33 @@ public class MainActivity extends ComponentActivity {
     }
 
     private final class PartnerAlertBridge {
+        @android.webkit.JavascriptInterface
+        public String getPushStatus() {
+            return nativePush == null ? "{}" : nativePush.partnerAlertStatus();
+        }
+        @android.webkit.JavascriptInterface
+        public void prepareLogout() {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if (!"https".equalsIgnoreCase(page.getScheme()) || !isDbest(page) || nativePush == null) return;
+                nativePush.preparePartnerLogout(() -> {
+                    if (webView != null) webView.evaluateJavascript(
+                        "window.dispatchEvent(new Event('dbest-partner-logout-ready'))", null);
+                });
+            });
+        }
+        @android.webkit.JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if (!"https".equalsIgnoreCase(page.getScheme()) || !isDbest(page)) return;
+                try {
+                    Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            });
+        }
         @JavascriptInterface public void savePreferences(String raw) {
             runOnUiThread(() -> {
                 Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
@@ -1061,3 +1089,4 @@ public class MainActivity extends ComponentActivity {
     }
 
 }
+

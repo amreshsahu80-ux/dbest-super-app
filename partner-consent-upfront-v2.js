@@ -90,6 +90,10 @@ function start(){
 function permissionDenied(){
   const p=read();if(!p)return;p.push=false;store(p);syncRole();
 }
-window.DBEST_PARTNER_CONSENT={read,pushAllowed,open:()=>open(true),permissionDenied};
+function enablePush(){
+  const p={...(read()||{}),push:true,wa:!!read()?.wa,marketing:!!read()?.marketing,version:2};
+  store(p);window.DbestNativePartnerAlert?.setPushConsent?.(true);syncRole();
+}
+window.DBEST_PARTNER_CONSENT={read,pushAllowed,open:()=>open(true),permissionDenied,enablePush};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();

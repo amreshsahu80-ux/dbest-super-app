@@ -17,6 +17,7 @@ test('landing links use native home while role links keep their routes',()=>{
     assert.ok(java.includes(route),route);
 });
 test('Partner version increments independently',()=>{
-  assert.match(gradle,/partnerBuild \? 47 : 40/);
-  assert.match(gradle,/partnerBuild \? '1\.0\.35' : '1\.0\.39'/);
+  assert.match(gradle,/partnerBuild \? 48 : 40/);
+  assert.match(gradle,/partnerBuild \? '1\.0\.36' : '1\.0\.39'/);
 });
+
