@@ -6,7 +6,7 @@ const gradle=fs.readFileSync('android-app/app/build.gradle','utf8');
 test('Partner uses the Visual Hub landing and bundled art',()=>{
   for(const label of ['Partner Hub','Partner Success Stories','Partner Offers & Updates'])
     assert.ok(java.includes(label),label);
-  for(const name of ['hub_store','hub_ride','hub_service','spot_vendor','spot_vaahak','spot_service','hub_bell'])
+  for(const name of ['hub_store','hub_ride','hub_service','spot_vendor','spot_vaahak','spot_service'])
     assert.ok(java.includes('R.drawable.'+name),name);
   assert.ok(!java.includes('Your work. Your growth.'));
 });
@@ -21,3 +21,12 @@ test('Partner version increments independently',()=>{
   assert.match(gradle,/partnerBuild \? '1\.0\.36' : '1\.0\.39'/);
 });
 
+
+test('Partner Home shows actual alert consent and permission state and opens settings',()=>{
+  assert.match(java,/homeNotificationStatus\.setOnClickListener\(v -> showPartnerConsent\(true\)\)/);
+  assert.match(java,/boolean optedIn = consent != null && consent\.optBoolean\("push"\)/);
+  assert.match(java,/NotificationManagerCompat\.from\(this\)\.areNotificationsEnabled\(\)/);
+  assert.match(java,/optedIn && allowed \? "On" : "Off"/);
+  assert.match(java,/homeNotificationStatus\.setText\("Alerts\\n" \+ state\)/);
+  assert.match(java,/homeNotificationStatus\.setContentDescription/);
+});
