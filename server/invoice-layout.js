@@ -264,6 +264,15 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
  }else{
   await banner(info.ref,data.transaction?.paymentStatus,data.transaction?.date);
   await section('Payment details',info.rows);
+  for(const p of data.partners||[]){
+   const rows=[['Name',p.name||'Not recorded']];
+   if(p.address)rows.push(['Business address',p.address]);
+   else if(p.serviceArea)rows.push(['Service area',p.serviceArea],['Business address','Not recorded']);
+   else rows.push(['Business address','Not recorded']);
+   if(p.orderId)rows.push(['Order reference',p.orderId]);
+   for(const i of p.items||[])rows.push(['Item',i.name+' x '+i.qty+' - '+String(i.lineTotal)+' INR']);
+   await section(p.role==='Vendor'?'Vendor / Seller':p.role==='Vaahak'?'Vaahak / Delivery partner':'Service partner',rows);
+  }
  }
  await totals();
  if(kind==='tour'){

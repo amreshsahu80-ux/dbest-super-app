@@ -1,3 +1,4 @@
+const {invoicePartners}=require('../../server/invoice-partners');
 const crypto=require('crypto');
 
 const SUPABASE_URL=String(process.env.SUPABASE_URL||'https://ydedmotbacnllkijzmvp.supabase.co').replace(/\/+$/,'');
@@ -12,11 +13,16 @@ async function sb(path){
   const text=await r.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}
   if(!r.ok){const e=new Error((data&&data.message)||('Supabase '+r.status));e.status=r.status;throw e}return data;
 }
-function vendorName(v){return clean(v?.name||v?.business_name||v?.shop_name||v?.vendor_name||v?.businessName||v?.id,180)}
+function vendorName(v){return clean(v?.name||v?.business_name||v?.shop_name||v?.vendor_name||v?.businessName,180)}
 function vendorAddress(v){return clean(v?.address||v?.business_address||v?.pickup_address||v?.full_address||'',500)}
 function vendorCity(v){return clean(v?.city||v?.town||v?.district||'',100)}
 function vendorPin(v){return clean(v?.pincode||v?.pin_code||v?.postal_code||'',20)}
 function prettyCategory(v){const x=clean(v,80).toLowerCase();return ({grocery:'Grocery',restaurant:'Restaurant / Food',medicine:'Medicines / Pharmacy',fashion:'Fashion / Retail',electronics:'Electronics'}[x]||clean(v,80))}
+
+async function deliverInvoice(res,transaction,memberId,order=null,vendors=[],children=[]){
+  const partners=await invoicePartners({sb,transactionId:transaction.id,memberId,children,vendors});
+  return send(res,200,{ok:true,transaction,order,vendors,partners});
+}
 
 async function invoiceDetails(req,res){
   if(req.method!=='POST')return send(res,405,{ok:false,error:'method_not_allowed'});
@@ -52,11 +58,11 @@ async function invoiceDetails(req,res){
       customerName:clean(tx.actor_name,180),memberId:clean(tx.actor_ref,80),amount:num(tx.amount),paymentMethod:clean(tx.payment_mode||meta.razorpay_method||'Online Payment',100),
       paymentStatus:clean(tx.payment_status,80),paymentReference:clean(tx.reference||meta.razorpay_payment_id,160),currency:clean(meta.currency||'INR',10)
     };
-    if(!masterId)return send(res,200,{ok:true,transaction,order:null,vendors:[]});
+    if(!masterId)return await deliverInvoice(res,transaction,memberId);
 
     const masters=await sb('marketplace_master_orders_live?id=eq.'+encodeURIComponent(masterId)+'&select=*&limit=1');
     const m=masters?.[0];
-    if(!m)return send(res,200,{ok:true,transaction,order:null,vendors:[]});
+    if(!m)return await deliverInvoice(res,transaction,memberId);
     if(clean(m.customer_member_id,80)!==memberId)return send(res,403,{ok:false,error:'order_not_owned_by_member'});
 
     const children=await sb('marketplace_orders_live?master_order_id=eq.'+encodeURIComponent(masterId)+'&select=*&order=child_sequence.asc');
@@ -71,7 +77,7 @@ async function invoiceDetails(req,res){
       const v=vm.get(String(c.vendor_id||''))||{};
       const items=(Array.isArray(c.items)?c.items:[]).map(i=>({id:clean(i?.id,100),name:clean(i?.name||i?.title||i?.id,180),qty:Math.max(1,num(i?.qty||i?.quantity)||1),price:num(i?.price),lineTotal:Math.round(num(i?.price)*Math.max(1,num(i?.qty||i?.quantity)||1)*100)/100}));
       const itemSubtotal=Math.round(items.reduce((a,i)=>a+i.lineTotal,0)*100)/100;
-      return {id:clean(c.vendor_id,100),name:vendorName(v)||clean(c.vendor_id,100),address:vendorAddress(v),city:vendorCity(v),pincode:vendorPin(v),category:prettyCategory(c.market_type||v.type||v.category),orderId:clean(c.id,100),items,itemSubtotal,deliveryFee:num(c.delivery_fee),orderTotal:num(c.collect_amount||c.order_value)};
+      return {id:clean(c.vendor_id,100),name:vendorName(v),address:vendorAddress(v),city:vendorCity(v),pincode:vendorPin(v),category:prettyCategory(c.market_type||v.type||v.category),orderId:clean(c.id,100),items,itemSubtotal,deliveryFee:num(c.delivery_fee),orderTotal:num(c.collect_amount||c.order_value)};
     });
     const cats=[...new Set(vendors.map(v=>v.category).filter(Boolean))];
     const order={
@@ -79,7 +85,7 @@ async function invoiceDetails(req,res){
       deliveryAddress:clean(m.delivery_address,500),productSubtotal:num(m.product_subtotal),deliveryFee:num(m.delivery_fee),taxAmount:num(m.tax_amount),totalAmount:num(m.total_amount||transaction.amount),
       paymentMethod:clean(m.payment_method||transaction.paymentMethod,120),paymentStatus:clean(m.payment_status||transaction.paymentStatus,80),status:clean(m.status,120),categories:cats
     };
-    return send(res,200,{ok:true,transaction,order,vendors});
+    return await deliverInvoice(res,transaction,memberId,order,vendors,children||[]);
   }catch(e){console.error('[marketplace invoice-details]',e);return send(res,e.status&&e.status<500?e.status:500,{ok:false,error:'invoice_details_failed'})}
 };
 

@@ -38,7 +38,7 @@ function sections(kind,d){
   ['Payment status',t.paymentStatus],['Payment method',t.paymentMethod],['Payment reference',t.paymentReference]];
  if(o.id)rows.push(['Order',o.id]);
  if(o.deliveryAddress)rows.push(['Delivery address',o.deliveryAddress]);
- for(const v of d.vendors||[]){
+ for(const v of (Array.isArray(d.partners)?[]:(d.vendors||[]))){
   rows.push(['Vendor',v.name],['Vendor order',v.orderId]);
   if(v.address)rows.push(['Vendor address',[v.address,v.city,v.pincode].filter(Boolean).join(', ')]);
   for(const i of v.items||[])rows.push(['Item',i.name+' × '+i.qty+' · '+rupees(i.lineTotal)]);
