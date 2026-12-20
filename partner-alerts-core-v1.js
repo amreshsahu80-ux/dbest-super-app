@@ -2,7 +2,7 @@
 'use strict';
 const VERSION='1.0.3-vaahak-details-fix';
 const path=location.pathname.toLowerCase();
-const role=path.includes('vendor')?'vendor':path.includes('vaahak')?'vaahak':path.includes('servicepartner')?'service':null;
+const role=path.includes('vendor')?'vendor':path.includes('vaahak')?'vaahak':(path.includes('servicepartner')||path.includes('service-partner'))?'service':null;
 if(!role)return;
 const IS_STANDALONE_VAAHAK=role==='vaahak'&&/\/(?:vaahak|vaahak-standalone-v2\.html)\/?$/i.test(location.pathname);
 const SEEN_KEY='dbest_partner_alert_seen_v1_'+role, ENABLE_KEY='dbest_partner_alert_enabled_v1_'+role;
@@ -39,7 +39,7 @@ async function enableAlerts(){unlockAudio();if('Notification' in window&&Notific
 function disableAlerts(){try{localStorage.removeItem(ENABLE_KEY)}catch(_){}updateButton()}
 function updateButton(){let b=document.getElementById('dbestPartnerAlertToggle');if(!b)return;const on=enabled();b.textContent=on?'🔔 Alerts ON':'🔕 Enable Alerts';b.style.background=on?'#176b42':'#1765ff'}
 function installButton(){if(document.getElementById('dbestPartnerAlertToggle'))return;const b=document.createElement('button');b.id='dbestPartnerAlertToggle';b.type='button';b.style.cssText='position:fixed;right:12px;bottom:14px;z-index:2147483645;border:0;border-radius:999px;padding:11px 14px;color:#fff;font:900 13px system-ui;box-shadow:0 9px 28px rgba(0,0,0,.22);cursor:pointer';b.onclick=()=>enabled()?disableAlerts():enableAlerts();document.body.appendChild(b);updateButton()}
-function start(){installButton();document.addEventListener('pointerdown',()=>{if(enabled())unlockAudio()},{once:true,capture:true});observer=new MutationObserver(()=>{queueScan();queueClean()});observer.observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(scan,5000);if(IS_STANDALONE_VAAHAK){setInterval(cleanStandaloneVaahak,1200);setInterval(()=>refreshVaahakDetails(false),12000);setTimeout(cleanStandaloneVaahak,50);setTimeout(cleanStandaloneVaahak,700);setTimeout(()=>refreshVaahakDetails(true),600);const d=document.querySelector('#dash details.details');if(d)d.addEventListener('toggle',()=>{if(d.open)refreshVaahakDetails(true)})}setTimeout(scan,800)}
+function start(){document.addEventListener('pointerdown',()=>{if(enabled())unlockAudio()},{once:true,capture:true});observer=new MutationObserver(()=>{queueScan();queueClean()});observer.observe(document.body,{childList:true,subtree:true,characterData:true});setInterval(scan,5000);if(IS_STANDALONE_VAAHAK){setInterval(cleanStandaloneVaahak,1200);setInterval(()=>refreshVaahakDetails(false),12000);setTimeout(cleanStandaloneVaahak,50);setTimeout(cleanStandaloneVaahak,700);setTimeout(()=>refreshVaahakDetails(true),600);const d=document.querySelector('#dash details.details');if(d)d.addEventListener('toggle',()=>{if(d.open)refreshVaahakDetails(true)})}setTimeout(scan,800)}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 window.DBEST_PARTNER_ALERTS={version:VERSION,role,emit,enable:enableAlerts,disable:disableAlerts,scan,refreshVaahakDetails};
 })();
