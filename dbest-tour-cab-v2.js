@@ -29,7 +29,7 @@
   const token = () => { try { return localStorage.getItem('dbest_member_live_token') || ''; } catch (_) { return ''; } };
   const ist = d => new Date(d.getTime()+330*60000).toISOString().slice(0,16);
   function fresh() {
-    return {step:0,catalog:[],catalogLoading:false,catalogError:'',fromCatalog:true,edit:null,pickupConfirmed:false,pickupPrompt:false,group:'cars',stopEnabled:[],pickup:null,destination:null,stops:[],start:'',end:'',passengers:1,returnToPickup:true,quotes:[],selected:null,requestKey:null,fields:{},error:'',result:null};
+    return {step:0,catalog:[],catalogLoading:false,catalogError:'',fromCatalog:true,edit:null,pickupConfirmed:false,pickupPrompt:false,group:'cars',stopEnabled:[],pickup:null,destination:null,stops:[],start:'',end:'',passengers:1,returnToPickup:true,quotes:[],selected:null,requestKey:null,fields:{},error:'',result:null,invoice:null};
   }
   function styles() {
     if(document.getElementById('dbest-tour-css')) return;
@@ -141,6 +141,7 @@
 #dbest-tour .dt-detail .dt-symbol{width:27px;height:27px;color:#0065fa}
 #dbest-tour .dt-place-head{background:#e4edfb;padding:12px 14px}
 #dbest-tour .dt-foot{flex:none;background:#fafafa;border-top:1px solid #dfe2e6;padding:12px max(14px,calc((100vw - 572px)/2)) max(20px,env(safe-area-inset-bottom))}
+@media print{body *{visibility:hidden!important}#dt-booking-invoice,#dt-booking-invoice *{visibility:visible!important}#dt-booking-invoice{position:fixed;top:0;left:0;width:100%;background:white}}
 #dbest-tour .dt-foot .dt-link{display:block;text-align:left;margin-top:3px;font-size:16px}
 #dbest-tour .dt-primary{min-height:50px;border-radius:14px;background:#0065fa;font-size:18px}
 #dbest-tour .dt-vehicle{min-height:78px;gap:9px;padding:7px 9px;margin-bottom:8px;border:1px solid #d7dce4;border-radius:14px;background:#fff}
@@ -189,7 +190,10 @@
       if(act==='plan'){if(!state.selected)return;ensureDate('start');state.step=1;state.error='';if(!state.pickup){state.edit='pickup';state.pickupPrompt=true;}render();return;}
       if(act==='catalogRetry'){loadCatalog();return;}
       if(act==='review'){state.step=3;state.error='';render();return;}
-      if(act==='request'){submit();return;}
+      if(act==='request'){submit(b.dataset.mode);return;}
+      if(act==='resume'){resumeBooking(state.result);return;}
+      if(act==='historyInvoice'||act==='historyPay'){const r=state.history.find(x=>x.id===b.dataset.id);if(r)resumeBooking(r,act==='historyInvoice');return;}
+      if(act==='printInvoice'){printInvoice();return;}
       if(act==='history'){historyView();return;}
       if(act==='new'){state=fresh();render();loadCatalog();return;}
       if(act==='login'){location.href='/preview-member-login-v2.html?return=%2F';}
@@ -338,16 +342,18 @@
         ['coins','Tolls & parking','Extra at actuals',false],['bed','Night halt',q.days>1?'Included where applicable':'Extra if applicable',q.days>1],['document','State taxes & permits','Extra if applicable',false]];
       body=title('Estimate breakdown','tag')+'<div class="dt-total">'+carImg(q.vehicleKey)+'<div>'+esc(q.label)+' · Estimated total<strong>'+money(q.total)+'</strong></div></div>'+
         rows.map(([sym,label,val,included])=>'<div class="dt-break">'+icon(sym)+'<b>'+esc(label)+'</b><span class="dt-tag '+(included?'included':'')+'">'+(included?'✓ ':'')+esc(val)+'</span></div>').join('')+
-        '<div class="dt-notice">Route '+q.routeKm+' km · '+q.days+' day(s). Final fare subject to supplier confirmation. No payment is collected here.</div>'+
+        '<div class="dt-notice">Route '+q.routeKm+' km · '+q.days+' day(s). Final fare subject to supplier confirmation. Choose zero upfront or a 5% advance to create your booking invoice.</div>'+
         '<div class="dt-card" style="margin-top:12px"><b>Journey</b><p>'+esc(state.pickup.label)+' → '+esc(state.destination.label)+'</p>'+
         trip().stops.map(p=>'<p>Via '+esc(p.label)+'</p>').join('')+
         '<div class="muted">Pickup '+esc(dateLabel(state.start))+' · Drop '+esc(dateLabel(state.end))+' · '+state.passengers+' passengers</div></div>';
-      foot='<button type="button" class="dt-primary" data-act="request">'+icon('calendar')+' Request booking</button>';
+      foot='<button type="button" class="dt-primary" data-act="request" data-mode="zero">Book @ Zero · ₹0 now</button><button type="button" class="dt-link" data-act="request" data-mode="advance_5">Book @ 5% · '+money(Math.round(q.total*5)/100)+' advance</button>';
     } else if(state.step===4) {
-      body=title('Request submitted','check')+'<div class="dt-card"><b>Tour request received</b><p>Awaiting supplier confirmation.</p><div class="muted">Reference '+esc(state.result?.id)+'</div></div>';
-      foot='<button type="button" class="dt-primary" data-act="history">View my tour requests</button>';
+      body=state.invoice?invoiceView(state.invoice):title('Booking payment','document')+'<div class="dt-card"><b>Advance payment pending</b><p>Your invoice will be available after payment is verified.</p><small class="muted">Reference '+esc(state.result?.id)+'</small></div>';
+      foot=state.invoice?'<button type="button" class="dt-primary" data-act="printInvoice">Print invoice</button><button type="button" class="dt-link" data-act="history">My tour requests</button>':
+        '<button type="button" class="dt-primary" data-act="resume">'+(state.result?.booking_mode==='advance_5'?'Continue payment':'View booking invoice')+'</button><button type="button" class="dt-link" data-act="history">My tour requests</button>';
     } else if(state.step===5) {
-      body=title('My tour requests','document')+(state.history||[]).map(r=>'<div class="dt-card"><b>'+esc(r.estimate?.label||r.vehicle_key)+'</b><p>'+esc(r.itinerary?.destination?.label)+'</p><p>'+money(r.confirmed_total||r.estimate?.total)+' · '+esc(String(r.status||'').replaceAll('_',' '))+'</p><small class="muted">'+esc(r.id)+'</small></div>').join('')+
+      body=title('My tour requests','document')+(state.history||[]).map(r=>'<div class="dt-card"><b>'+esc(r.estimate?.label||r.vehicle_key)+'</b><p>'+esc(r.itinerary?.destination?.label)+'</p><p>'+money(r.confirmed_total||r.estimate?.total)+' · '+esc(String(r.status||'').replaceAll('_',' '))+'</p><small class="muted">'+esc(r.id)+'</small>'+
+        (r.invoice_number?'<button type="button" class="dt-link" data-act="historyInvoice" data-id="'+esc(r.id)+'">View booking invoice</button>':r.status==='awaiting_payment'?'<button type="button" class="dt-link" data-act="historyPay" data-id="'+esc(r.id)+'">Continue payment</button>':'')+'</div>').join('')+
         (!(state.history||[]).length?'<p class="muted">No tour requests yet.</p>':'');
       foot='<button type="button" class="dt-primary" data-act="new">Plan another tour</button>';
     }
@@ -410,13 +416,75 @@
       state.requestKey=null;state.edit=null;state.step=chosen?3:2;state.error=chosen?'':'Choose a vehicle with enough seats for your group.';
     }catch(e){state.error=e.message||'Unable to calculate estimates.';}finally{busy=false;render();dialog.querySelector('.dt-body').scrollTop=0;}
   }
-  async function submit() {
-    const q=state.quotes.find(x=>x.vehicleKey===state.selected);if(!q)return;
-    if(!state.requestKey)state.requestKey=crypto.randomUUID();
-    busy=true;const b=dialog.querySelector('[data-act="request"]');b.disabled=true;b.textContent='Submitting…';
-    try {const j=await call({action:'request',itinerary:trip(),vehicleKey:q.vehicleKey,expectedTotal:q.total,requestKey:state.requestKey});state.result=j.request;state.step=4;state.error='';}
-    catch(e){if(e.data?.error==='estimate_changed'&&e.data.quote){state.quotes=state.quotes.map(x=>x.vehicleKey===q.vehicleKey?e.data.quote:x);}state.error=e.message||'Unable to submit.';}
+  function invoiceView(i) {
+    const t=i.itinerary||{};
+    return title('Booking invoice','document')+'<div class="dt-card" id="dt-booking-invoice"><b>'+esc(i.number)+'</b>'+
+      '<p>Booking reference: '+esc(i.bookingId)+'</p><p>Issued: '+esc(new Date(i.issuedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))+'</p>'+
+      '<p>'+esc(i.vehicle)+'</p><p>'+esc(t.pickup?.label)+' → '+esc(t.destination?.label)+'</p>'+
+      (t.stops||[]).map(p=>'<p>Via '+esc(p.label)+'</p>').join('')+
+      '<p>Pickup '+esc(dateLabel(t.start))+' · Drop '+esc(dateLabel(t.end))+' · '+esc(t.passengers)+' passengers</p>'+
+      '<div class="dt-break"><b>Estimated total</b><span>'+money(i.estimatedTotal)+'</span></div>'+
+      '<div class="dt-break"><b>Paid online</b><span>'+money(i.paid)+'</span></div>'+
+      '<div class="dt-break"><b>'+(i.confirmedTotal?'Confirmed balance':'Estimated balance')+'</b><span>'+money(i.balance)+'</span></div>'+
+      '<p>Status: '+esc(String(i.status||'').replaceAll('_',' '))+'</p>'+(i.paymentStatus==='refund_due'?'<p>Advance refund is pending.</p>':'')+
+      '<p class="muted">Supplier confirmation and final fare may be pending. Tolls, parking and permits may be extra. This booking invoice is not a GST tax invoice.</p></div>';
+  }
+  function printInvoice() {
+    const card=dialog.querySelector('#dt-booking-invoice');if(!card)return;
+    const w=window.open('','_blank');if(!w){window.print();return;}
+    w.document.write('<!doctype html><html><head><title>DBest Tour Cab booking invoice</title><style>body{font:15px system-ui;padding:24px;color:#172740}.dt-break{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:8px}</style></head><body><h1>DBest Tour Cab</h1>'+card.outerHTML+'</body></html>');
+    w.document.close();w.focus();w.print();
+  }
+  async function paymentCall(action,id,extra={}) {
+    const r=await fetch('/api/tour-cab-payment',{method:'POST',headers:{'Content-Type':'application/json','x-dbest-member-token':token()},body:JSON.stringify({action,id,...extra}),signal:AbortSignal.timeout(35000)});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Booking payment is unavailable.');return j;
+  }
+  let checkoutLoader;
+  function loadCheckout() {
+    if(window.Razorpay)return Promise.resolve();
+    if(!checkoutLoader)checkoutLoader=new Promise((resolve,reject)=>{
+      const s=document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';s.onload=resolve;
+      s.onerror=()=>{checkoutLoader=null;s.remove();reject(new Error('Unable to load Razorpay checkout.'))};document.head.appendChild(s);
+    });return checkoutLoader;
+  }
+  async function openPayment(id) {
+    const j=await paymentCall('checkout',id);if(j.invoice)return j.invoice;
+    await loadCheckout();const o=j.checkout;
+    if(!o)throw new Error('Checkout is unavailable.');
+    // Native modal dialogs sit above the gateway overlay. Restore the tour dialog afterwards.
+    if(dialog.open)dialog.close();
+    try {
+      const response=await new Promise((resolve,reject)=>{
+        const rz=new window.Razorpay({key:o.keyId,amount:o.amount,currency:o.currency,name:'DBest',description:'Tour Cab 5% advance',order_id:o.orderId,
+          handler:resolve,modal:{ondismiss:()=>reject(new Error('Payment was cancelled. You can resume from My tour requests.'))}});
+        rz.on('payment.failed',r=>{rz.close();reject(new Error(r?.error?.description||'Payment failed. Please retry.'))});rz.open();
+      });
+      const v=await paymentCall('verify',id,{paymentId:response.razorpay_payment_id,orderId:response.razorpay_order_id,signature:response.razorpay_signature});
+      return v.invoice;
+    } finally {if(!dialog.open)dialog.showModal();}
+  }
+  async function resumeBooking(r,invoiceOnly=false) {
+    if(!r?.id||busy)return;busy=true;state.result=r;state.invoice=null;state.step=4;state.error='';render();
+    try {
+      const i=invoiceOnly||r.invoice_number||r.booking_mode==='zero'?(await paymentCall('invoice',r.id)).invoice:await openPayment(r.id);
+      if(i)state.invoice=i;
+    }catch(e){state.error=e.message||'Please retry from My tour requests.';}
     finally{busy=false;render();dialog.querySelector('.dt-body').scrollTop=0;}
+  }
+  async function submit(mode) {
+    const q=state.quotes.find(x=>x.vehicleKey===state.selected);if(!q||busy||!['zero','advance_5'].includes(mode))return;
+    if(!state.requestKey)state.requestKey=crypto.randomUUID();
+    busy=true;dialog.querySelectorAll('[data-act="request"]').forEach(b=>b.disabled=true);
+    try {
+      const j=await call({action:'request',itinerary:trip(),vehicleKey:q.vehicleKey,expectedTotal:q.total,requestKey:state.requestKey,bookingMode:mode});
+      state.result=j.request;state.step=4;state.error='';state.invoice=null;
+    }catch(e){if(e.data?.error==='estimate_changed'&&e.data.quote){state.quotes=state.quotes.map(x=>x.vehicleKey===q.vehicleKey?e.data.quote:x);state.requestKey=null;}state.error=e.message||'Unable to submit.';}
+    finally{busy=false;render();dialog.querySelector('.dt-body').scrollTop=0;}
+    if(state.step===4&&state.result) {
+      // Only open checkout for the option the customer explicitly chose.
+      if(state.result.booking_mode==='advance_5'&&mode!=='advance_5'){state.error='An earlier booking is awaiting payment. Review it before continuing.';render();return;}
+      await resumeBooking(state.result,state.result.booking_mode==='zero');
+    }
   }
   async function historyView() {
     busy=true;
