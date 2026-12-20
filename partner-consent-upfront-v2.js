@@ -8,7 +8,7 @@ const home=/^\/partner(?:-onboarding(?:\.html)?)?\/?$/.test(path);
 let dialog, saving=false, syncing=false, lastIdentity='', retryAt=0;
 function read(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(_){return null}}
 function pushAllowed(){return read()?.push===true}
-function store(p){localStorage.setItem(KEY,JSON.stringify(p));lastIdentity='';retryAt=0}
+function store(p){localStorage.setItem(KEY,JSON.stringify(p));window.DbestNativePartnerAlert?.savePreferences?.(JSON.stringify(p));lastIdentity='';retryAt=0}
 function open(settings=false){
   if(dialog?.open)return;
   if(!dialog){
@@ -84,7 +84,7 @@ function start(){
     b.onclick=()=>open(true);document.body.append(b);
   }
   // Only the Partner welcome screen asks automatically. Direct role links never interrupt the user.
-  if(home&&!read())setTimeout(()=>{if(!read())open(false)},350);
+  if(home&&!window.DbestNativePartnerAlert&&!read())setTimeout(()=>{if(!read())open(false)},350);
   if(role){syncRole();setInterval(syncRole,3000)}
 }
 function permissionDenied(){
