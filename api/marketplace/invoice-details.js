@@ -18,7 +18,7 @@ function vendorCity(v){return clean(v?.city||v?.town||v?.district||'',100)}
 function vendorPin(v){return clean(v?.pincode||v?.pin_code||v?.postal_code||'',20)}
 function prettyCategory(v){const x=clean(v,80).toLowerCase();return ({grocery:'Grocery',restaurant:'Restaurant / Food',medicine:'Medicines / Pharmacy',fashion:'Fashion / Retail',electronics:'Electronics'}[x]||clean(v,80))}
 
-module.exports=async function handler(req,res){
+async function invoiceDetails(req,res){
   if(req.method!=='POST')return send(res,405,{ok:false,error:'method_not_allowed'});
   if(!SERVICE_KEY)return send(res,503,{ok:false,error:'server_persistence_not_configured'});
   try{
@@ -82,3 +82,5 @@ module.exports=async function handler(req,res){
     return send(res,200,{ok:true,transaction,order,vendors});
   }catch(e){console.error('[marketplace invoice-details]',e);return send(res,e.status&&e.status<500?e.status:500,{ok:false,error:'invoice_details_failed'})}
 };
+
+module.exports=require('../../server/invoice-document-route')(invoiceDetails);
