@@ -1,3 +1,4 @@
+const {tourInvoiceTerms}=require('./tour-invoice-terms');
 const fs=require('fs');
 const path=require('path');
 const {PDFDocument,StandardFonts,rgb}=require('pdf-lib');
@@ -144,6 +145,34 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
    if(i<items.length)await addPage();
   }
  }
+ async function bulletSection(title,entries){
+  const items=[];
+  for(const entry of entries||[]){
+   const ls=await lines(entry,CW-51,10);
+   if(ls.length)items.push({ls,h:Math.max(20,ls.length*14+5)});
+  }
+  const fullHeight=43+items.reduce((sum,it)=>sum+it.h,0);
+  if(fullHeight<=H-168&&!ensureSpace(fullHeight+14))await addPage();
+  let i=0;
+  while(i<items.length){
+   await space(60);
+   let end=i,total=34;
+   while(end<items.length&&ensureSpace(total+items[end].h+9)){total+=items[end].h;end++;}
+   if(end===i){await addPage();continue;}
+   round(M,y,CW,total+9,P.white,P.line);
+   rect(M+1,y+9,3,total-9,P.cyan);
+   await text(title+(i?' (continued)':''),M+13,y+8,10,P.navy,true);
+   rule(M+13,y+27,CW-26);
+   let ry=y+32;
+   for(let j=i;j<end;j++){
+    await text(String(j+1).padStart(2,'0'),M+13,ry+1,8,P.cyan,true);
+    for(let k=0;k<items[j].ls.length;k++)await text(items[j].ls[k],M+40,ry+k*14,10,P.ink);
+    ry+=items[j].h;
+   }
+   y+=total+20;i=end;
+   if(i<items.length)await addPage();
+  }
+ }
  async function totals(){
   const height=32+info.totals.length*25+9;
   await space(height+8);round(M,y,CW,height,P.lightCyan,P.cyan);
@@ -183,10 +212,18 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
   await section('Payment details',info.rows);
  }
  await totals();
- const notes=await lines(info.note,CW-8,9);
- await space(notes.length*13+27);
- await text('NOTES',M+3,y,8,P.cyan,true);y+=14;
- for(const l of notes){await text(l,M+3,y,9,P.muted);y+=13;}
+ if(kind==='tour'){
+  const terms=data.terms||tourInvoiceTerms(data.estimate);
+  await bulletSection('Inclusions',terms.inclusions);
+  await bulletSection('Exclusions',terms.exclusions);
+  await bulletSection('Terms and conditions',terms.conditions);
+ }
+ if(kind!=='tour'){
+  const notes=await lines(info.note,CW-8,9);
+  await space(notes.length*13+27);
+  await text('NOTES',M+3,y,8,P.cyan,true);y+=14;
+  for(const l of notes){await text(l,M+3,y,9,P.muted);y+=13;}
+ }
  for(let i=0;i<pages.length;i++){
   page=pages[i];rule(M,H-34,CW,P.line);
   await text('DBest  |  Sarwashresth Services OPC Pvt. Ltd.',M,H-27,8,P.muted);

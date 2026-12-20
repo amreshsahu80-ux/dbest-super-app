@@ -1,3 +1,4 @@
+const {tourInvoiceTerms}=require('./tour-invoice-terms');
 const {tourReference}=require('./tour-reference');
 const crypto = require('crypto');
 const BASE = String(process.env.SUPABASE_URL || 'https://ydedmotbacnllkijzmvp.supabase.co').replace(/\/+$/, '');
@@ -39,7 +40,7 @@ function invoice(row) {
   return {number:row.invoice_number,bookingReference:tourReference(row.id),issuedAt:row.invoice_issued_at,bookingId:row.id,
     vehicle:row.estimate?.label||row.vehicle_key,itinerary:row.itinerary,
     estimatedTotal:total,paid,balance:Math.max(0,Math.round((finalTotal-paid)*100)/100),
-    bookingMode:row.booking_mode,paymentStatus:row.payment_status,status:row.status,
+    bookingMode:row.booking_mode,paymentStatus:row.payment_status,status:row.status,terms:tourInvoiceTerms(row.estimate),
     confirmedTotal:row.confirmed_total||null};
 }
 async function settle(row, payment) {

@@ -427,6 +427,9 @@
   }
   function invoiceView(i) {
     const t=i.itinerary||{};
+    const terms=i.terms||{};
+    const termCard=(title,entries)=>Array.isArray(entries)&&entries.length?'<div class="dt-card"><b>'+esc(title)+'</b><ul style="margin:8px 0 0;padding-left:20px">'+entries.map(v=>'<li style="margin:5px 0">'+esc(v)+'</li>').join('')+'</ul></div>':'';
+
     return title('Booking invoice','document')+'<div class="dt-card" id="dt-booking-invoice"><img src="/dbest-logo.png" alt="DBest" style="display:block;width:150px;max-width:100%;height:auto;object-fit:contain"><b>Booking ref: '+esc(i.bookingReference||tourReference(i.bookingId)||'Unavailable')+'</b>'+
       '<p>Issued: '+esc(new Date(i.issuedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))+'</p>'+
       '<p>'+esc(i.vehicle)+'</p><p>'+esc(t.pickup?.label)+' → '+esc(t.destination?.label)+'</p>'+
@@ -436,7 +439,8 @@
       '<div class="dt-break"><b>Paid online</b><span>'+money(i.paid)+'</span></div>'+
       '<div class="dt-break"><b>'+(i.confirmedTotal?'Confirmed balance':'Estimated balance')+'</b><span>'+money(i.balance)+'</span></div>'+
       '<p>Status: '+esc(String(i.status||'').replaceAll('_',' '))+'</p>'+(i.paymentStatus==='refund_due'?'<p>Advance refund is pending.</p>':'')+
-      '<p class="muted">Supplier confirmation and final fare may be pending. Tolls, parking and permits may be extra. This booking invoice is not a GST tax invoice.</p></div>';
+      '<p class="muted">Supplier confirmation and final fare may be pending. Tolls, parking and permits may be extra. This booking invoice is not a GST tax invoice.</p></div>'+
+      termCard('Inclusions',terms.inclusions)+termCard('Exclusions',terms.exclusions)+termCard('Terms and conditions',terms.conditions);
   }
   function printInvoice() {
     if(!window.DBEST_INVOICE_DOC)return error('Invoice viewer is loading. Please retry.');
