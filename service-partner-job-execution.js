@@ -6,6 +6,7 @@ if(!BASE||!KEY)return;
 const ENDPOINT=BASE+'/functions/v1/hyperlocal-job-execution-live';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const text=v=>String(v??'').trim();
+const jobIds=new Map();
 const notify=m=>{try{typeof toast==='function'?toast(m):alert(m)}catch(_){alert(m)}};
 function authHeaders(){
  const h={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
@@ -54,6 +55,7 @@ async function render(){
  box.innerHTML='<h3>🧰 Live Job Execution</h3><div class="notice">Loading assigned jobs…</div>';
  try{
    const d=await api({action:'list'}),jobs=Array.isArray(d.jobs)?d.jobs:[];
+   jobIds.clear();jobs.forEach(j=>jobIds.set(text(j.transaction_id),text(j.id)));
    box.innerHTML=`<h3>🧰 Live Job Execution</h3><div class="notice"><b>${jobs.filter(j=>!['Completed','Cancelled'].includes(text(j.status))).length}</b> active job(s) • Accept → Start Service → Complete Service</div>${jobs.length?`<div class="ownerQueue">${jobs.map(jobCard).join('')}</div>`:'<div class="notice">No assigned jobs yet. Keep your availability ON to receive nearby requests.</div>'}`;
    hideLegacyList();lastRenderedAt=Date.now();return true;
  }catch(e){
@@ -64,7 +66,7 @@ async function render(){
 async function act(transactionId,step){
  if(step==='reject'&&!window.confirm('Decline this service request?'))return null;
  const labels={reject:'Declining job…',accept:'Accepting job…',start:'Starting service…',complete:'Completing service…'};notify(labels[step]||'Updating job…');
- try{const d=await api({action:'job_action',transactionId,step});if(step==='accept'||step==='reject'){try{window.DBestPartnerAlerts?.postMessage(String(transactionId))}catch(_){}}notify(step==='reject'?'Job declined.':step==='accept'?'Job accepted.':step==='start'?'Service marked In Progress.':'Service completed successfully.');await render();return d}catch(e){const map={invalid_job_transition:'This job status has already changed. Refresh and retry.',assigned_job_not_found:'This job is no longer assigned to this account.',owner_approval_required:'Owner approval is required before executing jobs.',super_admin_operational_hold:'This account is currently on operational hold.'};notify(map[e.message]||('Job update failed: '+e.message));await render();return null}
+ try{const d=await api({action:'job_action',transactionId,step});if(step==='accept'||step==='reject'){try{window.DBestPartnerAlerts?.postMessage(String(transactionId),jobIds.get(text(transactionId)))}catch(_){}}notify(step==='reject'?'Job declined.':step==='accept'?'Job accepted.':step==='start'?'Service marked In Progress.':'Service completed successfully.');await render();return d}catch(e){const map={invalid_job_transition:'This job status has already changed. Refresh and retry.',assigned_job_not_found:'This job is no longer assigned to this account.',owner_approval_required:'Owner approval is required before executing jobs.',super_admin_operational_hold:'This account is currently on operational hold.'};notify(map[e.message]||('Job update failed: '+e.message));await render();return null}
 }
 let timer;
 function schedule(){if(Date.now()-lastRenderedAt<400)return;clearTimeout(timer);timer=setTimeout(render,140)}
