@@ -17,8 +17,7 @@ const tourBookingHandler=require('../../server/tour-cab-payment');
 const originalCreateOrder=module.exports;
 module.exports=async function routeCreateOrder(req,res) {
   if(req.body && typeof req.body==='object' && Object.prototype.hasOwnProperty.call(req.body,'tourBookingAction')) {
-    req.body={...req.body,action:req.body.tourBookingAction};
-    return tourBookingHandler(req,res);
+    return tourBookingHandler({method:req.method,headers:req.headers,body:{...req.body,action:req.body.tourBookingAction}},res);
   }
   return originalCreateOrder(req,res);
 };
