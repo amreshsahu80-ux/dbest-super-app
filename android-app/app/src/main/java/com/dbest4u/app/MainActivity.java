@@ -283,8 +283,11 @@ public class MainActivity extends ComponentActivity {
         bar.setBackgroundColor(0xFFF5F7FC);
         Button back = button("‹", NAVY, 0xFFE7EDF8);
         back.setTextSize(24);
-        back.setContentDescription("Return to Partner Home");
-        back.setOnClickListener(v -> showPartnerHome());
+        back.setContentDescription("Go back");
+        back.setOnClickListener(v -> {
+            if (webView.canGoBack()) webView.goBack();
+            else showPartnerHome();
+        });
         bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(44)));
         spaceWidth(bar, 10);
         TextView title = txt("DBest Partner workspace", 16, NAVY, true);
@@ -292,6 +295,12 @@ public class MainActivity extends ComponentActivity {
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         bar.setTag(title);
+        spaceWidth(bar, 6);
+        Button home = button("Home", NAVY, 0xFFE7EDF8);
+        home.setTextSize(12);
+        home.setContentDescription("Return to Partner Home");
+        home.setOnClickListener(v -> showPartnerHome());
+        bar.addView(home, new LinearLayout.LayoutParams(dp(64), dp(44)));
         return bar;
     }
 
