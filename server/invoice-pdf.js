@@ -33,8 +33,9 @@ function sections(kind,d){
    note:'Booking invoice. Supplier confirmation and final charges may be pending. This is not a GST tax invoice.'};
  }
  const t=d.transaction||{},o=d.order||{};
- const rows=[['Transaction',t.id],['Date',date(t.date)],['Customer',t.customerName],
-  ['Member',t.memberId],['Service',[t.section,t.subsection].filter(Boolean).join(' / ')],
+ const customer=d.customerDetails||{};
+ const rows=[['Transaction',t.id],['Date',date(t.date)],['Customer',customer.name||t.customerName],
+  ['Mobile',customer.mobile],['Email',customer.email],['Ordering member',t.memberId],['Service',[t.section,t.subsection].filter(Boolean).join(' / ')],
   ['Payment status',t.paymentStatus],['Payment method',t.paymentMethod],['Payment reference',t.paymentReference]];
  if(o.id)rows.push(['Order',o.id]);
  if(o.deliveryAddress)rows.push(['Delivery address',o.deliveryAddress]);

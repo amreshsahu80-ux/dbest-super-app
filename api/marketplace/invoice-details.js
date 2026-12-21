@@ -19,9 +19,19 @@ function vendorCity(v){return clean(v?.city||v?.town||v?.district||'',100)}
 function vendorPin(v){return clean(v?.pincode||v?.pin_code||v?.postal_code||'',20)}
 function prettyCategory(v){const x=clean(v,80).toLowerCase();return ({grocery:'Grocery',restaurant:'Restaurant / Food',medicine:'Medicines / Pharmacy',fashion:'Fashion / Retail',electronics:'Electronics'}[x]||clean(v,80))}
 
-async function deliverInvoice(res,transaction,memberId,order=null,vendors=[],children=[]){
-  const partners=await invoicePartners({sb,transactionId:transaction.id,memberId,children,vendors});
-  return send(res,200,{ok:true,transaction,order,vendors,partners});
+async function invoiceCustomer(memberId,master,transaction){
+  const saved=master?.order_summary?.invoiceRecipient;
+  const cleanContact=o=>({name:clean(o?.name,120),mobile:clean(o?.mobile,30),email:clean(o?.email,254)});
+  if(saved&&typeof saved==='object')return cleanContact(saved);
+  const rows=await sb('onboarding_records?kind=eq.member&external_id=eq.'+encodeURIComponent(memberId)+'&deleted_at=is.null&select=name,mobile,email&order=updated_at.desc&limit=1');
+  const p=rows?.[0]||{};
+  return cleanContact({name:master?.customer_name||p.name||transaction.customerName,
+   mobile:master?.customer_mobile||p.mobile,email:master?.customer_email||p.email});
+}
+
+async function deliverInvoice(res,transaction,memberId,order=null,vendors=[],children=[],master=null){
+  const [partners,customerDetails]=await Promise.all([invoicePartners({sb,transactionId:transaction.id,memberId,children,vendors}),invoiceCustomer(memberId,master,transaction)]);
+  return send(res,200,{ok:true,transaction,order,vendors,partners,customerDetails});
 }
 
 async function invoiceDetails(req,res){
@@ -85,7 +95,7 @@ async function invoiceDetails(req,res){
       deliveryAddress:clean(m.delivery_address,500),productSubtotal:num(m.product_subtotal),deliveryFee:num(m.delivery_fee),taxAmount:num(m.tax_amount),totalAmount:num(m.total_amount||transaction.amount),
       paymentMethod:clean(m.payment_method||transaction.paymentMethod,120),paymentStatus:clean(m.payment_status||transaction.paymentStatus,80),status:clean(m.status,120),categories:cats
     };
-    return await deliverInvoice(res,transaction,memberId,order,vendors,children||[]);
+    return await deliverInvoice(res,transaction,memberId,order,vendors,children||[],m);
   }catch(e){console.error('[marketplace invoice-details]',e);return send(res,e.status&&e.status<500?e.status:500,{ok:false,error:'invoice_details_failed'})}
 };
 
