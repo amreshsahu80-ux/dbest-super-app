@@ -30,3 +30,10 @@ test('Partner Home shows actual alert consent and permission state and opens set
   assert.match(java,/homeNotificationStatus\.setText\("Alerts\\n" \+ state\)/);
   assert.match(java,/homeNotificationStatus\.setContentDescription/);
 });
+
+test('workspace Back follows history and Home returns directly to native landing',()=>{
+  assert.match(java,/back\.setOnClickListener\(v -> \{\s*if \(webView\.canGoBack\(\)\) webView\.goBack\(\);\s*else showPartnerHome\(\);\s*\}\);/);
+  assert.match(java,/home\.setOnClickListener\(v -> showPartnerHome\(\)\);/);
+  assert.match(java,/clearPartnerHistory = true;/);
+  assert.match(java,/partnerHeader\.setVisibility\(View\.GONE\);/);
+});
