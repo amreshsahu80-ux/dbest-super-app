@@ -37,3 +37,12 @@ test('workspace Back follows history and Home returns directly to native landing
   assert.match(java,/clearPartnerHistory = true;/);
   assert.match(java,/partnerHeader\.setVisibility\(View\.GONE\);/);
 });
+
+ test('Partner native landing hides web content and native floating notification dock',()=>{
+  const push=fs.readFileSync('android-app/app/src/main/java/com/dbest4u/app/NativePushController.java','utf8');
+  const refresh=push.split('public void refreshVisibility()')[1].split('// The website')[0];
+  assert.match(refresh,/com\.dbest4u\.partner/);
+  assert.match(refresh,/dock\.setVisibility\(View\.GONE\);[\s\S]*?whatsappProxy\.setVisibility\(View\.INVISIBLE\);/);
+  const home=java.split('private void showPartnerHome()')[1].split('private JSONObject partnerConsent()')[0];
+  assert.match(home,/webView\.setVisibility\(View\.GONE\);/);
+});
