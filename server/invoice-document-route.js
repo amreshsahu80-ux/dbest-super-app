@@ -26,6 +26,7 @@ module.exports=function documentRoute(invoiceDetails){
    const r=await capture(require('./tour-cab-payment'),headers,{action:'invoice',id:refs.id});
    return {status:r.status,data:r.data?.invoice};
   }
+  if(kind==='ride')return require('./ride-invoice').loadRide(headers['x-dbest-member-token'],refs.id);
   if(kind==='transaction'){
    const r=await capture(invoiceDetails,headers,{transactionId:refs.transactionId,orderId:refs.orderId});
    return {status:r.status,data:r.data};
@@ -50,7 +51,7 @@ module.exports=function documentRoute(invoiceDetails){
   }
   if(req.method==='POST'&&req.body?.documentAction==='ticket'){
    const kind=String(req.body.kind||''),token=String(req.headers['x-dbest-member-token']||'').trim();
-   if(!token||token.length>512||!['tour','transaction'].includes(kind))return res.status(400).json({error:'invalid_invoice_request'});
+   if(!token||token.length>512||!['tour','transaction','ride'].includes(kind))return res.status(400).json({error:'invalid_invoice_request'});
    const refs={id:String(req.body.id||'').slice(0,120),transactionId:String(req.body.transactionId||'').slice(0,120),orderId:String(req.body.orderId||'').slice(0,120)};
    try{
     const result=await load(kind,{'x-dbest-member-token':token},refs);

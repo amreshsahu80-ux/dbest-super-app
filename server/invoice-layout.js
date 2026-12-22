@@ -17,9 +17,9 @@ function localTime(v){
  return Number.isNaN(+d)?s:d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
 }
 async function renderInvoice({kind,data,info,assets,fontFiles,script}){
- const H=kind==='tour'?12000:A4H;
+ const H=(kind==='tour'||kind==='ride')?12000:A4H;
  const pdf=await PDFDocument.create();pdf.registerFontkit(fontkit);
- pdf.setTitle(kind==='tour'?'DBest Tour Cab Booking Invoice':'DBest Payment Invoice');
+ pdf.setTitle(kind==='tour'?'DBest Tour Cab Booking Invoice':kind==='ride'?'DBest Cab Ride Invoice':'DBest Payment Invoice');
  pdf.setAuthor('Sarwashresth Services OPC Pvt. Ltd.');
  const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
  const fonts={};
@@ -84,8 +84,8 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
   page.drawImage(logo,{x:M+6,y:H-21-(45+lh)/2,width:lw,height:lh});
   await text('Sarwashresth Services',M+86,22,11,P.white,true);
   await text('OPC Pvt. Ltd. (DBest)',M+86,37,11,P.white,true);
-  await text(kind==='tour'?'TRAVEL SERVICES':'PAYMENT SERVICES',M+86,56,7,col('a9d4e6'),true);
-  const title=kind==='tour'?'BOOKING INVOICE':'PAYMENT INVOICE';
+  await text((kind==='tour'||kind==='ride')?'TRAVEL SERVICES':'PAYMENT SERVICES',M+86,56,7,col('a9d4e6'),true);
+  const title=kind==='tour'?'BOOKING INVOICE':kind==='ride'?'RIDE INVOICE':'PAYMENT INVOICE';
   await text(title,R-await width(title,13,true),23,13,P.white,true);
   const sub='CUSTOMER COPY';
   await text(sub,R-await width(sub,8,true),44,8,col('8bd7ef'),true);
@@ -230,7 +230,7 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
  async function totals(){
   const height=32+info.totals.length*25+9;
   await space(height+8);round(M,y,CW,height,P.lightCyan,P.cyan);
-  await text(kind==='tour'?'FARE SUMMARY':'PAYMENT SUMMARY',M+14,y+9,9,P.cyan,true);
+  await text((kind==='tour'||kind==='ride')?'FARE SUMMARY':'PAYMENT SUMMARY',M+14,y+9,9,P.cyan,true);
   for(let i=0;i<info.totals.length;i++){
    const [label,value]=info.totals[i],ry=y+29+i*25;
    if(i===info.totals.length-1)rule(M+14,ry-3,CW-28,P.line);
@@ -263,15 +263,15 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
   ]);
  }else{
   await banner(info.ref,data.transaction?.paymentStatus,data.transaction?.date);
-  await section('Payment details',info.rows);
+  await section(kind==='ride'?'Ride details':'Payment details',info.rows);
   for(const p of data.partners||[]){
    const rows=[['Name',p.name||'Not recorded']];
    if(p.address)rows.push(['Business address',p.address]);
    else if(p.serviceArea)rows.push(['Service area',p.serviceArea],['Business address','Not recorded']);
    else rows.push(['Business address','Not recorded']);
-   if(p.orderId)rows.push(['Order reference',p.orderId]);
+   if(p.orderId)rows.push([kind==='ride'?'Vehicle':'Order reference',p.orderId]);
    for(const i of p.items||[])rows.push(['Item',i.name+' x '+i.qty+' - '+String(i.lineTotal)+' INR']);
-   await section(p.role==='Vendor'?'Vendor / Seller':p.role==='Vaahak'?'Vaahak / Delivery partner':'Service partner',rows);
+   await section(p.role==='Vendor'?'Vendor / Seller':p.role==='Vaahak'?(kind==='ride'?'Vaahak / Ride partner':'Vaahak / Delivery partner'):'Service partner',rows);
   }
  }
  await totals();
@@ -285,7 +285,7 @@ async function renderInvoice({kind,data,info,assets,fontFiles,script}){
   await text('NOTES',M+3,y,8,P.cyan,true);y+=14;
   for(const l of notes){await text(l,M+3,y,9,P.muted);y+=13;}
  }
- if(kind==='tour'){
+ if(kind==='tour'||kind==='ride'){
   // Fit the complete voucher into one A4 page, including unusually long itineraries.
   const height=y+8,scale=Math.min(1,(A4H-42)/height);
   const out=await PDFDocument.create();

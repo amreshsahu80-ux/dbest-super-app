@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const V='20261221-invoice-customer-v1';
+const V='20261222-cab-invoice-v1';
 if(window.DBEST_PERFORMANCE_BOOTSTRAP?.version===V)return;
 
 const EARLY=['cab-entry-capture-final-v1.js','ux-performance-bridge.js'];
