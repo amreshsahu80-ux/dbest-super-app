@@ -32,6 +32,17 @@ function sections(kind,d){
    ['Paid online',rupees(d.paid)],['Balance',rupees(d.balance)]],
    note:'Booking invoice. Supplier confirmation and final charges may be pending. This is not a GST tax invoice.'};
  }
+ if(kind==='ride'){
+  const t=d.transaction||{},c=d.customerDetails||{};
+  return {title:'Cab ride invoice',ref:t.id,rows:[
+   ['Completed',date(t.date)],['Customer',c.name],['Mobile',c.mobile],['Email',c.email],
+   ['Vehicle',t.vehicle],['Pickup',t.pickup],['Drop',t.drop],
+   ['Distance',t.distance?Number(t.distance).toFixed(1)+' km':''],
+   ['Ride status','Completed'],['Payment method',t.paymentMethod||'Not recorded'],
+   ['Payment status',t.paymentStatus||'Not recorded']],
+   totals:[['Ride fare',rupees(t.amount)]],
+   note:'Generated from the completed DBest ride record. Toll and parking charges may be additional where applicable. This is not a GST tax invoice.'};
+ }
  const t=d.transaction||{},o=d.order||{};
  const customer=d.customerDetails||{};
  const rows=[['Transaction',t.id],['Date',date(t.date)],['Customer',customer.name||t.customerName],
