@@ -12,8 +12,8 @@ const IMG={
 };
 // Vehicle amounts are populated from the owner-configured Cab tariff.
 const VEH=[
- {id:'bike',name:'Bike',seats:1,base:4,km:3,min:4},
- {id:'auto',name:'Auto/E-Rickshaw',seats:3,base:20,km:6,min:20},
+ {id:'bike',name:'Bike',seats:1,base:4,km:5.5,min:4},
+ {id:'auto',name:'Auto/E-Rickshaw',seats:3,base:20,km:11.1,min:20},
  {id:'sedan',name:'Sedan',seats:4,base:70,km:18,min:100},
  {id:'suv',name:'SUV',seats:6,base:105,km:23,min:160}
 ];

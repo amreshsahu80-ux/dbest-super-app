@@ -4,7 +4,7 @@ const part=(a,b)=>{const i=cab.indexOf(a),j=cab.indexOf(b,i);assert.ok(i>=0&&j>i
 test('23.9 km uses the agreed one-way tariff and platform fee',()=>{
  const ctx={window:{addEventListener(){}},localStorage:{getItem:()=>null},S:{mode:'ride',tripType:'oneway',route:{km:23.9},nightHalt:false}};
  vm.createContext(ctx);vm.runInContext(part('const VEH=[','const S=')+part('function fare(v){','// No confirmed online')+';globalThis.result=VEH.map(fare)',ctx);
- assert.deepEqual(Array.from(ctx.result),[91,178,515,670]);
+ assert.deepEqual(Array.from(ctx.result),[150,300,515,670]);
 });
 test('Cab navigation has one labelled control at each edge',()=>{
  assert.match(cab,/cab6AccessibleNav/);
