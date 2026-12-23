@@ -288,7 +288,7 @@ public class MainActivity extends ComponentActivity {
             if (webView.canGoBack()) webView.goBack();
             else showPartnerHome();
         });
-        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         spaceWidth(bar, 10);
         TextView title = txt("DBest Partner workspace", 16, NAVY, true);
         title.setSingleLine(true);
@@ -300,7 +300,7 @@ public class MainActivity extends ComponentActivity {
         home.setTextSize(12);
         home.setContentDescription("Return to Partner Home");
         home.setOnClickListener(v -> showPartnerHome());
-        bar.addView(home, new LinearLayout.LayoutParams(dp(64), dp(44)));
+        bar.addView(home, new LinearLayout.LayoutParams(dp(64), dp(48)));
         return bar;
     }
 
