@@ -19,12 +19,40 @@ Deno.serve(async(req:Request)=>{
   const got=String(req.headers.get('apikey')||'').trim(),legacy=String(Deno.env.get('SUPABASE_ANON_KEY')||'').trim();let clientOk=!!got&&!!legacy&&got===legacy;
   if(!clientOk){try{const x=JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS')||'{}');clientOk=Object.values(x||{}).some((v:any)=>String(v)===got)}catch(_){clientOk=got.startsWith('sb_publishable_')}}if(!clientOk)return json({error:'invalid_project_client'},401);
   const sb=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}}),b=await req.json().catch(()=>({}));
-  if(String(b.action||'public_catalog')!=='public_catalog')return json({error:'unknown_action'},400);
+  const action=String(b.action||'public_catalog');if(!['public_catalog','public_search'].includes(action))return json({error:'unknown_action'},400);
   const marketType=String(b.marketType||'').trim().toLowerCase(),vendorId=String(b.vendorId||'').trim(),hasLoc=finite(b.customerLat)&&finite(b.customerLng),customerLat=Number(b.customerLat),customerLng=Number(b.customerLng);
   const {data:rrow}=await sb.from('app_settings').select('value').eq('key','marketplace_service_radius_km').maybeSingle();
   const cfg:any={...(rrow?.value||{}),restaurant_km:15,grocery_km:10,medicine_km:15,digital_unrestricted:true};
   let vq=sb.from('marketplace_vendors_live').select('id,name,type,city,lat,lng,profile_meta').eq('owner_approval','Approved').eq('active',true).eq('operational_hold',false).eq('agreement_status','Fully Signed');if(vendorId)vq=vq.eq('id',vendorId);if(marketType)vq=vq.eq('type',marketType);
   const {data:allVendors,error:ve}=await vq;if(ve)throw ve;
+  if(action==='public_search'){
+   const raw=String(b.query||'').normalize('NFKC').slice(0,100);
+   const tokens=(raw.match(/[\p{L}\p{N}]+/gu)||[]).slice(0,6);
+   if(!tokens.length||tokens.join('').length<2)return json({ok:true,results:[]});
+   const eligibleVendors=allVendors||[];
+   if(!eligibleVendors.length)return json({ok:true,results:[]});
+   const ids=eligibleVendors.map(v=>v.id);
+   const base=()=>{let q=sb.from('marketplace_catalog_live').select('id,vendor_id,market_type,name,description,price,stock,created_at').in('vendor_id',ids).eq('active',true).gt('stock',0).or('market_type.eq.digital,created_at.gte.2026-11-20');if(marketType)q=q.eq('market_type',marketType);return q};
+   let byName=base();for(const token of tokens)byName=byName.ilike('name','%'+token+'%');
+   const matchedVendors=eligibleVendors.filter(v=>tokens.every(t=>String(v.name||'').toLocaleLowerCase().includes(t.toLocaleLowerCase())));
+   const queries=[byName.order('updated_at',{ascending:false}).limit(60)];
+   if(matchedVendors.length)queries.push(base().in('vendor_id',matchedVendors.map(v=>v.id)).order('updated_at',{ascending:false}).limit(60));
+   const responses=await Promise.all(queries),rows=new Map<string,any>();
+   for(const res of responses){if(res.error)throw res.error;for(const row of res.data||[])rows.set(String(row.id),row)}
+   const vendorMap=new Map(eligibleVendors.map(v=>[String(v.id),v]));
+   const results=[...rows.values()].map(p=>{
+    const v:any=vendorMap.get(String(p.vendor_id));if(!v)return null;
+    const type=String(p.market_type||'').toLowerCase(),radius=radiusFor(type,cfg);
+    let availability='check_location';
+    if(type==='digital')availability='eligible';
+    else if(hasLoc&&finite(v.lat)&&finite(v.lng)){
+     const distance=hav(Number(v.lat),Number(v.lng),customerLat,customerLng);
+     availability=radius!==null&&distance<=radius+1e-9?'eligible':'outside_area';
+    }
+    return {id:p.id,name:p.name,description:p.description,market_type:type,vendor_id:v.id,vendor_name:v.name,city:v.city,listed_price:roundMoney(Number(p.price||0)),availability};
+   }).filter(Boolean).sort((a:any,b:any)=>Number(b.availability==='eligible')-Number(a.availability==='eligible')).slice(0,60);
+   return json({ok:true,results});
+  }
   const vendors:any[]=[];let locationRequired=false;
   for(const v of allVendors||[]){const type=String(v.type||'').toLowerCase(),radius=radiusFor(type,cfg),ownerAssisted=String((v.profile_meta as any)?.ownerAssistedOnboarding||'').toLowerCase()==='true'||(v.profile_meta as any)?.ownerAssistedOnboarding===true;if(type==='digital'){vendors.push({...v,distance_km:null,service_radius_km:null,owner_assisted:ownerAssisted});continue}if(!finite(v.lat)||!finite(v.lng)){continue}if(!hasLoc){locationRequired=true;continue}const d=hav(Number(v.lat),Number(v.lng),customerLat,customerLng);if(radius!==null&&d<=radius+1e-9)vendors.push({...v,distance_km:Number(d.toFixed(2)),service_radius_km:radius,owner_assisted:ownerAssisted})}
   vendors.sort((a,b)=>{const ad=a.distance_km===null?Number.POSITIVE_INFINITY:Number(a.distance_km),bd=b.distance_km===null?Number.POSITIVE_INFINITY:Number(b.distance_km);return ad-bd});
