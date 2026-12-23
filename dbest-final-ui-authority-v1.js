@@ -15,7 +15,7 @@ function ensureSelected(){
     let settled=false,tries=0;
     const finish=()=>{const u=selectedCab();if(u||++tries>=25){if(!settled){settled=true;resolve(u||null)}return}setTimeout(finish,80)};
     let s=Array.from(document.scripts||[]).find(x=>/cab-selected-ui-v3\.js/i.test(String(x.src||'')));
-    if(!s){s=document.createElement('script');s.src='/cab-selected-ui-v3.js?v='+CAB_BASE+'&fareConfig=20261223&finalAuthority=1';s.async=false;s.onerror=()=>{if(!settled){settled=true;resolve(null)}};(document.body||document.documentElement).appendChild(s)}
+    if(!s){s=document.createElement('script');s.src='/cab-selected-ui-v3.js?v='+CAB_BASE+'&fareConfig=20261223-nav2&finalAuthority=1';s.async=false;s.onerror=()=>{if(!settled){settled=true;resolve(null)}};(document.body||document.documentElement).appendChild(s)}
     finish();
   }).finally(()=>{cabLoad=null});
   return cabLoad;
