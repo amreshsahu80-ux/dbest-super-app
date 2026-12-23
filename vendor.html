@@ -41,7 +41,7 @@ h2,h3{margin:0 0 7px}.muted{color:var(--muted)}.row{display:flex;gap:8px;flex-wr
 body.vendorDashMode .wrap{padding-bottom:84px}
 @media(max-width:650px){.vendorHero{min-height:160px}.vendorHeroCopy{max-width:72%;padding:16px}.vendorHeroCopy h3{font-size:21px}.navTabs{display:none}}
 </style>
-<link rel="stylesheet" href="/partner-mobile-polish-v1.css?v=20261115-1"><link rel="stylesheet" href="/partner-mobile-polish-v2.css?v=20261115-2"></head>
+<link rel="stylesheet" href="/partner-mobile-polish-v1.css?v=20261115-1"><link rel="stylesheet" href="/partner-mobile-polish-v2.css?v=20261115-2"><link rel="stylesheet" href="/partner-workspace-polish-v1.css?v=20261223"></head>
 <body>
 <div class="top"><div class="wrap"><div class="brandline"><div><h2>🏪 DBest Vendor</h2><small>Current Orders • Fast Action • Simple Control</small></div></div><div class="toplinks"><a href="./">Customer Portal</a><a href="./vaahak">Vaahak Portal</a></div></div></div>
 <main class="wrap">
@@ -51,7 +51,6 @@ body.vendorDashMode .wrap{padding-bottom:84px}
 <section id="login" class="card hidden"><h2>Vendor Login</h2><form id="loginForm"><div class="grid"><div class="field"><label>Vendor ID / Mobile / Email</label><input name="login" required></div><div class="field"><label>PIN</label><input name="pin" type="password" inputmode="numeric" required></div><div class="full row"><button class="btn">Open Vendor Dashboard</button><button class="btn soft" type="button" onclick="show('home')">Back</button></div></div></form></section>
 
 <section id="dash" class="hidden">
-  <div class="vendorHero"><img id="vendorHeroImg" src="/assets/partner-vendor.jpg" alt="DBest Vendor"><div class="vendorHeroCopy"><small id="vendorHeroKicker">Grow with DBest</small><h3 id="vendorHeroTitle">Sell More. Manage Simply.</h3><p id="vendorHeroText">Orders, catalogue, offers and store control from one clean dashboard.</p></div></div>
   <div class="card" style="margin-bottom:8px">
     <div class="dashHead">
       <button id="vendorMenuBtn" class="vendorMenuBtn" type="button" aria-label="Open menu">☰</button>
@@ -230,5 +229,5 @@ const obs=new MutationObserver(()=>{const before=steps[2].length;classifyLate();
 const style=document.createElement('style');style.textContent='#dbestGuidedSteps{margin:12px 0 18px;padding:16px;background:#f0f5ff;border:1px solid #d7e5ff;border-radius:16px}#dbestGuidedSteps .dbest-step-count{font-size:13px;color:#2457a7;font-weight:800}#dbestGuidedSteps .dbest-step-track{height:7px;background:#d7e3f7;border-radius:99px;margin:10px 0 14px;overflow:hidden}#dbestGuidedSteps .dbest-step-track span{display:block;height:100%;background:#2166ed;border-radius:99px;transition:width .2s}#dbestGuidedSteps .dbest-step-title{margin:0 0 5px;font-size:21px}#dbestGuidedSteps .dbest-step-help{margin:0;font-size:13px;color:#5b6c84}.dbest-wizard-actions{display:flex;gap:10px;margin:16px 0}.dbest-wizard-actions .btn{min-height:48px;flex:1}#regForm [data-dbest-wizard-step][hidden]{display:none!important}@media(max-width:520px){#regForm .grid{grid-template-columns:1fr!important}#regForm .field,#regForm .full{grid-column:1/-1!important}}';document.head.append(style);
 render();
 })();
-</script><a href="/vendor-catalogue-offers.html" style="position:fixed;right:12px;bottom:80px;z-index:9999;background:#174181;color:#fff;border-radius:22px;padding:12px 15px;font:700 13px system-ui;text-decoration:none;box-shadow:0 3px 12px #0003">📷 Catalogue · Price · Images</a><script src="/dbest-push-client-v1.js?v=registration-consent-v4"></script><script src="/dbest-professional-dialogs-v1.js?v=20261210-professional-reason-1"></script><script src="/partner-consent-upfront-v2.js?v=20261220"></script><script src="/partner-session-lifecycle-v1.js"></script></body>
+</script><script src="/dbest-push-client-v1.js?v=registration-consent-v4"></script><script src="/dbest-professional-dialogs-v1.js?v=20261210-professional-reason-1"></script><script src="/partner-consent-upfront-v2.js?v=20261220"></script><script src="/partner-session-lifecycle-v1.js"></script></body>
 </html>
