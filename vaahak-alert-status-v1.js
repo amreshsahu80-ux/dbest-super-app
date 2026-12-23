@@ -32,7 +32,10 @@ function render(){
 async function enable(){
  const bridge=window.DbestNativePartnerAlert;
  try{
-  if(bridge){window.DBEST_PARTNER_CONSENT?.enablePush();bridge.syncAccount?.()}
+  if(bridge){
+   window.DBEST_PARTNER_CONSENT?.enablePush();
+   if(bridge.reconnectAlerts)bridge.reconnectAlerts();else bridge.syncAccount?.();
+  }
   else if('Notification'in window&&window.DBEST_PUSH){
    const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
    if(permission==='granted'){const r=await window.DBEST_PUSH.ensure();if(r?.ok){window.DBEST_PARTNER_CONSENT?.enablePush();browserReady=true}}

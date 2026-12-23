@@ -58,7 +58,10 @@ public final class NativePushController {
         @Override public void run() {
             if (!sessionMonitorRunning) return;
             boolean bound = accountBinding != null && accountBinding.hasAccountBinding();
-            if (bound) accountBinding.checkAccountContinuity(() -> revokeForSessionChange());
+            // A WebView navigation can temporarily hide the login token.
+            // Reconcile valid partner sessions without switching alerts off.
+            if ("com.dbest4u.partner".equals(activity.getPackageName())) syncPartnerAccount();
+            else if (bound) accountBinding.checkAccountContinuity(() -> revokeForSessionChange());
             long now = SystemClock.elapsedRealtime();
             if (isTrustedHome() &&
                 (lastWhatsAppSyncMs < 0L ||
@@ -210,13 +213,23 @@ public final class NativePushController {
         else enable();
     }
 
+    public void reconnectPartnerAlerts() {
+        if (!"com.dbest4u.partner".equals(activity.getPackageName())) return;
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("needs_reregister", true).apply();
+        lastPartnerConnect = 0L;
+        partnerConsent(true);
+    }
+
     public String partnerAlertStatus() {
         org.json.JSONObject status = new org.json.JSONObject();
         try {
             status.put("permission", permissionGranted());
             status.put("firebase", firebaseReady);
             status.put("enabled", isEnabled());
-            status.put("bound", accountBinding.hasAccountBinding());
+            status.put("bound", accountBinding.hasAccountBinding() &&
+                !activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getBoolean("needs_reregister", false));
             status.put("consent", activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean("partner_consent", false));
         } catch (Exception ignored) {}
@@ -234,13 +247,21 @@ public final class NativePushController {
 
     public void preparePartnerLogout(Runnable done) {
         lastPartnerConnect = SystemClock.elapsedRealtime();
-        accountBinding.revokeAndThen(done);
+        accountBinding.prepareLogout(() -> {
+            if (!accountBinding.hasAccountBinding()) { done.run(); return; }
+            FirebaseMessaging.getInstance().setAutoInitEnabled(false);
+            FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(task -> {
+                if (task.isSuccessful()) accountBinding.forgetDeletedToken();
+                done.run();
+            });
+        });
     }
 
     public void syncPartnerAccount() {
-        if (!"com.dbest4u.partner".equals(activity.getPackageName()) || !isEnabled()
-            || !activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("partner_consent", false)
-            || accountBinding.hasAccountBinding()) return;
+        if (!"com.dbest4u.partner".equals(activity.getPackageName()) ||
+            !activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("partner_consent", false)
+            || !permissionGranted() || !firebaseReady) return;
+        if (!isEnabled()) { enable(); return; }
         long now = SystemClock.elapsedRealtime();
         if (lastPartnerConnect != 0 && now - lastPartnerConnect < 15000L) return;
         lastPartnerConnect = now;
@@ -273,6 +294,10 @@ public final class NativePushController {
         partnerInitializing = true;
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
             partnerInitializing = false;
+            if ("com.dbest4u.partner".equals(activity.getPackageName()) &&
+                !activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("partner_consent", false)) {
+                updateButton(); return;
+            }
             if (task.isSuccessful() && task.getResult()!=null && !task.getResult().isEmpty()) {
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .edit().putBoolean("enabled", true).apply();
@@ -323,6 +348,7 @@ public final class NativePushController {
         FirebaseMessaging.getInstance().setAutoInitEnabled(false);
         accountBinding.revokeAndThen(() -> FirebaseMessaging.getInstance()
             .deleteToken().addOnCompleteListener(task -> {
+                if (task.isSuccessful()) accountBinding.forgetDeletedToken();
                 String message = !task.isSuccessful()
                     ? "Alerts OFF locally. Token deletion requires retry."
                     : accountBinding.hasAccountBinding()

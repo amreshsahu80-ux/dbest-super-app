@@ -36,7 +36,7 @@ jobs:
           node --check partner-request-sound-v1.js
           node --check partner-alerts-core-v1.js
           node --check dbest-push-client-v1.js
-          node --test tests/partner-request-alerts.test.cjs tests/partner-native-home.test.cjs
+          node --test tests/partner-request-alerts.test.cjs tests/partner-native-home.test.cjs tests/partner-alert-persistence.test.cjs
       - name: Build Partner release bundle
         run: gradle :app:bundleRelease -PdbestPartner=true
       - name: Validate Partner bundle
