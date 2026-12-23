@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (()=>{
 'use strict';
 const VERSION='1.8-razorpay-primary-payu-handoff';
@@ -46,5 +55,5 @@ async function directPay(form,route,btn){if(busy)return;const method=String(form
 function captureClick(e){const btn=e.target?.closest?.('button');if(!btn)return;const form=btn.closest('form');if(!form)return;const route=routeOf(form);if(!route)return;if(btn.classList.contains('mini'))return;if(btn.dataset.dbestDirectRazorpay==='1'||btn.classList.contains('btn')){e.preventDefault();e.stopImmediatePropagation();directPay(form,route,btn)}}
 function blockLegacySubmit(e){const form=e.target;if(!(form instanceof HTMLFormElement))return;const route=routeOf(form);if(!route)return;const method=String(form.querySelector('input[name="payment"]:checked')?.value||'razorpay').toLowerCase();if(method==='razorpay'){e.preventDefault();e.stopImmediatePropagation();directPay(form,route,form.querySelector('[data-dbest-direct-razorpay="1"]')||form.querySelector('button.btn'))}}
 
-readPayU();patchForms();document.addEventListener('click',captureClick,true);document.addEventListener('submit',blockLegacySubmit,true);let patchQueued=false;new MutationObserver(()=>{if(patchQueued)return;patchQueued=true;requestAnimationFrame(()=>{patchQueued=false;patchForms()})}).observe(document.documentElement,{childList:true,subtree:true});window.DBEST_RAZORPAY_CHECKOUT_POLICY={version:VERSION,patchForms,readPayU,directPay};
+readPayU();patchForms();document.addEventListener('click',captureClick,true);document.addEventListener('submit',blockLegacySubmit,true);window.DBEST_DOM_WORK.watch('form[onsubmit*="placeMarketOrder"],form[onsubmit*="placeGroceryOrder"]',patchForms);window.DBEST_RAZORPAY_CHECKOUT_POLICY={version:VERSION,patchForms,readPayU,directPay};
 })();

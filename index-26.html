@@ -1424,7 +1424,7 @@ body.sectionOpen{overflow:hidden}
 </div></div>
 <div class="nav"><div class="w navin"><div class="brand">
   <img class="dbestTopLogo" src="/dbest-logo.png" alt="DBest">
-</div><div class="search"><input id="q" placeholder="Search services..." oninput="window.DBestNativeSaathi?searchServiceTiles():render()"></div><select id="lang" onchange="setLang(this.value)"><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option><option value="or">ଓଡ଼ିଆ</option><option value="ta">தமிழ்</option></select><button class="btn" id="account" onclick="account()">👤 Register / Login</button></div></div>
+</div><div class="search"><input id="q" placeholder="Search services..." oninput="searchServiceTiles()"></div><select id="lang" onchange="setLang(this.value)"><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option><option value="or">ଓଡ଼ିଆ</option><option value="ta">தமிழ்</option></select><button class="btn" id="account" onclick="account()">👤 Register / Login</button></div></div>
 <main class="w"><section class="hero" id="publicHero"><div class="heroBox"><div><span class="pill">✨ Explore • Register • Transact</span><h1 id="ht">Everything you need, in one trusted place.</h1><p id="hd">Travel, insurance, finance, government applications, shopping, repairs and local services with one DBest account.</p><button class="btn" style="background:#fff;color:#1550c6" onclick="document.getElementById('services').scrollIntoView()">Explore Services</button> <button class="btn" style="background:#ffffff18;border:1px solid #ffffff35" onclick="account()">Register / Login</button></div><div class="memberBox"><small>Membership Options</small><b>₹999 / ₹599 / ₹299 / ₹49</b><small>Leader • Prime • Promoter • Guest User</small></div></div></section>
 <section id="services"><div class="head"><div><h2 id="all">All Services</h2><small id="sub">Browse freely. Login is required only when you transact.</small></div><div class="toggle"><button id="tv" class="on" onclick="setView('tile')">▦ Tile</button><button id="sv" onclick="setView('side')">☷ Side</button></div></div><div id="grid" class="grid"></div></section></main>
 <div class="foot"><div class="w"><b style="color:#fff">DBest</b></div></div><div id="m"></div><div id="payTransition" class="paymentTransition"><div class="paymentTransitionCard"><div class="paymentTransitionSpinner"></div><h3 style="margin:0 0 6px">Preparing Payment</h3><small id="payTransitionText" style="color:#687386">Saving application and preparing the PayU review page…</small></div></div>
@@ -2186,7 +2186,7 @@ function searchServiceTiles(){
     let visible=0;
     grid.querySelectorAll(".tile[data-search]").forEach(tile=>{
       const show=!query||String(tile.dataset.search||"").includes(query);
-      tile.style.display=show?"":"none";
+      const display=show?"":"none";if(tile.style.display!==display)tile.style.display=display;
       if(show)visible++;
     });
     let empty=$("dbestSearchEmpty");
@@ -2759,14 +2759,26 @@ function cartProduct(id){return groceryConfig.products.find(p=>p.id===id)}
 function openGroceryStore(cat="All"){
   groceryCategory=cat||"All";
   let cats=["All",...(groceryConfig.categories||[])],q=String(grocerySearch||"").toLowerCase();
-  let products=(groceryConfig.products||[]).filter(p=>(groceryCategory==="All"||p.category===groceryCategory)&&(!q||(p.name+" "+p.category).toLowerCase().includes(q)));
+  let products=(groceryConfig.products||[]).filter(p=>groceryCategory==="All"||p.category===groceryCategory);
   sectionScreen(`${sectionTopBar("🛒 DBest Grocery","Shop • Cart • Checkout","backHome()")}
     <div class="sectionContent shopPage">
       <div class="sectionHero"><b>DBest Grocery Store</b><small>Everyday essentials with catalogue, cart, checkout, payment and order tracking.</small></div>
-      <div class="shopToolbar"><input class="shopSearch" value="${esc(grocerySearch)}" placeholder="Search products…" oninput="grocerySearch=this.value;openGroceryStore('${esc(groceryCategory)}')"><button class="cartPill" onclick="groceryCartScreen()">🛒 Cart (${cartCount()})</button></div>
+      <div class="shopToolbar"><input class="shopSearch" value="${esc(grocerySearch)}" placeholder="Search products…" oninput="grocerySearch=this.value;filterGroceryProducts(this)"><button class="cartPill" onclick="groceryCartScreen()">🛒 Cart (${cartCount()})</button></div>
       <div class="categoryRow">${cats.map(c=>`<button class="categoryChip ${c===groceryCategory?"on":""}" onclick="openGroceryStore('${esc(c)}')">${esc(c)}</button>`).join("")}</div>
       <div class="productGrid">${products.map(productCardHtml).join("")||`<div class="notice">No products found.</div>`}</div>
     </div>`);
+  const input=document.querySelector("#m .shopPage .shopSearch");if(input)filterGroceryProducts(input);
+}
+function filterGroceryProducts(input){
+  const grid=input?.closest(".shopPage")?.querySelector(".productGrid");if(!grid)return;
+  const q=String(input.value||"").trim().toLocaleLowerCase();let count=0;
+  grid.querySelectorAll(".productCard").forEach(card=>{
+    if(!card.dataset.searchText)card.dataset.searchText=String(card.querySelector(".productBody")?.textContent||"").toLocaleLowerCase();
+    const show=!q||card.dataset.searchText.includes(q);if(card.hidden===show)card.hidden=!show;if(show)count++;
+  });
+  let empty=grid.querySelector(".dbestGroceryEmpty");
+  if(q&&!count&&!empty){empty=document.createElement("div");empty.className="notice dbestGroceryEmpty";empty.textContent="No products found.";grid.appendChild(empty)}
+  else if((!q||count)&&empty)empty.remove();
 }
 function productCardHtml(p){
   return `<div class="productCard"><div class="productImage"><img src="${esc(p.image||"")}" alt="${esc(p.name)}" onerror="this.style.display='none'"></div><div class="productBody"><b>${esc(p.name)}</b><small>${esc(p.unit||"")} • ${esc(p.category||"")}</small><div class="productPrice"><strong>₹${Number(p.price||0)}</strong>${Number(p.mrp||0)>Number(p.price||0)?`<del>₹${Number(p.mrp)}</del>`:""}</div><small class="${Number(p.stock||0)>0?"stockOk":""}">${Number(p.stock||0)>0?`${Number(p.stock)} in stock`:"Out of stock"}</small><button class="addCartBtn" ${Number(p.stock||0)<=0?"disabled":""} onclick="groceryAdd('${esc(p.id)}')">+ Add to Cart</button></div></div>`;
@@ -4023,7 +4035,7 @@ function dbestMarketplaceSearchInput(input){
     const cards=Array.from(grid.children).filter(el=>el.matches(".productCard,.dbestMasterCard"));
     if(!cards.length)return;
     let visible=0;
-    cards.forEach(card=>{const match=!query||String(card.textContent||"").toLocaleLowerCase().includes(query);card.hidden=!match;if(match)visible++});
+    cards.forEach(card=>{if(!card.dataset.dbestSearchText)card.dataset.dbestSearchText=String(card.textContent||"").toLocaleLowerCase();const match=!query||card.dataset.dbestSearchText.includes(query);if(card.hidden===match)card.hidden=!match;if(match)visible++});
     let empty=grid.querySelector(":scope > .dbestSearchEmpty");
     if(query&&!visible){if(!empty){empty=document.createElement("div");empty.className="notice dbestSearchEmpty";empty.textContent="No matching items found.";grid.appendChild(empty)}}
     else if(empty)empty.remove();
@@ -4033,7 +4045,8 @@ function dbestBindMarketplaceSearch(){
   const root=document.querySelector("#m .shopPage");
   if(!root||!window.MutationObserver)return;
   if(dbestMarketSearchObserver)dbestMarketSearchObserver.disconnect();
-  dbestMarketSearchObserver=new MutationObserver(()=>{
+  dbestMarketSearchObserver=new MutationObserver(records=>{
+    if(!records.some(r=>Array.from(r.addedNodes).some(n=>n.nodeType===1&&(n.matches(".productCard,.dbestMasterCard")||n.querySelector(".productCard,.dbestMasterCard")))))return;
     if(dbestMarketSearchFrame)return;
     dbestMarketSearchFrame=requestAnimationFrame(()=>{dbestMarketSearchFrame=0;const input=document.querySelector("#m .shopPage .shopSearch");if(input&&input.value)dbestMarketplaceSearchInput(input)});
   });

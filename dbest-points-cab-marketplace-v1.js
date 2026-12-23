@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){'use strict';
 if(window.__DBEST_POINTS_UI_V3)return;window.__DBEST_POINTS_UI_V3=true;
 const V='1.1.0-single-node',C=window.DBEST_RUNTIME_CONFIG||{},B=String(C.supabaseUrl||'').replace(/\/$/,''),K=String(C.supabasePublishableKey||''),API=B+'/functions/v1/dbest-points-live',TK='dbest_member_live_token';if(!B||!K)return;
@@ -16,6 +25,6 @@ async function render(){if(busy)return;busy=true;const my=++seq;try{if(!eligible
    try{const d=await quote(service,charge);if(my!==seq||!slot.isConnected)continue;slot.innerHTML=html(service,d);slot.dataset.ready='1';const x=slot.querySelector('input[data-dbest-points]');if(x)x.onchange=()=>setEnabled(service,x.checked)}catch(_){slot.remove()}
  }
 }finally{busy=false}}
-const observer=new MutationObserver(()=>{if(!busy)requestAnimationFrame(render)});observer.observe(document.documentElement,{childList:true,subtree:true});document.addEventListener('DOMContentLoaded',render,{once:true});
+window.DBEST_DOM_WORK.watch('.cab6Confirm,.checkoutCard',render);document.addEventListener('DOMContentLoaded',render,{once:true});
 window.DBEST_POINTS={version:V,eligible,enabled,setEnabled,status,quote,redeem,refresh:render};
 })();

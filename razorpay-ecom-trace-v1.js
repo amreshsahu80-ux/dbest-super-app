@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (()=>{
 'use strict';
 const seen=new WeakSet();
@@ -7,6 +16,5 @@ function scan(){document.querySelectorAll('form').forEach(form=>{const r=route(f
 mark('ecom_trace_loaded');
 document.addEventListener('click',e=>{const btn=e.target?.closest?.('button');const form=btn?.closest?.('form');const r=route(form);if(!r)return;mark('ecom_click_'+r);},true);
 document.addEventListener('submit',e=>{const r=route(e.target);if(r)mark('ecom_submit_'+r);},true);
-new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});
-setInterval(scan,1000);scan();
+window.DBEST_DOM_WORK.watch('form',scan);scan();
 })();

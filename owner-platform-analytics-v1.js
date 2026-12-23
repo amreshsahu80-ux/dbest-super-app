@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const VERSION='20261001-owner-analytics-v3-role-guard';
@@ -51,7 +60,7 @@ function inject(){
   const holder=r.querySelector('.owner55Grid,.ownerControlGrid,.subs,.cards');if(holder){b.className=holder.classList.contains('owner55Grid')?'owner55Action':'ownerControl';holder.prepend(b)}else r.prepend(b);
  }catch(_){}
 }
-new MutationObserver(()=>setTimeout(inject,50)).observe(document.documentElement,{childList:true,subtree:true});
+window.DBEST_DOM_WORK.watch('.sectionContent,.owner55Groups,.ownerControlGrid',inject);
 [100,500,1200,2500].forEach(ms=>setTimeout(inject,ms));
 window.DBEST_OWNER_ANALYTICS={version:VERSION,open,summary,inject};
 })();

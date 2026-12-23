@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const VERSION='20260916-dynamic-marketplace-categories-v1';
@@ -21,6 +30,6 @@ async function render(){
 }
 window.ownerMarketplaceCategoryControl=render;
 function install(){if(!isOwner())return;const root=document.querySelector('.sectionContent.owner55');if(!root||document.getElementById('dbestOwnerMarketplaceCategoryGroup'))return;const host=root.querySelector('.owner55Groups')||root;const g=document.createElement('div');g.className='owner55Group';g.id='dbestOwnerMarketplaceCategoryGroup';g.innerHTML='<div class="owner55GroupHead"><div><b>Marketplace Commercial Controls</b><small>Add/delete Marketplace categories and set Vendor margin percentages.</small></div></div><div class="owner55Grid"><button class="owner55Action" id="dbestOwnerMarketplaceCategoryBtn"><span>🛍️</span><b>Marketplace Categories & Margins</b><small>Add, edit or delete categories and control the DBest margin for each.</small></button></div>';host.prepend(g);g.querySelector('#dbestOwnerMarketplaceCategoryBtn').onclick=render}
-[250,700,1500,3000].forEach(ms=>setTimeout(install,ms));new MutationObserver(()=>{clearTimeout(window.__dbestMarketplaceCatInstall);window.__dbestMarketplaceCatInstall=setTimeout(install,80)}).observe(document.body,{childList:true,subtree:true});
+[250,700,1500,3000].forEach(ms=>setTimeout(install,ms));window.DBEST_DOM_WORK.watch('.sectionContent.owner55,.owner55Groups',install);
 window.DBEST_OWNER_MARKETPLACE_CATEGORIES={version:VERSION,open:render,refresh:install};
 })();

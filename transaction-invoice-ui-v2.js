@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const SUCCESS_RE=/(payment\s*(verified|successful|success)|\bverified\b|\bpaid\b|\bsettled\b|\bcaptured\b|\bsuccessful\b|\bcompleted\b)/i;
@@ -27,7 +36,7 @@ function inject(){
  const btn=document.createElement('button'); btn.id='dbestInvoiceReceiptBtn';btn.type='button';btn.className='btn';btn.textContent='🧾 View Invoice / Receipt';btn.style.cssText='display:block;width:calc(100% - 32px);max-width:680px;margin:16px auto;padding:13px 16px';btn.onclick=buildInvoice;
  const host=document.querySelector('.sectionContent')||root.parentElement||document.body; host.appendChild(btn);
 }
-new MutationObserver(()=>setTimeout(inject,20)).observe(document.documentElement,{subtree:true,childList:true,characterData:true});
+window.DBEST_DOM_WORK.watch('.sectionContent,.txDetailCell,.transactionDetails',inject);
 setTimeout(inject,300);setTimeout(inject,1200);
 window.DBEST_TX_INVOICE_UI={inject,buildInvoice,pageEligible};
 })();

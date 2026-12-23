@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function () {
   "use strict";
 
@@ -270,11 +279,11 @@
       node.removeAttribute("aria-hidden");
       node.style.removeProperty("display");
     });
-    var candidates = Array.from(document.querySelectorAll("button,a,[role='button'],[onclick],[tabindex],div")).filter(function (node) {
+    var candidates = Array.from(document.querySelectorAll("button,a,[role='button'],[onclick],[tabindex]")).filter(function (node) {
       if (node === launcher || node.hidden) return false;
-      var style = window.getComputedStyle(node);
-      var label = [node.getAttribute("aria-label"), node.getAttribute("title"), node.innerText || node.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+      var label = [node.getAttribute("aria-label"), node.getAttribute("title"), node.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
       if (!/\b(?:wa|whatsapp)\b/i.test(label)) return false;
+      var style = window.getComputedStyle(node);
       if (!node.matches("button,a,[role='button'],[onclick],[tabindex]") && style.cursor !== "pointer") return false;
       var rect = node.getBoundingClientRect();
       return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
@@ -317,7 +326,8 @@
     requestAnimationFrame(function () { actionCleanupQueued = false; cleanMobileHomeActions(); });
   }
   queueHomeActionCleanup();
-  new MutationObserver(queueHomeActionCleanup).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  window.DBEST_DOM_WORK.watch("#m,.sectionOverlay,.sectionPage,.navin,.tileVisual",queueHomeActionCleanup);
+  new MutationObserver(queueHomeActionCleanup).observe(document.body,{attributes:true,attributeFilter:["class"]});
   window.addEventListener("resize", queueHomeActionCleanup, { passive: true });
 
   var pendingVoiceLanguage = "";

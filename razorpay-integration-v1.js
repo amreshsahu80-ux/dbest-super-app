@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (() => {
 'use strict';
 const VERSION='1.0-razorpay-auto-membership';
@@ -147,6 +156,6 @@ try{
   if(typeof ownerMembershipCentre==='function'){const oldOMC=ownerMembershipCentre;ownerMembershipCentre=function(){oldOMC();setTimeout(()=>{relabelVisible();const sc=document.querySelector('#m .sectionContent');if(sc&&!document.getElementById('rzpMembershipNotice'))sc.insertAdjacentHTML('afterbegin','<div id="rzpMembershipNotice" class="notice" style="margin-bottom:12px"><b>Razorpay is the active membership payment method.</b> Manual UPI/QR settings below are retained only for legacy records; new successful Razorpay registrations are auto-activated.</div>')},0)}}
 }catch(e){console.error('Razorpay integration hook error',e)}
 ensureCompat();
-const root=document.getElementById('m')||document.body;new MutationObserver(()=>{relabelVisible(root)}).observe(root,{childList:true,subtree:true});
+window.DBEST_DOM_WORK.watch('.registrationPage,.sectionContent,.checkoutCard',()=>relabelVisible(document.getElementById('m')));
 window.__DBEST_RAZORPAY__={version:VERSION,getConfig,createOrder,payTransaction:payTransactionRazorpay,registerWithRazorpay};
 })();

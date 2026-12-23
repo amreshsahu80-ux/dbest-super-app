@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const VERSION='20260922-leader-assisted-onboarding-v3-promo';
@@ -56,7 +65,7 @@ function mount(){
  try{window.DBEST_I18N?.apply?.();window.DBEST_USER_I18N?.apply?.()}catch(_){}
 }
 const raw=window.memberDash;if(typeof raw==='function'&&!raw.__dbestLeaderOnboard){const w=function(){const out=raw.apply(this,arguments);setTimeout(mount,80);return out};w.__dbestLeaderOnboard=true;window.memberDash=w;try{memberDash=w}catch(_){}}
-new MutationObserver(()=>setTimeout(mount,60)).observe(document.documentElement,{childList:true,subtree:true});
+window.DBEST_DOM_WORK.watch('.classicDash,.memberDashboard,.sectionContent',mount);
 [100,500,1200,2500].forEach(ms=>setTimeout(mount,ms));
 window.DBEST_LEADER_PARTNER_ONBOARDING={version:VERSION,mount,refresh,launch};
 })();

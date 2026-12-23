@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const VERSION='20260927-starter-v1';
@@ -34,8 +43,9 @@ function install(){
   }
  }catch(_){}
 }
-new MutationObserver(()=>setTimeout(install,0)).observe(document.documentElement,{childList:true,subtree:true});
+window.DBEST_DOM_WORK.watch('#dbestWalletSummaryBtn,[data-wallet],.memberDashboard,.classicDash',install);
 [0,100,500,1200,2500].forEach(ms=>setTimeout(install,ms));
-setInterval(install,1800);
+// Reapply when a dashboard is mounted or the session changes.
+window.addEventListener('dbest:session-sync',install);
 window.DBEST_STARTER_MEMBER={version:VERSION,isStarter,render:renderStarter};
 })();

@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),KEY=String(cfg.supabasePublishableKey||'');if(!BASE||!KEY)return;const API=BASE+'/functions/v1/vendor-profile-live';
@@ -11,5 +20,5 @@ window.openVendorProfileUpdateReview=async function(){if(!isOwner()||!ownerToken
 window.reviewVendorProfileUpdate=async function(id){try{const d=await post('owner_get_pending',{vendorId:id}),p=d.pending||{},f=p.fields||{},docs=p.documents||{};const docHtml=Object.entries(docs).map(([k,v])=>`<div style="margin:6px 0"><b>${esc(k)}</b> — ${v.signedUrl?`<a href="${esc(v.signedUrl)}" target="_blank" rel="noopener">Open document</a>`:'Unavailable'}</div>`).join('')||'<div class="muted">No new documents uploaded.</div>';const fields=Object.entries(f).filter(([k,v])=>String(v||'').trim()).map(([k,v])=>`<tr><td style="padding:6px;border-bottom:1px solid #eee"><b>${esc(k)}</b></td><td style="padding:6px;border-bottom:1px solid #eee">${esc(v)}</td></tr>`).join('');sectionScreen(`${typeof sectionTopBar==='function'?sectionTopBar('Review Vendor Update',id,'openVendorProfileUpdateReview()'):''}<div class="sectionContent ownerMasterPage"><div class="ownerPanelCard"><h3>${esc(d.vendor?.name||id)}</h3><table width="100%" style="border-collapse:collapse">${fields}</table><h4>Uploaded Documents</h4>${docHtml}<div class="notice">${p.requestFreshAgreement?'<b>Vendor requested a fresh/revised agreement.</b> Approval will put the vendor on hold until re-signing is completed.':'Existing agreement remains unchanged.'}</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="decideVendorProfileUpdate('${esc(id)}',true)">Approve Update</button><button class="btn danger" onclick="decideVendorProfileUpdate('${esc(id)}',false)">Reject Update</button></div></div></div>`)}catch(e){notify('Could not open update: '+e.message)}};
 window.decideVendorProfileUpdate=async function(id,approve){let reason='';if(!approve){reason=await window.DBEST_PROFESSIONAL_DIALOGS.reason({title:'Reject vendor profile update',message:'Provide the reason for rejecting this vendor profile or KYC update.',label:'Rejection reason',placeholder:'Enter a clear reason',required:true,confirmText:'Reject update',cancelText:'Go back',danger:true});if(!reason)return}try{const d=await post('owner_decide_update',{vendorId:id,approve,reason});notify(approve?'Vendor profile/KYC update approved.':'Vendor profile/KYC update rejected.');openVendorProfileUpdateReview()}catch(e){notify('Update decision failed: '+e.message)}};
 const oldOwner=window.owner;if(typeof oldOwner==='function'&&!oldOwner.__vendorUpdateReview){const w=function(){const r=oldOwner.apply(this,arguments);setTimeout(entry,100);setTimeout(entry,500);return r};w.__vendorUpdateReview=true;window.owner=w}
-setTimeout(entry,300);setInterval(entry,2500);
+setTimeout(entry,300);window.DBEST_DOM_WORK.watch('.sectionContent,.owner55Groups',entry);
 })();

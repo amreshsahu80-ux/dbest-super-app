@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const VERSION='1.1.0',cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),KEY=cfg.supabasePublishableKey||'',API=BASE+'/functions/v1/marketplace-member-orders';
@@ -13,5 +22,5 @@ function css(){if(document.getElementById('dbestCustomerVaahakVisualCss'))return
 function findVaahakBox(){return [...document.querySelectorAll('.sectionContent.shopPage > div')].find(x=>/^🛵\s*Vaahak/i.test((x.textContent||'').trim())||((x.textContent||'').includes('Vaahak')&&x.querySelector('a[href^="tel:"]')))||null}
 async function decorate(id){css();ensureMarketplacePaymentFlow();const o=await order(id),v=o?.vaahak;if(!v?.name)return;const box=findVaahakBox();if(!box)return;const mob=String(v.mobile||'').replace(/\D/g,'');box.className='dbestCustomerVaahakCard';box.innerHTML=`<div class="dbestCustomerVaahakAvatar">${v.profile_photo_url?`<img src="${esc(v.profile_photo_url)}" alt="Vaahak photo">`:'🛵'}</div><div class="dbestCustomerVaahakInfo"><b>${esc(v.name)}</b><small>${esc(v.vehicle||'Vaahak')}${v.vehicle_no?' • '+esc(v.vehicle_no):''}${v.rating?' • ⭐ '+esc(v.rating):''}</small></div>${mob.length>=10?`<a class="dbestCustomerCall" href="tel:${esc(mob)}" aria-label="Call Vaahak">☎</a>`:''}`}
 function wrap(){ensureMarketplacePaymentFlow();const obj=window.DBEST_CUSTOMER_ORDERS;if(!obj||wrapped||typeof obj.detail!=='function')return;wrapped=true;const old=obj.detail;obj.detail=function(id){const r=old.apply(this,arguments);[60,250,700].forEach(ms=>setTimeout(()=>decorate(id),ms));return r};css()}
-ensureMarketplacePaymentFlow();new MutationObserver(wrap).observe(document.documentElement,{childList:true,subtree:true});setInterval(wrap,2500);setTimeout(wrap,300);window.DBEST_CUSTOMER_VAAHAK_VISUAL={version:VERSION};
+ensureMarketplacePaymentFlow();window.DBEST_DOM_WORK.watch('.sectionContent,.shopPage',wrap);setTimeout(wrap,300);window.DBEST_CUSTOMER_VAAHAK_VISUAL={version:VERSION};
 })();

@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (()=>{
 'use strict';
 const VERSION='1.3-razorpay-primary-payu-ready';
@@ -94,6 +103,6 @@ function patchRegistrations(){
 }
 function install(){restorePayU();['paymentReview','ridePaymentScreen','groceryPaymentScreen','marketPaymentScreen'].forEach(wrap);patchRegistrations();}
 install();
-let policyQueued=false;new MutationObserver(()=>{if(policyQueued)return;policyQueued=true;requestAnimationFrame(()=>{policyQueued=false;install();refreshPolicyCards()})}).observe(document.documentElement,{childList:true,subtree:true});
+window.DBEST_DOM_WORK.watch('form,.sectionContent,.ridePage,.checkoutCard,[data-dbest-payu-button]',()=>{install();refreshPolicyCards()});
 window.DBEST_PAYMENT_POLICY={version:VERSION,policy:POLICY,classify,decorate,checkPayU};
 })();

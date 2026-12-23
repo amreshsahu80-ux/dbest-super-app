@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const VERSION='4.2.0-invoice';
@@ -35,6 +44,6 @@ async function inject(id){current=id||current;if(injectBusy){injectQueued=true;r
  const jobStatus=String(job?.status||'');if(hs.customerConfirmed||jobStatus==='Trip Started'||jobStatus==='Completed'){const box=document.createElement('div');box.dataset.dbestCustomerHandover='1';box.style.cssText='background:#eef4ff;border:1px solid #a9c4ff;border-radius:18px;padding:14px;margin-top:12px;color:#173b78';if(hs.customerConfirmed)box.innerHTML='<b>✅ Order received</b><div style="margin-top:5px;font-size:12px">Your delivery confirmation has been securely recorded.</div>';else{const paidOk=!isPad(o)||isPaid(o);box.innerHTML=`<b>Vaahak is delivering your order</b><div style="margin-top:5px;font-size:12px">${paidOk?'When the order is physically in your hands, confirm below.':'Complete Razorpay payment first.'}</div><button type="button" class="btn" data-confirm-received style="width:100%;margin-top:10px" ${paidOk?'':'disabled'}>✅ I Received My Order</button><div data-receipt-note style="margin-top:6px;font-size:12px"></div>`;box.querySelector('[data-confirm-received]')?.addEventListener('click',()=>confirmReceived(o.id,box))}insertBeforeRefresh(box)}}catch(e){console.warn('DBest customer marketplace flow',e)}finally{injectBusy=false;if(injectQueued){injectQueued=false;setTimeout(()=>inject(current),80)}}}
 function install(){const api=window.DBEST_CUSTOMER_ORDERS;if(!api||api.__handoverWrappedV4)return false;api.__handoverWrappedV4=true;const od=api.detail,orf=api.refreshDetail;if(typeof od==='function')api.detail=function(id){const x=od.apply(this,arguments);setTimeout(()=>inject(String(id||'')),100);return x};if(typeof orf==='function')api.refreshDetail=async function(id){const x=await orf.apply(this,arguments);setTimeout(()=>inject(String(id||current||'')),160);return x};return true}
 function auto(){install();const r=root();if(!r)return;const t=String(r.textContent||'');const heading=String(document.querySelector('.sectionTitle b,.sectionTopBar b,h1,h2')?.textContent||'');const paymentChoice=/Payment Method|Pay Online at Delivery|Online Payment/i.test(heading)||/Choose when you want to pay/i.test(t);if(paymentChoice){r.querySelectorAll('[data-dbest-customer-handover],[data-dbest-marketplace-payment],[data-dbest-live-dispatch],[data-dbest-marketplace-complete]').forEach(x=>x.remove());return}if(/Order Tracking/i.test(t)&&current)inject(current)}
-[150,500,1000,1800,3000].forEach(ms=>setTimeout(auto,ms));setInterval(auto,2200);
+[150,500,1000,1800,3000].forEach(ms=>setTimeout(auto,ms));window.DBEST_DOM_WORK.watch('.sectionContent.shopPage,.sectionTitle',auto);
 window.DBEST_CUSTOMER_HANDOVER_UI={version:VERSION,inject,payAtDelivery,openInvoice,get centralOrderId(){return lastCentral}};
 })();

@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 function txText(tx){var m=tx&&tx.meta||{},o=m.order||{};return [tx&&tx.status,tx&&tx.source,tx&&tx.section,tx&&tx.sub,tx&&tx.details,m.paymentStatus,m.payment_status,m.paymentStage,m.payment_stage,m.paymentMethod,m.payment_method,m.flow,o.paymentStatus,o.paymentMethod].join(' ').toLowerCase()}
@@ -24,5 +33,5 @@ async function openInvoice(){var d=fallbackData(),v=storedVerified(),id=d.transa
 function openInvoiceForOrder(orderId){return openVerified('',String(orderId||''))}
 function inject(){if(!pageEligible()||document.getElementById('dbestInvoiceReceiptBtn'))return;var host=document.querySelector('.sectionContent')||document.body,b=document.createElement('button');b.id='dbestInvoiceReceiptBtn';b.className='btn';b.type='button';b.textContent='🧾 View Invoice / Receipt';b.style.cssText='display:block;width:calc(100% - 32px);max-width:680px;margin:16px auto;padding:13px';b.onclick=openInvoice;host.appendChild(b)}
 window.DBEST_TX_INVOICE=Object.assign(window.DBEST_TX_INVOICE||{},{version:'1.4.0',eligible:eligible,paymentConfirmed:paymentConfirmed,isExternal:isExternal,isPayAtDelivery:isPayAtDelivery,inject:inject,openInvoice:openInvoice,openInvoiceForOrder:openInvoiceForOrder});
-new MutationObserver(function(){setTimeout(inject,30)}).observe(document.documentElement,{subtree:true,childList:true,characterData:true});setTimeout(inject,400);setTimeout(inject,1400);
+window.DBEST_DOM_WORK.watch('.sectionContent,.txDetailCell,.transactionDetails',inject);setTimeout(inject,400);setTimeout(inject,1400);
 })();

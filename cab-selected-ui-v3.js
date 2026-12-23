@@ -22,12 +22,11 @@ const S={p:null,pickupNote:'',destinationScope:'nearby',d:null,stops:[],route:nu
 // overwriting a customer's typed/selected pickup, including on page re-entry.
 let pickupGpsSeq=0,pickupUserRevision=0,pickupGpsPending=false,entryMapSeq=0;
 function pickupStatus(message,warn=false){
- syncCabAddresses();
  const el=document.getElementById('cab6PickupGpsStatus');if(!el)return;
  const live=S.p?.source==='device-gps';
  if(warn){el.textContent=/denied|allow|settings/i.test(message)?'Allow location access or enter pickup manually.':'Location could not be confirmed. Retry or enter pickup.';el.hidden=false;el.style.color='#87551c';return}
  const locating=/locating|finding current gps/i.test(message);
- el.textContent=warn&&!live?'Choose pickup or retry location':live?'● Live location':locating?'Finding live location…':'';
+ const text=warn&&!live?'Choose pickup or retry location':live?'● Live location':locating?'Finding live location…':'';if(el.textContent!==text)el.textContent=text;
  el.hidden=!el.textContent;
  el.style.color=warn&&!live?'#87551c':'#26715a';
 }
@@ -277,7 +276,7 @@ const homeIcons={
 function homeIcon(k){return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+homeIcons[k]+'</svg>'}
 function updateCabHome(){
  const label=$('cab6HomeLocationLabel'), page=$('cab6P')?.closest('.cab6EntrySheet');
- if(label)label.textContent=S.p?.label||'Choose pickup location';
+ const text=S.p?.label||'Choose pickup location';if(label&&label.textContent!==text)label.textContent=text;
  if(page)page.classList.toggle('cab6HomeReady',!!String($('cab6D')?.value||'').trim()||S.tripType==='carpool');
 }
 function decorateCabHome(){
@@ -1061,7 +1060,7 @@ function scheduleCabEstimate(){
  let label=$('cab6RouteEstimate');
  if(!label){label=document.createElement('div');label.id='cab6RouteEstimate';label.setAttribute('role','status');label.style.cssText='margin:8px 2px;color:#3156a4;font-size:13px;font-weight:700';wrap.insertAdjacentElement('afterend',label)}
  const key=cabEstimateSignature();
- if(key&&key===cabEstimateKey)return;
+ if(key===cabEstimateKey)return;
  clearTimeout(cabEstimateTimer);const seq=++cabEstimateSeq;cabEstimateKey=key;cabEstimateResult=null;label.textContent='';
  if(!key)return;
  label.textContent='Calculating road distance and ride time…';
@@ -1077,15 +1076,20 @@ function scheduleCabEstimate(){
   }
  },350);
 }
+const pendingCabResize=new WeakSet();
+function resizeCabField(input){
+ if(!input||input.tagName!=='TEXTAREA'||pendingCabResize.has(input))return;
+ pendingCabResize.add(input);
+ requestAnimationFrame(()=>{pendingCabResize.delete(input);if(!input.isConnected)return;
+  if(window.CSS?.supports?.('field-sizing','content')){input.style.fieldSizing='content';return}
+  input.style.height='auto';const height=Math.min(120,Math.max(26,input.scrollHeight));input.style.height=height+'px';
+ });
+}
 function syncCabAddresses(){
  scheduleCabEstimate();
  for(const id of ['cab6P','cab6D']){
-  const input=$(id);if(!input)continue;
   const old=$(id+'Full');if(old)old.remove();
-  if(input.tagName==='TEXTAREA'){
-   input.style.height='auto';
-   input.style.height=Math.min(120,Math.max(26,input.scrollHeight))+'px';
-  }
+  resizeCabField($(id));
  }
  const status=$('cab6PickupGpsStatus');
  if(status&&S.p?.source==='device-gps'){status.textContent='● Live location';status.hidden=false}
@@ -1093,7 +1097,7 @@ function syncCabAddresses(){
 function bindSearch(i,b,k){
  const inp=$(i),box=$(b);let timer=0,seq=0;
  if(inp?.tagName==='TEXTAREA')inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault()});
- inp.addEventListener('input',syncCabAddresses);inp.addEventListener('change',syncCabAddresses);
+ inp.addEventListener('input',e=>resizeCabField(e.currentTarget));inp.addEventListener('change',syncCabAddresses);
  inp.oninput=()=>{
    S[k]=null;scheduleCabEstimate();
    if(k==='p'){
