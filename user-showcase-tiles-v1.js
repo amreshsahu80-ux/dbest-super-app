@@ -21,7 +21,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 function lang(){let v=String(localStorage.getItem('d2_lang')||'en').toLowerCase();if(v==='od')v='or';return ['en','hi','bn','or','te','ta'].includes(v)?v:'en'}
 function fallback(name,kind,category){
   const icon=kind==='travel'?'✈️':kind==='mutual_fund'?'📈':'🛡️';
-  return 'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="760" height="380"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#10264d"/><stop offset=".55" stop-color="#175cff"/><stop offset="1" stop-color="#745cff"/></linearGradient></defs><rect width="100%" height="100%" rx="34" fill="url(#g)"/><text x="52" y="155" font-size="72">'+icon+'</text><text x="52" y="235" font-family="Arial" font-size="34" font-weight="700" fill="white">'+String(name||'DBest').slice(0,26)+'</text><text x="54" y="290" font-family="Arial" font-size="20" fill="#eaf1ff">'+String(category||'').slice(0,34)+'</text></svg>');
+  return 'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="760" height="380"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#10264d"/><stop offset=".55" stop-color="#175cff"/><stop offset="1" stop-color="#745cff"/></linearGradient></defs><rect width="100%" height="100%" rx="34" fill="url(#g)"/><text x="52" y="155" font-size="72">'+icon+'</text><text x="52" y="235" font-family="Arial" font-size="34" font-weight="700" fill="white">'+esc(String(name||'DBest').slice(0,26))+'</text><text x="54" y="290" font-family="Arial" font-size="20" fill="#eaf1ff">'+esc(String(category||'').slice(0,34))+'</text></svg>');
 }
 const OWNER_FALLBACK=[
 {id:'ins-health',section:'insurance',name:'Top Health Insurance Companies',category:'Best Health Insurance Solutions',description:'Health plans, family floater and protection solutions',image_url:'https://ydedmotbacnllkijzmvp.supabase.co/storage/v1/object/public/showcase-images/cards/d2235b4f-c1c6-49d2-8c67-40c52dfcbc16.png',sort_order:10,is_visible:true},
@@ -53,38 +53,40 @@ async function load(){
   })().catch(e=>{console.warn('DBest user showcase',e);cards=OWNER_FALLBACK.slice();return cards}).finally(()=>{loading=null});
   return loading;
 }
-function serviceIdFromRoot(){
-  const root=document.querySelector('#m .sectionOverlay .sectionContent');if(!root)return'';
-  if(root.dataset.dbestServiceId)return root.dataset.dbestServiceId;
-  const hero=String(root.querySelector('.sectionHero b')?.textContent||'').toLowerCase();
-  if(/insurance|बीमा|বীমা|ବୀମା|బీమా|காப்பீ/.test(hero))return'insurance';
-  if(/flight|फ्लाइट|ফ্লাইট|ଫ୍ଲାଇଟ|ఫ్లైట్|விமான/.test(hero))return'flights';
-  if(/mutual|म्यूचुअल|মিউচু|ମ୍ୟୁଚୁ|మ్యూచు|மியூச்சு/.test(hero))return'mf';
-  return'';
+function serviceIdFromRoot(root=document.querySelector('#m .sectionOverlay .sectionContent')){
+  const id=root?.dataset?.dbestServiceId||'';
+  return Object.prototype.hasOwnProperty.call(MAP,id)?id:'';
 }
 async function render(id){
   const root=document.querySelector('#m .sectionOverlay .sectionContent');if(!root)return;
-  id=id||serviceIdFromRoot();const kind=MAP[id];if(!kind)return;
-  root.dataset.dbestServiceId=id;
-  const rows=(await load()).filter(c=>c.section===kind&&c.is_visible!==false).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
+  id=id||serviceIdFromRoot(root);const kind=MAP[id];if(!kind||serviceIdFromRoot(root)!==id)return;
+  const loaded=await load();
+  // Navigation may have replaced the screen while the catalogue was loading.
+  if(!root.isConnected||document.querySelector('#m .sectionOverlay .sectionContent')!==root||serviceIdFromRoot(root)!==id)return;
+  let rows=loaded.filter(c=>c.section===kind&&c.is_visible!==false).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0));
   if(!rows.length){rows=OWNER_FALLBACK.filter(c=>c.section===kind&&c.is_visible!==false).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0))}if(!rows.length)return;
   let box=root.querySelector('[data-dbest-safe-showcase]');
   if(!box){box=document.createElement('section');box.setAttribute('data-dbest-safe-showcase',kind);const subs=root.querySelector('.subs');if(subs)root.insertBefore(box,subs);else root.appendChild(box)}
+  box.setAttribute('data-dbest-safe-showcase',kind);
   const [title,intro]=(TITLES[lang()]||TITLES.en)[kind]||[kind,''];
   const renderKey=id+'|'+lang()+'|'+rows.map(c=>String(c.id)+':'+String(c.image_url||'')).join(',');
   if(lastRenderKey===renderKey&&box.querySelector('.dbestSafeGrid'))return;
   lastRenderKey=renderKey;
   box.innerHTML='<div class="dbestSafeIntro"><h2>'+esc(title)+'</h2><p>'+esc(intro)+'</p></div><div class="dbestSafeGrid">'+rows.map(c=>'<article class="dbestSafeCard" data-safe-card="'+esc(c.id)+'" tabindex="0"><img src="'+esc(c.image_url||fallback(c.name,kind,c.category))+'" alt="'+esc(c.name)+'"><div><b>'+esc(c.name)+'</b><small>'+esc(c.category||'')+'</small></div></article>').join('')+'</div>';
-  box.querySelectorAll('.dbestSafeCard').forEach(el=>{const go=()=>{if(typeof window.dbestUniversalExternalGo==='function')window.dbestUniversalExternalGo(id)};el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
+  box.querySelectorAll('.dbestSafeCard').forEach((el,index)=>{
+    const img=el.querySelector('img'),card=rows[index];
+    if(img&&card){const useFallback=()=>{img.src=fallback(card.name,kind,card.category)};img.addEventListener('error',useFallback,{once:true});if(img.complete&&!img.naturalWidth)useFallback()}
+    const go=()=>{if(typeof window.dbestUniversalExternalGo==='function')window.dbestUniversalExternalGo(id)};el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}}});
   try{window.DBEST_I18N?.apply?.()}catch(_){}
   try{window.DBEST_USER_I18N?.apply?.()}catch(_){}
 }
 function install(){
   const raw=window.openService;if(typeof raw!=='function'||raw.__dbestSafeShowcase)return;
-  const wrapped=function(id){const out=raw.apply(this,arguments);if(MAP[id]){currentId=id;setTimeout(()=>render(id),40);setTimeout(()=>render(id),250)}return out};
+  const wrapped=function(id){const out=raw.apply(this,arguments);currentId=Object.prototype.hasOwnProperty.call(MAP,id)?id:'';clearTimeout(renderTimer);
+    if(currentId){setTimeout(()=>render(id),40);setTimeout(()=>render(id),250)}return out};
   wrapped.__dbestSafeShowcase=true;window.openService=wrapped;
 }
-const st=document.createElement('style');st.textContent='.dbestSafeIntro{margin:18px 0 10px}.dbestSafeIntro h2{margin:0 0 4px;font-size:22px}.dbestSafeIntro p{margin:0;color:#687386}.dbestSafeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px}.dbestSafeCard{overflow:hidden;background:#fff;border:1px solid #e2e8f2;border-radius:20px;box-shadow:0 10px 24px rgba(20,50,100,.07);cursor:pointer}.dbestSafeCard img{display:block;width:100%;height:128px;object-fit:cover}.dbestSafeCard div{padding:11px}.dbestSafeCard b{display:block;font-size:15px}.dbestSafeCard small{display:block;color:#687386;margin-top:4px}@media(max-width:520px){.dbestSafeGrid{gap:9px}.dbestSafeCard img{height:102px}.dbestSafeCard div{padding:9px}.dbestSafeCard b{font-size:13px}.dbestSafeCard small{font-size:10px}}';document.head.appendChild(st);
+const st=document.createElement('style');st.textContent='.dbestSafeIntro{margin:18px 0 10px}.dbestSafeIntro h2{margin:0 0 4px;font-size:22px}.dbestSafeIntro p{margin:0;color:#687386}.dbestSafeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px}.dbestSafeCard{overflow:hidden;background:#fff;border:1px solid #e2e8f2;border-radius:20px;box-shadow:0 10px 24px rgba(20,50,100,.07);cursor:pointer}.dbestSafeCard img{display:block;width:100%;height:128px;object-fit:contain;background:#f2f5fb}.dbestSafeCard div{padding:11px}.dbestSafeCard b{display:block;font-size:15px}.dbestSafeCard small{display:block;color:#687386;margin-top:4px}@media(max-width:520px){.dbestSafeGrid{gap:9px}.dbestSafeCard img{height:102px}.dbestSafeCard div{padding:9px}.dbestSafeCard b{font-size:13px}.dbestSafeCard small{font-size:10px}}';document.head.appendChild(st);
 let n=0;const retryInstall=()=>{n++;install();if(!window.openService?.__dbestSafeShowcase&&n<12)setTimeout(retryInstall,250)};retryInstall();
 const host=document.getElementById('m')||document.body;
 new MutationObserver(records=>{let relevant=false;for(const r of records){for(const node of r.addedNodes||[]){if(node.nodeType===1&&(node.matches?.('.sectionOverlay,.sectionContent')||node.querySelector?.('.sectionOverlay,.sectionContent'))){relevant=true;break}}if(relevant)break}if(relevant&&currentId){clearTimeout(renderTimer);renderTimer=setTimeout(()=>render(currentId),100)}}).observe(host,{childList:true,subtree:true});
