@@ -549,6 +549,14 @@ public class MainActivity extends ComponentActivity {
             });
         }
         @android.webkit.JavascriptInterface
+        public void reconnectAlerts() {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page) && nativePush != null)
+                    nativePush.reconnectPartnerAlerts();
+            });
+        }
+        @android.webkit.JavascriptInterface
         public void syncAccount() {
             runOnUiThread(() -> {
                 Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));

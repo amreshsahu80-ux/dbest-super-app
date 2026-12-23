@@ -56,13 +56,15 @@ final class NativeAccountBinding {
         + "else if(p.includes('servicepartner')||p.includes('service-partner')){k='dbest_partner_live_token';h='x-dbest-partner-token'}"
         + "var pairs={'x-vendor-token':'dbest_vendor_live_token','x-vaahak-token':'dbest_vaahak_live_token','x-dbest-partner-token':'dbest_partner_live_token'};"
         + "if(h)localStorage.setItem('dbest_native_partner_role_hint',h);"
-        + "else {h=localStorage.getItem('dbest_native_partner_role_hint')||'';k=pairs[h]||'';}"
         + "var t=k?localStorage.getItem(k):'';return t?h+'|'+t:''}catch(e){return ''}})()";
     private boolean partnerBuild() { return "com.dbest4u.partner".equals(activity.getPackageName()); }
     private final Activity activity;
     private final WebView webView;
     private final ExecutorService requests = Executors.newSingleThreadExecutor();
     private volatile String sessionInMemory;
+    private volatile String loggedOutHash = "";
+    private volatile boolean tokenExpired;
+    private long lastRegisteredMs;
 
     NativeAccountBinding(Activity activity, WebView webView) {
         this.activity = activity;
@@ -161,7 +163,10 @@ final class NativeAccountBinding {
                     while ((line = reader.readLine()) != null && response.length() < 4096) response.append(line);
                 }
             }
-            return code >= 200 && code < 300 && new JSONObject(response.toString()).optBoolean("ok");
+            JSONObject result = new JSONObject(response.toString());
+            if ("register".equals(action)) tokenExpired = code == 409 &&
+                "fcm_token_expired".equals(result.optString("error"));
+            return code >= 200 && code < 300 && result.optBoolean("ok");
         } catch (Exception ignored) {
             // Deliberately avoid printing session or device tokens.
             return false;
@@ -182,21 +187,53 @@ final class NativeAccountBinding {
 
     // Called after the partner has already opted in on the Partner home screen.
     void connectAuthorized() {
-        if (!trustedPage() || hasAccountBinding() || connecting) return;
+        if (!trustedPage() || connecting) return;
         connecting = true;
         readActiveSession(session -> {
             if (session.isEmpty()) { connecting = false; return; }
+            final String hash = fingerprint(session);
+            String boundHash = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString("session_hash", "");
+            if (hash.isEmpty() || hash.equals(loggedOutHash) ||
+                (hasAccountBinding() && hash.equals(boundHash) &&
+                 !activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
+                    .getBoolean("needs_reregister", false) &&
+                 System.currentTimeMillis() - lastRegisteredMs < 300000L)) {
+                connecting = false; return;
+            }
             FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
                 if (!task.isSuccessful() || task.getResult() == null) { connecting = false; return; }
-                final String fcm = task.getResult(), hash = fingerprint(session);
+                final String fcm = task.getResult();
                 requests.execute(() -> {
-                    boolean ok = request("register", session, fcm);
+                    boolean allowed = !hash.equals(loggedOutHash) && (!partnerBuild() ||
+                        activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
+                            .getBoolean("partner_consent", false));
+                    boolean ok = allowed && request("register", session, fcm);
+                    if (ok && (hash.equals(loggedOutHash) || (partnerBuild() &&
+                        !activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
+                            .getBoolean("partner_consent", false)))) {
+                        request("unregister", session, null);
+                        ok = false;
+                    }
                     if (ok) {
+                        lastRegisteredMs = System.currentTimeMillis();
+                        activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
+                            .edit().putBoolean("needs_reregister", false).apply();
                         sessionInMemory = session;
                         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                             .edit().putBoolean("bound", true).putString("session_hash", hash).apply();
                     }
-                    activity.runOnUiThread(() -> { connecting = false; });
+                    activity.runOnUiThread(() -> {
+                        if (tokenExpired && partnerBuild()) {
+                            tokenExpired = false;
+                            FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(deleted -> {
+                                activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
+                                    .edit().putBoolean("needs_reregister", true).apply();
+                                forgetDeletedToken();
+                                connecting = false;
+                            });
+                        } else connecting = false;
+                    });
                 });
             });
         });
@@ -218,6 +255,24 @@ final class NativeAccountBinding {
             if (current.isEmpty() || boundHash.isEmpty()
                     || !boundHash.equals(fingerprint(current))) onMismatch.run();
         });
+    }
+
+    // Block the departing session even if the WebView has not cleared it yet.
+    void prepareLogout(Runnable done) {
+        readActiveSession(current -> {
+            String hash = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString("session_hash", "");
+            loggedOutHash = current.isEmpty() ? hash : fingerprint(current);
+            revokeAndThen(done);
+        });
+    }
+
+    // A deleted Firebase token can no longer receive messages.
+    void forgetDeletedToken() {
+        sessionInMemory = null;
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("bound", false).remove("session_hash").apply();
+        lastRegisteredMs = 0L;
     }
 
     void revokeAndThen(Runnable done) {
