@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (()=>{
 'use strict';
 const VERSION='1.0-ecommerce-paymentpage-fallback';
@@ -27,5 +36,5 @@ function patchButton(btn){
   }
 }
 function scan(){document.querySelectorAll('button[onclick*="startPayU"]').forEach(patchButton)}
-scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});setInterval(scan,700);window.DBEST_RAZORPAY_PAYMENTPAGE_FALLBACK={version:VERSION,scan};
+scan();window.DBEST_DOM_WORK.watch('button[onclick*="startPayU"]',scan);window.DBEST_RAZORPAY_PAYMENTPAGE_FALLBACK={version:VERSION,scan};
 })();

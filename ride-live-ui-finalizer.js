@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const VERSION='3.5.0-live-map-location';
@@ -80,8 +89,8 @@ function start(tx){const next=String(tx||'');if(!next)return;if(next===currentTx
 function inferTx(){try{const page=document.querySelector('.ridePage');if(!page)return'';const top=document.body.textContent||'';const m=top.match(/TX\d{8,}/i);return m?m[0].toUpperCase():''}catch(e){return''}}
 function autoStart(){const tx=inferTx();if(tx)start(tx)}
 function installWrap(){const fn=window.rideStatusScreen;if(typeof fn!=='function'||fn.__dbestLiveFinalizer26)return false;const wrapped=function(tx){const r=fn.apply(this,arguments);setTimeout(()=>start(tx),0);return r};wrapped.__dbestLiveFinalizer26=true;wrapped.__dbestOriginal=fn;window.rideStatusScreen=wrapped;return true}
-installWrap();setInterval(()=>{installWrap();autoStart()},2000);
-const mo=new MutationObserver(()=>{if(document.querySelector('.ridePage')){hideLegacy();if(terminalStatus){if(terminalStatus==='Expired')expiredTakeover();else if(!document.getElementById('dbestRideLiveIdentityFinal')?.dataset.terminal)terminalCard(terminalStatus);return}autoStart();if(currentTx&&!document.getElementById('dbestRideLiveIdentityFinal')){if(lastPartner&&lastStatus)liveCard({job:{status:lastStatus,assigned_partner_id:lastPartner.id}},lastPartner);else waitingCard()}}else stop()});mo.observe(document.documentElement,{childList:true,subtree:true});
+installWrap();
+window.DBEST_DOM_WORK.watch('.ridePage,.rideMap,.driverCard,.vaahakStatusList,.dispatchPending,.sectionOverlay',()=>{if(document.querySelector('.ridePage')){hideLegacy();if(terminalStatus){if(terminalStatus==='Expired')expiredTakeover();else if(!document.getElementById('dbestRideLiveIdentityFinal')?.dataset.terminal)terminalCard(terminalStatus);return}autoStart();if(currentTx&&!document.getElementById('dbestRideLiveIdentityFinal')){if(lastPartner&&lastStatus)liveCard({job:{status:lastStatus,assigned_partner_id:lastPartner.id}},lastPartner);else waitingCard()}}else stop()});
 document.addEventListener('change',e=>{if(e.target?.id==='lang'&&currentTx)setTimeout(()=>refresh(currentTx),60)},true);
 css();hideLegacy();setTimeout(autoStart,0);
 window.DBEST_RIDE_LIVE_UI_FINALIZER={version:VERSION,refresh:()=>currentTx&&refresh(currentTx),start,hideLegacy,installWrap};

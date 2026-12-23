@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const style=document.createElement('style');style.textContent=`
@@ -134,7 +143,7 @@ function start(){
  document.addEventListener('dbest:cart-updated',update);
  const originalQty=window.marketQty;
  if(typeof originalQty==='function')window.marketQty=function(){const r=originalQty.apply(this,arguments);update();return r};
- new MutationObserver(records=>{if(records.some(r=>Array.from(r.addedNodes).some(n=>n.nodeType===1&&n.id!=='dbestCartDock'&&!n.closest?.('#dbestCartDock'))))update()}).observe(document.body,{childList:true,subtree:true});
+ window.DBEST_DOM_WORK.watch('.shopPage,.productCard,.checkoutCard,.marketHubGrid',update);
  update();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();

@@ -43,6 +43,7 @@ document.addEventListener('click',()=>setTimeout(install,0),true);
 window.addEventListener('pageshow',()=>{install();sessionWatch()});
 window.addEventListener('dbest:session-sync',sessionWatch);
 setTimeout(page,300);
-setInterval(sessionWatch,3000);
+// Session changes are handled by the session event and page lifecycle.
+window.addEventListener('storage',sessionWatch);
 window.DBEST_PLATFORM_ANALYTICS={version:VERSION,track:send,pageView:page,visitorId,sessionId};
 })();

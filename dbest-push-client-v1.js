@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),KEY=String(cfg.supabasePublishableKey||'');
@@ -45,12 +54,13 @@ function isMemberApp(){const id=ident();return !!(id&&id.type==='Member'&&(path=
 function removeFloating(){
   // Keep the notification control available on the member home screen. Saathi
   // has its own dock position and must not hide the user's notification entry.
-  const nodes=Array.from(document.querySelectorAll('button,a,[role="button"],[onclick],[tabindex],div,img,svg'));
+  const nodes=document.querySelectorAll('button,a,[role="button"],[aria-label*="notification" i],[title*="notification" i],[data-tooltip*="notification" i],img[alt*="notification" i]');
   for(const n of nodes){
     if(n.id==='dbestPushEnable'||n.id==='dbestPushToast'||n.closest?.('#dbestVaahakPushPrompt'))continue;
+    const label=[n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('data-tooltip'),n.getAttribute('alt'),n.textContent].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+    if(!/notification|push|alert|🔔/i.test(label)&&!n.hasAttribute('data-dbest-home-notification-hidden'))continue;
     const r=n.getBoundingClientRect(),s=getComputedStyle(n);
     if(!r.width||!r.height||s.display==='none'||s.visibility==='hidden')continue;
-    const label=[n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('data-tooltip'),n.getAttribute('alt'),n.innerText||n.textContent].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
     const labelledNotification=/\b(?:notifications?|push|alerts?)\b/i.test(label);
     const bellOnly=label.includes('🔔')&&label.length<80;
     const green=/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(s.backgroundColor||'');
@@ -102,7 +112,8 @@ function syncFloating(){removeFloating();portalPermissionPrompt();autoSetup()}
 let pushSyncQueued=false;
 function queuePushSync(){if(pushSyncQueued)return;pushSyncQueued=true;requestAnimationFrame(()=>{pushSyncQueued=false;syncFloating()})}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(syncFloating,400),{once:true});else setTimeout(syncFloating,400);
-const pushObs=new MutationObserver(queuePushSync);pushObs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
+window.DBEST_DOM_WORK.watch('.navin,#dbestPushEnable,#dbestVaahakPushPrompt,.sectionOverlay,.classicDash',queuePushSync);
+window.addEventListener('dbest:session-sync',queuePushSync);window.addEventListener('storage',queuePushSync);
 window.addEventListener('hashchange',queuePushSync);window.addEventListener('popstate',queuePushSync);window.addEventListener('pageshow',queuePushSync);
 window.DBEST_PUSH={enable,disable,ensure,setPartnerConsent:async allowed=>call({action:'preferences',transactional:allowed,orders:allowed,rides:allowed,jobs:allowed},ident()),status:async()=>call({action:'status'},ident()),version:'partner-alert-registration-v14'};
 })();

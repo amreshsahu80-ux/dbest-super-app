@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (()=>{
 'use strict';
 const VERSION='1.1-no-checkout-otp';
@@ -14,5 +23,5 @@ function overlay(login,masked,resolve,reject){document.getElementById('dbestMark
 }
 async function ensure(){const t=getToken();if(t)return t;throw new Error('Your DBest login session has expired. Please login again to continue.')}
 function install(){fixSecondaryLabel();const api=window.DBEST_MASTER_RAZORPAY;if(!api||typeof api.submit!=='function'||api.submit.__dbestSecureSession)return false;const old=api.submit;const wrapped=async function(e){if(!getToken()){e?.preventDefault?.();try{await ensure()}catch(err){status(String(err?.message||err),'error');say(String(err?.message||err));return false}}return old.apply(this,arguments)};wrapped.__dbestSecureSession=true;api.submit=wrapped;if(window.DBEST_MASTER_MARKET)window.DBEST_MASTER_MARKET.submit=wrapped;return true}
-[100,300,700,1400,3000,6000].forEach(ms=>setTimeout(install,ms));new MutationObserver(()=>{fixSecondaryLabel();install()}).observe(document.documentElement,{childList:true,subtree:true});window.DBEST_MARKETPLACE_SECURE_SESSION={version:VERSION,ensure,install};
+[100,300,700,1400,3000,6000].forEach(ms=>setTimeout(install,ms));window.DBEST_DOM_WORK.watch('#dbestMasterPayState,form',()=>{fixSecondaryLabel();install()});window.DBEST_MARKETPLACE_SECURE_SESSION={version:VERSION,ensure,install};
 })();

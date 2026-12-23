@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const ALLOWED=new Set(['grocery','restaurant','medicine']);
@@ -89,6 +98,6 @@ function guardUi(){
   document.querySelectorAll('button').forEach(b=>{if(/Pay Online at Delivery/i.test(String(b.textContent||''))){b.style.display='none';b.disabled=true}});
 }
 [100,300,700,1400,3000].forEach(ms=>setTimeout(guardUi,ms));
-new MutationObserver(()=>setTimeout(guardUi,20)).observe(document.documentElement,{childList:true,subtree:true});
+window.DBEST_DOM_WORK.watch('.checkoutCard,.payChoice,button[data-dbest-payu-button]',guardUi);
 window.DBEST_PAD_HARDENING={version:'1.3.0-no-checkout-otp',allowed:[...ALLOWED],inferType,secureConfirm};
 })();

@@ -41,6 +41,6 @@ function draw(){
  };
 }
 function attach(){if(typeof window.openCommerceHub!=='function'||window.openCommerceHub.__bulkWrapped)return;const raw=window.openCommerceHub;const wrap=function(){const out=raw.apply(this,arguments);setTimeout(()=>{const host=document.querySelector('#m .sectionHero');if(host&&!document.getElementById('marketplaceBulkOrderEntry')){const b=document.createElement('button');b.id='marketplaceBulkOrderEntry';b.className='btn soft';b.style.cssText='margin-top:12px;width:100%';b.textContent='📄 Upload Bulk Order';b.onclick=draw;host.appendChild(b)}},60);return out};wrap.__bulkWrapped=true;window.openCommerceHub=wrap}
-[100,500,1200,2500].forEach(ms=>setTimeout(attach,ms));new MutationObserver(()=>setTimeout(attach,50)).observe(document.documentElement,{childList:true,subtree:true});
+[100,500,1200,2500].forEach(ms=>setTimeout(attach,ms));window.addEventListener('pageshow',attach);
 window.openMarketplaceBulkOrder=draw;
 })();

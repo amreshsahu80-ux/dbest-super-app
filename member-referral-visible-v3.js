@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 if(window.DBEST_MEMBER_PROFILE_V2)return;
@@ -113,7 +122,7 @@ function inject(){
  fill();
 }
 function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(inject)}}
-new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});
+window.DBEST_DOM_WORK.watch('.classicDash,.memberDashboard,.sectionContent',schedule);
 document.addEventListener('DOMContentLoaded',schedule,{once:true});schedule();
 window.addEventListener('storage',()=>{cached=null;cacheToken='';schedule()});
 })();

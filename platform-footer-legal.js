@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 const VERSION='1.4.0';
@@ -145,6 +154,6 @@ function ensureFooter(){if(!homeVisible()){removeFooter();return null}let f=docu
 function syncFooter(){if(homeVisible())ensureFooter();else removeFooter()}
 let queued=false;
 function queueSync(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;syncFooter()})}
-const obs=new MutationObserver(queueSync);obs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
+window.DBEST_DOM_WORK.watch('.hero,.sectionOverlay,.sectionPage,.classicDash',queueSync);
 setTimeout(queueSync,120);window.addEventListener('hashchange',queueSync);window.addEventListener('popstate',queueSync);window.addEventListener('pageshow',queueSync);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')queueSync()});window.DBEST_PLATFORM_FOOTER={version:VERSION,about,contact,terms,ensure:ensureFooter,sync:syncFooter};
 })();

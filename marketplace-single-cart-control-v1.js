@@ -1,3 +1,12 @@
+;(()=>{if(window.DBEST_DOM_WORK)return;
+window.DBEST_DOM_WORK={watch(selector,run){
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;run()})};
+ const matches=n=>n.nodeType===1&&(n.matches(selector)||!!n.querySelector(selector));
+ const observer=new MutationObserver(records=>{for(const r of records){if([...r.addedNodes,...r.removedNodes].some(matches)){schedule();break}}});
+ observer.observe(document.documentElement,{childList:true,subtree:true});return {observer,schedule};
+}};
+})();
 (function(){
 'use strict';
 function clean(card){
@@ -35,6 +44,6 @@ function clean(card){
 function scan(){document.querySelectorAll('.productCard').forEach(clean)}
 let queued=false;
 function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;scan()})}
-function start(){scan();new MutationObserver(records=>{if(records.some(r=>r.addedNodes.length||r.removedNodes.length))schedule()}).observe(document.body,{childList:true,subtree:true})}
+function start(){scan();window.DBEST_DOM_WORK.watch('.productCard,.qtyControl,.addCartBtn',schedule)}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();
