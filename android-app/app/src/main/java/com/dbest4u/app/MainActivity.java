@@ -24,6 +24,11 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.ClipData;
+import android.provider.MediaStore;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.IOException;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -60,6 +65,7 @@ public class MainActivity extends ComponentActivity {
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
+    private static final int FILE_CAMERA_PERMISSION_REQUEST = 1006;
     private static final int VOICE_PERMISSION_REQUEST = 1004;
     private static final int VOICE_RESULT_REQUEST = 1005;
     private WebView webView;
@@ -72,6 +78,10 @@ public class MainActivity extends ComponentActivity {
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private PermissionRequest audioPermissionRequest;
+    private String[] pendingMediaResources;
+    private ArrayList<String> pendingMediaPermissions;
+    private Uri cameraOutput;
+    private WebChromeClient.FileChooserParams pendingFileParams;
     private String pendingVoiceLocale = "en-IN";
     private TextToSpeech textToSpeech;
     private boolean textToSpeechReady = false;
@@ -162,45 +172,35 @@ public class MainActivity extends ComponentActivity {
             }
 
             @Override public void onPermissionRequest(PermissionRequest request) {
-                runOnUiThread(() -> {
-                    if (!isDbest(Uri.parse(request.getOrigin().toString()))) {
-                        request.deny();
-                        return;
-                    }
-                    boolean asksForAudio = false;
-                    for (String resource : request.getResources()) {
-                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) asksForAudio = true;
-                    }
-                    if (!asksForAudio || request.getResources().length != 1) {
-                        request.deny();
-                        return;
-                    }
-                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                    } else {
-                        if (audioPermissionRequest != null) audioPermissionRequest.deny();
-                        audioPermissionRequest = request;
-                        ActivityCompat.requestPermissions(MainActivity.this,
-                            new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_REQUEST);
-                    }
-                });
+                runOnUiThread(() -> handleWebMediaPermission(request));
             }
 
             @Override public void onPermissionRequestCanceled(PermissionRequest request) {
-                if (audioPermissionRequest == request) audioPermissionRequest = null;
+                if (audioPermissionRequest == request) {
+                    audioPermissionRequest = null;
+                    pendingMediaResources = null;
+                    pendingMediaPermissions = null;
+                }
             }
 
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
-                try {
-                    Intent intent = params.createIntent();
-                    startActivityForResult(intent, FILE_REQUEST);
+                pendingFileParams = params;
+                cameraOutput = null;
+                if (!isSecureDbest(Uri.parse(String.valueOf(view.getUrl())))) {
+                    finishFileSelection(null);
                     return true;
-                } catch (ActivityNotFoundException e) {
-                    fileCallback = null;
-                    return false;
                 }
+                if (!acceptsImages(params)) { openFilePicker(); return true; }
+                if (params.isCaptureEnabled()) { requestFileCamera(); return true; }
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Upload photo")
+                    .setItems(new String[]{"Take photo", "Choose file"}, (dialog, which) -> {
+                        if (which == 0) requestFileCamera(); else openFilePicker();
+                    })
+                    .setOnCancelListener(dialog -> finishFileSelection(null)).show();
+                return true;
             }
         });
 
@@ -615,6 +615,95 @@ public class MainActivity extends ComponentActivity {
         catch (ActivityNotFoundException ignored) { }
     }
 
+    private boolean isSecureDbest(Uri uri) {
+        return uri != null && "https".equalsIgnoreCase(uri.getScheme()) &&
+            uri.getPort() == -1 && isDbest(uri);
+    }
+
+    private boolean acceptsImages(WebChromeClient.FileChooserParams params) {
+        String[] types = params.getAcceptTypes();
+        if (types == null || types.length == 0) return true;
+        boolean any = false;
+        for (String group : types) for (String raw : String.valueOf(group).split(",")) {
+            String type = raw.trim().toLowerCase(Locale.ROOT);
+            if (type.isEmpty()) continue;
+            any = true;
+            if (type.equals("*/*") || type.startsWith("image/") ||
+                type.equals(".jpg") || type.equals(".jpeg") || type.equals(".png") ||
+                type.equals(".webp") || type.equals(".heic")) return true;
+        }
+        return !any;
+    }
+
+    private void finishFileSelection(Uri[] result) {
+        ValueCallback<Uri[]> callback = fileCallback;
+        fileCallback = null;
+        pendingFileParams = null;
+        cameraOutput = null;
+        if (callback != null) callback.onReceiveValue(result);
+    }
+
+    private void openFilePicker() {
+        if (fileCallback == null || pendingFileParams == null) return;
+        cameraOutput = null;
+        try {
+            startActivityForResult(pendingFileParams.createIntent(), FILE_REQUEST);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, "No file picker is available.", Toast.LENGTH_LONG).show();
+            finishFileSelection(null);
+        }
+    }
+
+    private void requestFileCamera() {
+        if (fileCallback == null) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, FILE_CAMERA_PERMISSION_REQUEST);
+        } else launchFileCamera();
+    }
+
+    private void launchFileCamera() {
+        if (fileCallback == null) return;
+        try {
+            File dir = new File(getCacheDir(), "camera");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("camera_cache_unavailable");
+            File[] old = dir.listFiles();
+            if (old != null) for (File file : old)
+                if (System.currentTimeMillis() - file.lastModified() > 86400000L) file.delete();
+            File image = File.createTempFile("dbest_photo_", ".jpg", dir);
+            cameraOutput = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", image);
+            Intent capture = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            capture.putExtra(MediaStore.EXTRA_OUTPUT, cameraOutput);
+            capture.setClipData(ClipData.newRawUri("DBest photo", cameraOutput));
+            capture.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(capture, FILE_REQUEST);
+        } catch (IOException | ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
+            cameraOutput = null;
+            Toast.makeText(this, "Camera unavailable. Choose a file instead.", Toast.LENGTH_LONG).show();
+            openFilePicker();
+        }
+    }
+
+    private void handleWebMediaPermission(PermissionRequest request) {
+        if (!isSecureDbest(Uri.parse(request.getOrigin().toString()))) { request.deny(); return; }
+        ArrayList<String> resources = new ArrayList<>(), permissions = new ArrayList<>();
+        for (String resource : request.getResources()) {
+            String permission;
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) permission = Manifest.permission.RECORD_AUDIO;
+            else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) permission = Manifest.permission.CAMERA;
+            else { request.deny(); return; }
+            resources.add(resource);
+            if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED)
+                permissions.add(permission);
+        }
+        if (resources.isEmpty()) { request.deny(); return; }
+        if (permissions.isEmpty()) { request.grant(resources.toArray(new String[0])); return; }
+        if (audioPermissionRequest != null) audioPermissionRequest.deny();
+        audioPermissionRequest = request;
+        pendingMediaResources = resources.toArray(new String[0]);
+        pendingMediaPermissions = permissions;
+        ActivityCompat.requestPermissions(this, permissions.toArray(new String[0]), AUDIO_REQUEST);
+    }
+
     @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == NativePushController.PERMISSION_REQUEST && nativePush != null) {
@@ -631,16 +720,25 @@ public class MainActivity extends ComponentActivity {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             geoCallback.invoke(geoOrigin, granted, false);
             geoCallback = null; geoOrigin = null;
-        } else if (requestCode == AUDIO_REQUEST && audioPermissionRequest != null) {
-            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            PermissionRequest pending = audioPermissionRequest;
-            audioPermissionRequest = null;
-            if (granted && isDbest(Uri.parse(pending.getOrigin().toString()))) {
-                pending.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-            } else {
-                pending.deny();
+        } else if (requestCode == FILE_CAMERA_PERMISSION_REQUEST) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                launchFileCamera();
+            else {
+                Toast.makeText(this, "Camera permission denied. Choose a file instead.", Toast.LENGTH_LONG).show();
+                openFilePicker();
             }
+        } else if (requestCode == AUDIO_REQUEST && audioPermissionRequest != null) {
+            PermissionRequest pending = audioPermissionRequest;
+            String[] resources = pendingMediaResources;
+            ArrayList<String> permissionsNeeded = pendingMediaPermissions;
+            audioPermissionRequest = null;
+            pendingMediaResources = null;
+            pendingMediaPermissions = null;
+            boolean granted = permissionsNeeded != null && resources != null &&
+                isSecureDbest(Uri.parse(pending.getOrigin().toString()));
+            if (granted) for (String permission : permissionsNeeded)
+                if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) granted = false;
+            if (granted) pending.grant(resources); else pending.deny();
         } else if (requestCode == VOICE_PERMISSION_REQUEST) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) launchVoiceInput();
             else deliverVoiceError("microphone_denied");
@@ -650,9 +748,11 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == FILE_REQUEST && fileCallback != null) {
-            Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
-            fileCallback.onReceiveValue(result);
-            fileCallback = null;
+            Uri[] result;
+            if (cameraOutput != null) {
+                result = resultCode == RESULT_OK ? new Uri[]{cameraOutput} : null;
+            } else result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            finishFileSelection(result);
         } else if (requestCode == VOICE_RESULT_REQUEST) {
             if (resultCode == RESULT_OK && data != null) {
                 ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
@@ -685,6 +785,7 @@ public class MainActivity extends ComponentActivity {
         offersHandler.removeCallbacks(advanceOffers);
         if (nativePush != null) nativePush.shutdown();
         if (audioPermissionRequest != null) { audioPermissionRequest.deny(); audioPermissionRequest = null; }
+        if (fileCallback != null) finishFileSelection(null);
         if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
         if (webView != null) webView.destroy();
         super.onDestroy();
