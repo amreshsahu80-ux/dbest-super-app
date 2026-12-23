@@ -51,16 +51,16 @@ async function render(){
  if(inFlight||!isPortal()||!hasSession())return false;
  const root=host();if(!root)return false;inFlight=true;
  let box=document.getElementById('dbestServiceJobExecution');
- if(!box){box=document.createElement('div');box.id='dbestServiceJobExecution';box.className='ownerPanelCard';box.style.marginTop='12px';root.appendChild(box)}
- box.innerHTML='<h3>🧰 Live Job Execution</h3><div class="notice">Loading assigned jobs…</div>';
+ if(!box){box=document.createElement('div');box.id='dbestServiceJobExecution';box.className='ownerPanelCard';box.style.marginTop='12px';const workspace=root.querySelector('.spModernWrap'),quick=workspace?.querySelector('.spQuick');if(quick)workspace.insertBefore(box,quick);else root.appendChild(box)}
+ box.innerHTML='<h3>Current Jobs</h3><div class="notice">Loading assigned jobs…</div>';
  try{
    const d=await api({action:'list'}),jobs=Array.isArray(d.jobs)?d.jobs:[];
    jobIds.clear();jobs.forEach(j=>jobIds.set(text(j.transaction_id),text(j.id)));
-   box.innerHTML=`<h3>🧰 Live Job Execution</h3><div class="notice"><b>${jobs.filter(j=>!['Completed','Cancelled'].includes(text(j.status))).length}</b> active job(s) • Accept → Start Service → Complete Service</div>${jobs.length?`<div class="ownerQueue">${jobs.map(jobCard).join('')}</div>`:'<div class="notice">No assigned jobs yet. Keep your availability ON to receive nearby requests.</div>'}`;
+   box.innerHTML=`<h3>Current Jobs</h3><div class="notice"><b>${jobs.filter(j=>!['Completed','Cancelled'].includes(text(j.status))).length}</b> active job(s) • Accept → Start Service → Complete Service</div>${jobs.length?`<div class="ownerQueue">${jobs.map(jobCard).join('')}</div>`:'<div class="notice">No assigned jobs yet. Keep your availability ON to receive nearby requests.</div>'}`;
    hideLegacyList();lastRenderedAt=Date.now();return true;
  }catch(e){
    if(['owner_approval_required','service_partner_not_registered'].includes(e.message)){box.remove();return false}
-   box.innerHTML='<h3>🧰 Live Job Execution</h3><div class="notice">Live jobs could not be loaded. Please refresh or login again.</div>';lastRenderedAt=Date.now();return false;
+   box.innerHTML='<h3>Current Jobs</h3><div class="notice">Live jobs could not be loaded. Please refresh or login again.</div>';lastRenderedAt=Date.now();return false;
  }finally{inFlight=false}
 }
 async function act(transactionId,step){
