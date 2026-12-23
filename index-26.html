@@ -2432,7 +2432,7 @@ function openService(id){
   const renderSubs=id==="flights"?["Flight Booking","Flight + Hotel","Visa Assistance"]:s[5];
   let ex=externalIds.includes(id),l=links[id];
   sectionScreen(`${sectionTopBar(`${s[2]} ${s[1]}`,s[4],"backHome()")}
-    <div class="sectionContent">
+    <div class="sectionContent" data-dbest-service-id="${esc(id)}">
       <div class="sectionHero"><b>${esc(s[1])}</b><small>${esc(s[4])}</small></div>
       ${session.id&&["starter","guest","promoter","prime","leader"].includes(session.role)?
         `<div class="notice" style="margin-bottom:14px">Hi <b>${esc(me()?.name||"Member")}</b>. All member-facing features in this section are available.</div>`:""}

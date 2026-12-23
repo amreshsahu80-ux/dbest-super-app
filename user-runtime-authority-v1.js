@@ -7,14 +7,8 @@ if(/^\/owner\/?$/i.test(location.pathname))return;
 let busy=false,timer=null,lastService='',lastAppliedAt=0;
 function currentService(){
   const root=document.querySelector('#m .sectionOverlay .sectionContent');
-  if(!root)return'';
-  const explicit=root.dataset.dbestServiceId||'';
-  if(explicit)return explicit;
-  const hero=String(root.querySelector('.sectionHero b')?.textContent||'').toLowerCase();
-  if(/insurance|बीमा|বীমা|ବୀମା|బీమా|காப்பீ/.test(hero))return'insurance';
-  if(/flight|फ्लाइट|ফ্লাইট|ଫ୍ଲାଇଟ|ఫ్లైట్|விமான/.test(hero))return'flights';
-  if(/mutual|म्यूचुअल|মিউচু|ମ୍ୟୁଚୁ|మ్యూచు|மியூச்சு/.test(hero))return'mf';
-  return'';
+  const id=root?.dataset?.dbestServiceId||'';
+  return ['insurance','flights','mf'].includes(id)?id:'';
 }
 async function apply(){
   if(busy)return;
@@ -22,7 +16,7 @@ async function apply(){
   try{
     try{window.DBEST_I18N?.apply?.()}catch(_){}
     try{window.DBEST_USER_I18N?.apply?.()}catch(_){}
-    const id=currentService()||lastService;
+    const id=currentService();lastService=id;
     if(id&&['insurance','flights','mf'].includes(id)){
       lastService=id;
       try{await window.DBEST_USER_SHOWCASE_SAFE?.render?.(id)}catch(_){}

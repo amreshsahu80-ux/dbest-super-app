@@ -17,7 +17,7 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261223-bike-auto-fares-v3';
+        const BUILD='20261223-section-showcase-guard-v1';
         const r=await fetch('./index-26.html?v='+BUILD,{cache:'default'});
         if(!r.ok)throw new Error('Unable to load application');
         let html=await r.text();
