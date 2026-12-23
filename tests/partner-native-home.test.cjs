@@ -46,3 +46,8 @@ test('workspace Back follows history and Home returns directly to native landing
   const home=java.split('private void showPartnerHome()')[1].split('private JSONObject partnerConsent()')[0];
   assert.match(home,/webView\.setVisibility\(View\.GONE\);/);
 });
+
+ test('workspace Back and Home retain 48dp minimum touch height',()=>{
+  assert.match(java,/bar\.addView\(back, new LinearLayout\.LayoutParams\(dp\(48\), dp\(48\)\)\)/);
+  assert.match(java,/bar\.addView\(home, new LinearLayout\.LayoutParams\(dp\(64\), dp\(48\)\)\)/);
+});
