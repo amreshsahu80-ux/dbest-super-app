@@ -10,13 +10,32 @@ const IMG={
  sedan:'https://toppng.com/uploads/preview/mercedes-cars-png-free-11663106574ofjrkgo0xd.png',
  suv:'https://toppng.com/uploads/preview/mercedes-cars-png-11663106529htsw5otepi.png'
 };
-const PLATFORM_FEE=15;
+// Vehicle amounts are populated from the owner-configured Cab tariff.
 const VEH=[
- {id:'bike',name:'Bike',seats:1,base:4,km:3,min:4},
- {id:'auto',name:'Auto/E-Rickshaw',seats:3,base:20,km:6,min:20},
- {id:'sedan',name:'Sedan',seats:4,base:70,km:18,min:100},
- {id:'suv',name:'SUV',seats:6,base:105,km:23,min:160}
+ {id:'bike',name:'Bike',seats:1,base:30,km:8,min:30},
+ {id:'auto',name:'Auto/E-Rickshaw',seats:3,base:50,km:12,min:50},
+ {id:'sedan',name:'Sedan',seats:4,base:110,km:18,min:110},
+ {id:'suv',name:'SUV',seats:6,base:160,km:23,min:160}
 ];
+let fareConfig=null;
+function applyFareConfig(config){
+ if(!Array.isArray(config?.vehicles))return false;
+ const valid=VEH.every(vehicle=>{const row=config.vehicles.find(v=>v.id===vehicle.id);return row&&['base','perKm','minFare'].every(k=>row[k]!=null&&Number.isFinite(Number(row[k]))&&Number(row[k])>=0)});
+ if(!valid)return false;
+ for(const vehicle of VEH){
+  const row=config.vehicles.find(v=>v.id===vehicle.id);
+  if(row)Object.assign(vehicle,{name:String(row.name||vehicle.name),seats:Number(row.seats||vehicle.seats),base:Number(row.base),km:Number(row.perKm),min:Number(row.minFare)});
+ }
+ fareConfig=config;return true;
+}
+window.addEventListener('dbest:ride-config-updated',e=>applyFareConfig(e.detail));
+try{applyFareConfig(JSON.parse(localStorage.getItem('d2_ride_config')||'null'))}catch(_){}
+async function refreshFareConfig(force=false){
+ const api=window.DBEST_RIDE_CONFIG_LIVE;
+ if(!force&&api?.get()){applyFareConfig(api.get());return true}
+ if(!api)return false;
+ const config=await api.load();return applyFareConfig(config);
+}
 const S={p:null,pickupNote:'',destinationScope:'nearby',d:null,stops:[],route:null,mode:'ride',tripType:'oneway',nightHalt:false,schedule:'now',scheduledAt:'',rider:'self',riderName:'',riderMobile:'',riderEmail:'',rentalHours:2,rentalKm:20,selected:'auto',provider:'fallback',map:null,layer:null,entryMap:null,carpoolSeats:1,carpoolVehicle:'Any',carpoolName:'',carpoolMobile:'',carpoolRequestId:''};
 // Separate GPS request and manual-input generations stop late async results from
 // overwriting a customer's typed/selected pickup, including on page re-entry.
@@ -1265,7 +1284,12 @@ async function refreshCarpool(id,mobile){
 async function cancelCarpool(id,mobile){
  try{await carpoolApi('decline',{id,mobile});try{localStorage.removeItem('dbest_carpool_last')}catch(_){}say('Car Pool request cancelled.');open()}catch(e){say(String(e?.message||'')==='paid_request_refund_required'?'Paid Car Pool cancellation requires a refund workflow. Please contact DBest support.':'Unable to cancel Car Pool request.')}
 }
-function roundRules(){try{const x=JSON.parse(localStorage.getItem('d2_ride_config')||'null'),r=x?.roundTripRules||{};return{sedan:{perKm:Number(r.sedan?.perKm||15),nightHalt:Number(r.sedan?.nightHalt||1000)},suv:{perKm:Number(r.suv?.perKm||18),nightHalt:Number(r.suv?.nightHalt||1500)}}}catch(e){return{sedan:{perKm:15,nightHalt:1000},suv:{perKm:18,nightHalt:1500}}}}function visibleVehicles(){return S.mode==='rental'||S.tripType!=='roundtrip'?VEH:VEH.filter(v=>v.id==='sedan'||v.id==='suv')}function totalKm(){const k=S.route?.km||S.rentalKm;return S.mode!=='rental'&&S.tripType==='roundtrip'&&!S.route?.roundTripRouted?k*2:k}function totalMin(){if(S.mode==='rental')return S.rentalHours*60;const routeMin=realisticRoadMinutes(Number(S.route?.km||0),Number(S.route?.min||1));return S.tripType==='roundtrip'&&!S.route?.roundTripRouted?routeMin*2:routeMin}function fare(v){const k=S.route?.km||S.rentalKm;if(S.mode!=='rental'&&S.tripType==='roundtrip'){const rr=roundRules()[v.id];if(!rr)return 0;return Math.round(totalKm()*rr.perKm+(S.nightHalt?rr.nightHalt:0))}return Math.round(Math.max(v.min,v.base+v.km*k)+PLATFORM_FEE)}
+function roundRules(){try{const x=JSON.parse(localStorage.getItem('d2_ride_config')||'null'),r=x?.roundTripRules||{};return{sedan:{perKm:Number(r.sedan?.perKm||15),nightHalt:Number(r.sedan?.nightHalt||1000)},suv:{perKm:Number(r.suv?.perKm||18),nightHalt:Number(r.suv?.nightHalt||1500)}}}catch(e){return{sedan:{perKm:15,nightHalt:1000},suv:{perKm:18,nightHalt:1500}}}}function visibleVehicles(){return S.mode==='rental'||S.tripType!=='roundtrip'?VEH:VEH.filter(v=>v.id==='sedan'||v.id==='suv')}function totalKm(){const k=S.route?.km||S.rentalKm;return S.mode!=='rental'&&S.tripType==='roundtrip'&&!S.route?.roundTripRouted?k*2:k}function totalMin(){if(S.mode==='rental')return S.rentalHours*60;const routeMin=realisticRoadMinutes(Number(S.route?.km||0),Number(S.route?.min||1));return S.tripType==='roundtrip'&&!S.route?.roundTripRouted?routeMin*2:routeMin}function fare(v){
+ const k=S.route?.km||S.rentalKm;
+ if(S.mode!=='rental'&&S.tripType==='roundtrip'){const rr=roundRules()[v.id];if(!rr)return 0;return Math.round(totalKm()*rr.perKm+(S.nightHalt?rr.nightHalt:0))}
+ const subtotal=Math.max(v.min,v.base+v.km*k);
+ return Math.round((subtotal*Number(fareConfig?.surge??1)+Number(fareConfig?.platformFee??15))*(1+Number(fareConfig?.taxPercent??0)/100));
+}
 // No confirmed online Vaahak position is available on this quote screen.
 // Never manufacture a pickup ETA from the vehicle type.
 function vehCard(v){const rr=S.tripType==='roundtrip'?roundRules()[v.id]:null;return `<button type="button" class="cab6Veh ${S.selected===v.id?'on':''}" data-v="${v.id}"><span class="photo"><img src="${IMG[v.id]}" alt="${esc(v.name)}" loading="eager"></span><b>${esc(v.name)}${S.tripType==='roundtrip'?'<span style="display:block;font-size:7px;color:#315efb;margin-top:2px">ROUND TRIP</span>':''}</b><small>${v.seats} seat${v.seats>1?'s':''}${rr?' • ₹'+rr.perKm+'/km':''}</small><small style="color:#315efb;font-weight:900;margin-top:2px">Pickup ETA after assignment</small><strong>₹${fare(v)}</strong></button>`}
@@ -1278,7 +1302,8 @@ async function renderRealMap(id){
  L.circleMarker([S.p.lat,S.p.lng],{radius:8,weight:4,color:'#fff',fillColor:'#56dfea',fillOpacity:1}).addTo(S.map);(S.stops||[]).forEach((p,i)=>L.circleMarker([p.lat,p.lng],{radius:7,weight:3,color:'#fff',fillColor:'#f6a623',fillOpacity:1}).bindTooltip('Stop '+(i+1)).addTo(S.map));L.circleMarker([S.d.lat,S.d.lng],{radius:8,weight:4,color:'#fff',fillColor:'#56dfea',fillOpacity:1}).addTo(S.map);setTimeout(()=>S.map?.invalidateSize?.(),120)
  }catch(e){console.warn('Map render failed',e);el.innerHTML='<div style="height:100%;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#171d49,#292f70)"><b>Route ready</b></div>'}
 }
-function vehicles(){
+async function vehicles(){
+ if(!await refreshFareConfig()){say('Live Cab rates are unavailable. Please retry before choosing a vehicle.');return}
  const list=visibleVehicles();if(!list.some(v=>v.id===S.selected))S.selected=list[0]?.id||'sedan';const k=totalKm(),m=totalMin(),title=`${pickupDisplayLabel()||'Pickup'} → ${S.mode==='rental'?'Hourly Rental':S.d?.label||'Destination'}${S.tripType==='roundtrip'?' → Return':''}`;
  screen(`<div class="cab6Sheet"><div class="cab6SheetHead"><b>Choose a ride</b><small>${S.tripType==='roundtrip'?'Same vehicle • Return included • Tolls extra':'Upfront fare'}</small></div><div class="cab6Meta"><div><small>${S.tripType==='roundtrip'?'Total round-trip distance':'Road distance'}</small><b>${k.toFixed(1)} km</b></div><div><small>${S.tripType==='roundtrip'?'Total driving time':'Travel time'}</small><b>~${m} min</b></div></div>${S.tripType==='roundtrip'&&S.route?.legs?'<div class="cab6Legs" style="font-size:12px;color:#52627e;margin:12px 4px 4px">Outward: '+S.route.legs.outwardKm.toFixed(1)+' km · Return: '+S.route.legs.returnKm.toFixed(1)+' km'+(S.route.routeWarning?'<div style="font-weight:700;color:#aa5115;margin-top:5px">'+esc(S.route.routeWarning)+'</div>':'')+'</div>':''}<div class="cab6RouteSummary"><div><small>Pickup</small><b>${esc(pickupDisplayLabel()||'Pickup')}</b></div><div><small>${S.mode==='rental'?'Package':'Destination'}</small><b>${esc(S.mode==='rental'?`${S.rentalHours} Hours / ${S.rentalKm} km`:S.d?.label||'Destination')}</b></div></div><div class="cab6Vehicles">${list.map(vehCard).join('')}</div><button type="button" id="cab6Book" class="cab6Book">Continue with ${esc(list.find(v=>v.id===S.selected)?.name||'Ride')}</button></div>`,'DBEST_CAB_SELECTED_UI.returnToSearch()');
  qa('[data-v]').forEach(b=>b.onclick=()=>{S.selected=b.dataset.v;qa('[data-v]').forEach(x=>x.classList.toggle('on',x===b));$('cab6Book').textContent='Continue with '+(list.find(v=>v.id===S.selected)?.name||'Ride')});$('cab6Book').onclick=()=>confirmRide(S.selected)
@@ -1288,7 +1313,17 @@ function confirmRide(id){
  screen(`<div class="cab6ConfirmMap">${mapBlock(title)}</div><div class="cab6Confirm"><div class="cab6VehicleHero"><div class="pic"><img src="${IMG[v.id]}" alt="${esc(v.name)}"></div><div><b style="font-size:16px">${esc(v.name)}</b><div style="font-size:9px;color:#7d8597">${v.seats} seats • ~${totalMin()} min</div></div></div><div class="cab6RouteRow"><small>Pickup</small><b>${esc(pickupDisplayLabel())}</b></div>${S.mode!=='rental'&&(S.stops||[]).length?`<div class="cab6RouteRow"><small>Stops</small><b>${S.stops.map((s,i)=>`${i+1}. ${esc(s?.label||'')}`).join(' • ')}</b></div>`:''}<div class="cab6RouteRow"><small>${S.mode==='rental'?'Package':'Destination'}</small><b>${esc(S.mode==='rental'?`${S.rentalHours} Hours / ${S.rentalKm} km`:S.d?.label||'')}</b></div>${S.schedule==='later'?`<div class="cab6RouteRow"><small>Pickup time</small><b>${esc(scheduleLabel)}</b></div>`:''}<div class="cab6Fare"><div><small style="color:#858da0;font-size:9px">Estimated fare</small><strong>₹${amt}</strong></div><div style="text-align:right;color:#7c8498;font-size:8px">${totalKm().toFixed(1)} km<br>~${totalMin()} min</div></div><button type="button" id="cab6ChangeVehicle" style="margin:10px 0;width:100%;border:1px solid #d8e1ef;border-radius:12px;background:#fff;color:#2255a4;padding:11px;font-weight:800">Change vehicle</button><div class="cab6Pay"><label><input type="radio" name="cab6pay" value="cash" checked> Cash</label><label><input type="radio" name="cab6pay" value="upi"> UPI</label></div><button type="button" id="cab6ConfirmBook" class="cab6Book">Book ${esc(v.name)}</button></div>`,'DBEST_CAB_SELECTED_UI.vehicles()');
  $('cab6ConfirmBook').onclick=()=>book(id);const changeVehicle=$('cab6ChangeVehicle');if(changeVehicle)changeVehicle.onclick=()=>vehicles();setTimeout(()=>renderRealMap('cab6Map'),40)
 }
-function book(id){const pay=q('input[name="cab6pay"]:checked')?.value||'cash';try{if(typeof window.bookRide==='function'){window.rideDraft=window.rideDraft||{};const round=S.mode!=='rental'&&S.tripType==='roundtrip';Object.assign(window.rideDraft,{quotedFare:fare(VEH.find(x=>x.id===id)||{base:0,km:0,min:0}),pickup:pickupDisplayLabel(),pickupInstructions:String(S.pickupNote||'').trim(),pickupCoords:(S.p&&Number.isFinite(S.p.lat)&&Number.isFinite(S.p.lng))?{lat:S.p.lat,lng:S.p.lng,label:pickupDisplayLabel()}:null,stops:(S.stops||[]).map(x=>x?.label||'').filter(Boolean),stopCoords:(S.stops||[]).filter(x=>Number.isFinite(x?.lat)&&Number.isFinite(x?.lng)).map(x=>({lat:x.lat,lng:x.lng,label:x.label||''})),drop:S.mode==='rental'?`${S.rentalHours} Hours / ${S.rentalKm} km`:S.d?.label||'',dropCoords:(S.mode!=='rental'&&S.d&&Number.isFinite(S.d.lat)&&Number.isFinite(S.d.lng))?{lat:S.d.lat,lng:S.d.lng,label:S.d.label||''}:null,distance:round?totalKm():S.route.km,roundTripDistance:round?totalKm():null,estimatedMinutes:round?totalMin():S.route.min,selected:id,schedule:S.schedule,scheduledAt:S.scheduledAt,rider:S.rider,riderName:S.riderName,riderMobile:S.riderMobile,riderEmail:S.riderEmail,mode:S.mode,bookingType:S.mode==='rental'?'Rental':(round?'Round Trip':'Ride'),tripType:round?'roundtrip':'oneway',roundTrip:round,sameVehicle:round,returnPickup:round?(S.d?.label||''):null,returnDrop:round?pickupDisplayLabel():null,nightHalt:round&&S.nightHalt,tollsExtra:round,rentalHours:S.rentalHours,rentalKm:S.rentalKm});const f=document.createElement('form');f.innerHTML=`<input name="payment" value="${esc(pay)}">`;return window.bookRide({preventDefault(){},target:f},id)}}catch(e){console.warn('Booking handoff failed',e)}say('Ride details are ready. Please retry booking.')}
+let bookingFareCheckPending=false;
+async function book(id){
+ const selected=VEH.find(v=>v.id===id);if(!selected||bookingFareCheckPending)return;
+ bookingFareCheckPending=true;
+ try{
+ const reviewedFare=fare(selected);
+ if(!await refreshFareConfig(true)){say('Unable to verify live Cab rates. Please try again.');return}
+ if(fare(selected)!==reviewedFare){say('Cab fare changed. Please review the updated amount.');confirmRide(id);return}
+ const pay=q('input[name="cab6pay"]:checked')?.value||'cash';try{if(typeof window.bookRide==='function'){window.rideDraft=window.rideDraft||{};const round=S.mode!=='rental'&&S.tripType==='roundtrip';Object.assign(window.rideDraft,{quotedFare:fare(VEH.find(x=>x.id===id)||{base:0,km:0,min:0}),pickup:pickupDisplayLabel(),pickupInstructions:String(S.pickupNote||'').trim(),pickupCoords:(S.p&&Number.isFinite(S.p.lat)&&Number.isFinite(S.p.lng))?{lat:S.p.lat,lng:S.p.lng,label:pickupDisplayLabel()}:null,stops:(S.stops||[]).map(x=>x?.label||'').filter(Boolean),stopCoords:(S.stops||[]).filter(x=>Number.isFinite(x?.lat)&&Number.isFinite(x?.lng)).map(x=>({lat:x.lat,lng:x.lng,label:x.label||''})),drop:S.mode==='rental'?`${S.rentalHours} Hours / ${S.rentalKm} km`:S.d?.label||'',dropCoords:(S.mode!=='rental'&&S.d&&Number.isFinite(S.d.lat)&&Number.isFinite(S.d.lng))?{lat:S.d.lat,lng:S.d.lng,label:S.d.label||''}:null,distance:round?totalKm():S.route.km,roundTripDistance:round?totalKm():null,estimatedMinutes:round?totalMin():S.route.min,selected:id,schedule:S.schedule,scheduledAt:S.scheduledAt,rider:S.rider,riderName:S.riderName,riderMobile:S.riderMobile,riderEmail:S.riderEmail,mode:S.mode,bookingType:S.mode==='rental'?'Rental':(round?'Round Trip':'Ride'),tripType:round?'roundtrip':'oneway',roundTrip:round,sameVehicle:round,returnPickup:round?(S.d?.label||''):null,returnDrop:round?pickupDisplayLabel():null,nightHalt:round&&S.nightHalt,tollsExtra:round,rentalHours:S.rentalHours,rentalKm:S.rentalKm});const f=document.createElement('form');f.innerHTML=`<input name="payment" value="${esc(pay)}">`;return await window.bookRide({preventDefault(){},target:f},id)}}catch(e){console.warn('Booking handoff failed',e)}say('Ride details are ready. Please retry booking.')
+ }finally{bookingFareCheckPending=false}
+}
 const api={version:VERSION,open,vehicles,confirm:confirmRide,returnToSearch,goCabHome};
 window.DBEST_CAB_SELECTED_UI=api;window.DBEST_CAB_GOOGLE=api;window.DBEST_CAB_MAPPLS_RENTAL=api;window.DBEST_ACTIVE_CAB_VERSION='SELECTED_REALMAP_V6';window.openRidePlatform=open;css();
 })();
