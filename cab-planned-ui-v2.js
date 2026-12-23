@@ -122,16 +122,7 @@ function roundRules(){const c=readRideConfig(),r=c?.roundTripRules||{};return{en
 function visibleVehicles(){return F.tripType==='roundtrip'?VEH.filter(v=>v.id==='sedan'||v.id==='suv'):VEH}
 function tripDistance(){return F.route?Number(F.route.km||0)*(F.tripType==='roundtrip'?2:1):0}
 function tripMinutes(){return F.route?Number(F.route.min||0)*(F.tripType==='roundtrip'?2:1):0}
-// Benchmark from the supplied Rapido quote. Apply only to the matching
-// one-way route and displayed distance, with no intermediate stops.
-function routeBenchmarkFare(id){
- if(F.mode==='rental'||F.tripType==='roundtrip'||(F.stops||[]).length)return null;
- if(!Number.isFinite(Number(F.route?.km))||Number(F.route.km).toFixed(1)!=='10.2')return null;
- const pickup=String(F.p?.label||''),drop=String(F.d?.label||'');
- if(!/\basantalia\b|\basantali\b/i.test(pickup)||!/\bkaraikela\b/i.test(drop))return null;
- return ({bike:71,auto:121})[id]??null;
-}
-function fare(v){if(!F.route||!Number(F.route.km))return null;const benchmark=routeBenchmarkFare(v.id);if(benchmark!==null)return benchmark;if(F.tripType==='roundtrip'){const r=roundRules(),rule=r[v.id];if(!rule||!r.enabled)return null;return Math.round(tripDistance()*Number(rule.perKm||0)+(F.nightHalt?Number(rule.nightHalt||0):0))}const c=readRideConfig(),ov=(c?.vehicles||[]).find(x=>x.id===v.id);if(ov){let n=Math.max(Number(ov.minFare||0),Number(ov.base||0)+Number(ov.perKm||0)*F.route.km);n*=Number(c.surge||1);n+=Number(c.platformFee||0);n*=1+Number(c.taxPercent||0)/100;return Math.round(n)}return Math.round(Math.max(v.min,v.base+v.km*F.route.km))}
+function fare(v){if(!F.route||!Number(F.route.km))return null;if(F.mode!=='rental'&&F.tripType!=='roundtrip'){const competitive=window.DBEST_CAB_COMPETITIVE_FARES?.fare(v.id,F.route.km);if(competitive!=null)return competitive}if(F.tripType==='roundtrip'){const r=roundRules(),rule=r[v.id];if(!rule||!r.enabled)return null;return Math.round(tripDistance()*Number(rule.perKm||0)+(F.nightHalt?Number(rule.nightHalt||0):0))}const c=readRideConfig(),ov=(c?.vehicles||[]).find(x=>x.id===v.id);if(ov){let n=Math.max(Number(ov.minFare||0),Number(ov.base||0)+Number(ov.perKm||0)*F.route.km);n*=Number(c.surge||1);n+=Number(c.platformFee||0);n*=1+Number(c.taxPercent||0)/100;return Math.round(n)}return Math.round(Math.max(v.min,v.base+v.km*F.route.km))}
 function veh(v){const x=liveVehicle(v),f=fare(x),r=roundRules(),rr=F.tripType==='roundtrip'?r[x.id]:null;return `<button type="button" class="cab6Veh ${F.selected===x.id?'on':''}" data-v="${x.id}"><span class="photo"><img src="${x.img}" alt="${esc(x.name)}" loading="lazy" decoding="async"></span><b>${esc(x.name)}${F.tripType==='roundtrip'?'<span class="dbestRoundBadge">ROUND TRIP</span>':''}</b><small>${x.seats} seat${x.seats>1?'s':''}</small><small class="dbestPickupEta">Pickup ~${x.eta} min</small><strong><span>${f===null?'₹…':'₹'+f}</span><em>${F.tripType==='roundtrip'?(rr?'₹'+rr.perKm+'/km • Tolls extra':'Round Trip'):(F.route?'Trip ~'+F.route.min+' min':'')}</em></strong></button>`}
 function mapShell(title){return `<div class="cab6MapFrame"><div id="cab13Map" class="cab6Map"><div class="cab13MapFallback"><div><b>Preparing route map…</b><br><small>Ride options are available below</small></div></div></div></div>`}
 function rideTitle(){return F.mode==='rental'?`${F.p?.label||'Pickup'} → ${F.rentalHours} Hours / ${F.rentalKm} km`:[F.p?.label,...(F.stops||[]).map(x=>x?.label).filter(Boolean),F.d?.label].filter(Boolean).join(' → ')}

@@ -2520,6 +2520,8 @@ function deterministicKm(a,b){
   return Math.max(2.5,Math.min(24,Math.round((3+(h%185)/10)*10)/10));
 }
 function rideFare(v,km){
+  const competitive=window.DBEST_CAB_COMPETITIVE_FARES?.fare(v.id,km);
+  if(competitive!=null)return competitive;
   let subtotal=Math.max(Number(v.minFare||0),Number(v.base||0)+Number(v.perKm||0)*km);
   subtotal=subtotal*Number(rideConfig.surge||1)+Number(rideConfig.platformFee||0);
   subtotal=subtotal*(1+Number(rideConfig.taxPercent||0)/100);
