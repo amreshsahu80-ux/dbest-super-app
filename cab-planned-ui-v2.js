@@ -52,9 +52,35 @@ linear-gradient(135deg,#edf4ff,#e9eefc 50%,#f6f8ff)}
 #dbestRoundTripNote{display:none;margin:6px 0 10px;padding:10px 11px;border-radius:14px;background:#f4f7ff;border:1px solid #dfe7fb;color:#43506d;font-size:9.5px;line-height:1.45}#dbestRoundTripNote.show{display:block}#dbestRoundTripNote label{display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:800}
 .dbestRoundBadge{display:inline-block;margin-left:6px;padding:3px 7px;border-radius:999px;background:#edf3ff;color:#245eea;font-size:8px;font-weight:900}
 
+
+/* Keep both controls in the header even when the shared Cab styles hide the logo. */
+.cab6Page > .cab6Top.cab6PlannedNav{
+ position:sticky!important;top:0!important;left:auto!important;right:auto!important;
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+ align-items:center!important;gap:12px!important;width:100%!important;
+ min-height:60px!important;padding:8px 14px!important;box-sizing:border-box!important;
+ background:#fff!important;border-bottom:1px solid #e2e8f0!important;z-index:100!important
+}
+.cab6Page > .cab6Top.cab6PlannedNav > button{
+ position:static!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ gap:7px!important;width:auto!important;min-width:76px!important;height:42px!important;min-height:42px!important;
+ padding:0 12px!important;border-radius:14px!important;border:1px solid #dce3f1!important;
+ background:#fff!important;color:#3730a3!important;font:700 14px/1 system-ui,sans-serif!important;
+ white-space:nowrap!important;transform:none!important;margin:0!important
+}
+.cab6Page > .cab6Top.cab6PlannedNav > button:first-child{justify-self:start!important}
+.cab6Page > .cab6Top.cab6PlannedNav > button:last-child{justify-self:end!important}
+.cab6Page > .cab6Top.cab6PlannedNav > button::before,
+.cab6Page > .cab6Top.cab6PlannedNav > button::after{content:none!important;display:none!important}
+.cab6Page > .cab6Top.cab6PlannedNav svg{width:19px!important;height:19px!important;flex:none!important;fill:none!important;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+
 @media(max-width:480px){#dbestCabEntryMapWrap{height:270px;margin-bottom:-38px}.cab6Search.dbestEntrySheet{margin:0 4px}.cab6Search.dbestEntrySheet .cab6Quick button{font-size:8.5px}}
 `;document.head.appendChild(s)}
-function header(back){return `<div class="cab6Top"><button type="button" onclick="${back}">← Back</button><img class="cab6Logo" src="/dbest-logo.png" alt="DBest"><button type="button" onclick="backHome()">⌂ Home</button></div>`}
+function header(back){
+ const arrow='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m0 0 7-7m-7 7 7 7"/></svg>';
+ const home='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/></svg>';
+ return `<div class="cab6Top cab6PlannedNav" role="navigation" aria-label="Cab navigation"><button type="button" aria-label="Back" onclick="${back}">${arrow}<span>Back</span></button><button type="button" aria-label="Home" onclick="backHome()">${home}<span>Home</span></button></div>`
+}
 function screen(body,back='DBEST_CAB_SELECTED_UI.open()'){css();try{F.map&&F.map.remove&&F.map.remove()}catch(e){}F.map=null;const html=`<div class="cab6Page">${header(back)}<div class="cab6Wrap">${body}</div></div>`;if(typeof sectionScreen==='function')sectionScreen(html);else document.body.innerHTML=html}
 function readPrefs(){F.mode=q('[data-q="rental"].on')?'rental':'ride';F.tripType=F.mode==='rental'?'oneway':(q('[data-dbest-trip="roundtrip"].on')?'roundtrip':'oneway');F.nightHalt=!!$('dbestNightHalt')?.checked;F.schedule=q('[data-q="schedule"].on')?'later':'now';F.scheduledAt=$('cab6At')?.value||'';F.rider=q('[data-q="other"].on')?'other':'self';F.riderName=String($('cab6Name')?.value||'').trim();F.riderMobile=String($('cab6Mobile')?.value||'').replace(/\D/g,'').slice(0,10);F.riderEmail=String($('cab6Email')?.value||'').trim();const pkg=$('cab6RentalPkg')?.value||'2|20',a=pkg.split('|').map(Number);F.rentalHours=a[0]||2;F.rentalKm=a[1]||20}
 function xhr(method,url,body,headers,timeout){return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open(method,url,true);x.timeout=timeout||3500;Object.entries(headers||{}).forEach(([k,v])=>{if(v)x.setRequestHeader(k,v)});x.onload=()=>{if(x.status>=200&&x.status<300){try{resolve(JSON.parse(x.responseText||'null'))}catch(e){reject(e)}}else reject(new Error('HTTP '+x.status))};x.onerror=()=>reject(new Error('network'));x.ontimeout=()=>reject(new Error('timeout'));try{x.send(body||null)}catch(e){reject(e)}})}
