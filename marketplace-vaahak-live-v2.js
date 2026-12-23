@@ -1,5 +1,5 @@
 (function(){
-const VERSION='2.2.0-razorpay-authority';
+const VERSION='2.2.1-electronics-category';
 const cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),KEY=cfg.supabasePublishableKey||'',COM=BASE+'/functions/v1/vaahak-commerce-live',RIDE=BASE+'/functions/v1/vaahak-live';
 let orderTimer=null,currentOrder='';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,10 +9,28 @@ const core=[
  {id:'grocery',title:'Grocery',icon:'🛒',description:'Daily essentials, staples, dairy, vegetables and household items.',core:true,delivery:true},
  {id:'restaurant',title:'Restaurants & Food',icon:'🍽️',description:'Restaurant menus, meals, offers and delivery.',core:true,delivery:true},
  {id:'digital',title:'Digital Items',icon:'💻',description:'Digital services, vouchers and downloadable items.',core:true,delivery:false},
- {id:'medicine',title:'Medicines',icon:'💊',description:'OTC and prescription-controlled medicine ordering.',core:true,delivery:true}
+ {id:'medicine',title:'Medicines',icon:'💊',description:'OTC and prescription-controlled medicine ordering.',core:true,delivery:true},
+ {id:'electronics',title:'Electronics',icon:'📱',description:'Browse approved electronics vendors and available products.',core:true,delivery:true}
 ];
 function ready(){try{return typeof commerceConfig!=='undefined'&&commerceConfig&&typeof commerceConfig==='object'}catch(e){return false}}
-function types(){if(!ready())return core;let arr=Array.isArray(commerceConfig.marketTypes)?commerceConfig.marketTypes:[];const seen=new Set(arr.map(x=>String(x.id)));core.forEach(c=>{if(!seen.has(c.id))arr.push({...c})});arr=arr.map(x=>({...x,id:String(x.id||'').trim().toLowerCase(),title:String(x.title||x.id||'Marketplace'),icon:String(x.icon||'🛍️'),description:String(x.description||''),delivery:x.id==='digital'?false:x.delivery!==false,core:core.some(c=>c.id===x.id)})).filter(x=>x.id);commerceConfig.marketTypes=arr;return arr}
+function normalizeMarketTypes(stored){
+ const idOf=value=>{const id=String(value||'').trim().toLowerCase();return id==='electronic'?'electronics':id};
+ const defaults=new Map(core.map(c=>[c.id,c])),result=[],seen=new Set();
+ for(const item of (Array.isArray(stored)?stored:[])){
+  if(!item||typeof item!=='object')continue;
+  const id=idOf(item.id);if(!id||seen.has(id))continue;
+  const base=defaults.get(id)||{};seen.add(id);
+  result.push({...base,...item,id,title:String(item.title||base.title||id),icon:String(item.icon||base.icon||'🛍️'),description:String(item.description||base.description||''),delivery:id==='digital'?false:item.delivery!==false,core:defaults.has(id)});
+ }
+ for(const c of core)if(!seen.has(c.id))result.push({...c});
+ return result;
+}
+function types(){
+ if(!ready())return core.map(c=>({...c}));
+ const arr=normalizeMarketTypes(commerceConfig.marketTypes);
+ commerceConfig.marketTypes=arr;
+ return arr;
+}
 function typeDef(id){return types().find(x=>x.id===id)||{id,title:'Marketplace',icon:'🛍️',description:'Marketplace',delivery:true}}
 function persist(){try{if(typeof save==='function')save();else localStorage.setItem('d2_commerce_config',JSON.stringify(commerceConfig))}catch(e){}}
 function toast2(m){try{typeof toast==='function'?toast(m):alert(m)}catch(e){alert(m)}}
