@@ -1307,6 +1307,7 @@ async function cancelCarpool(id,mobile){
 function roundRules(){try{const x=JSON.parse(localStorage.getItem('d2_ride_config')||'null'),r=x?.roundTripRules||{};return{sedan:{perKm:Number(r.sedan?.perKm||15),nightHalt:Number(r.sedan?.nightHalt||1000)},suv:{perKm:Number(r.suv?.perKm||18),nightHalt:Number(r.suv?.nightHalt||1500)}}}catch(e){return{sedan:{perKm:15,nightHalt:1000},suv:{perKm:18,nightHalt:1500}}}}function visibleVehicles(){return S.mode==='rental'||S.tripType!=='roundtrip'?VEH:VEH.filter(v=>v.id==='sedan'||v.id==='suv')}function totalKm(){const k=S.route?.km||S.rentalKm;return S.mode!=='rental'&&S.tripType==='roundtrip'&&!S.route?.roundTripRouted?k*2:k}function totalMin(){if(S.mode==='rental')return S.rentalHours*60;const routeMin=realisticRoadMinutes(Number(S.route?.km||0),Number(S.route?.min||1));return S.tripType==='roundtrip'&&!S.route?.roundTripRouted?routeMin*2:routeMin}function fare(v){
  const k=S.route?.km||S.rentalKm;
  if(S.mode!=='rental'&&S.tripType==='roundtrip'){const rr=roundRules()[v.id];if(!rr)return 0;return Math.round(totalKm()*rr.perKm+(S.nightHalt?rr.nightHalt:0))}
+ if(S.mode!=='rental'&&S.tripType!=='roundtrip'){const competitive=window.DBEST_CAB_COMPETITIVE_FARES?.fare(v.id,k);if(competitive!=null)return competitive}
  const subtotal=Math.max(v.min,v.base+v.km*k);
  return Math.round((subtotal*Number(fareConfig?.surge??1)+Number(fareConfig?.platformFee??15))*(1+Number(fareConfig?.taxPercent??0)/100));
 }
