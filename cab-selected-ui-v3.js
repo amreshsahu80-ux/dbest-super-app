@@ -12,10 +12,10 @@ const IMG={
 };
 // Vehicle amounts are populated from the owner-configured Cab tariff.
 const VEH=[
- {id:'bike',name:'Bike',seats:1,base:30,km:8,min:30},
- {id:'auto',name:'Auto/E-Rickshaw',seats:3,base:50,km:12,min:50},
- {id:'sedan',name:'Sedan',seats:4,base:110,km:18,min:110},
- {id:'suv',name:'SUV',seats:6,base:160,km:23,min:160}
+ {id:'bike',name:'Bike',seats:1,base:4,km:3,min:4},
+ {id:'auto',name:'Auto/E-Rickshaw',seats:3,base:20,km:6,min:20},
+ {id:'sedan',name:'Sedan',seats:4,base:70,km:18,min:100},
+ {id:'suv',name:'SUV',seats:6,base:105,km:23,min:160}
 ];
 let fareConfig=null;
 function applyFareConfig(config){
@@ -258,10 +258,30 @@ body:has(.cab6Page) #dbestServicePartnerQuick,body:has(.cab6Page) .floatingServi
 .cab6EntrySheet .cab6Nearby{border-top:1px solid #e5eaf2;margin-top:16px;padding-top:12px}
 @media(max-width:390px){.cab6Search.cab6EntrySheet{padding:12px!important}.cab6EntrySheet .cab6EntryHeading b{font-size:19px}.cab6EntrySheet .cab6Quick button{font-size:11px}}
 
+/* Keep navigation in the header, clear of the map and legacy icon rules. */
+.cab6Page>.cab6Top.cab6AccessibleNav{
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+ justify-content:normal!important;align-items:center!important;gap:12px!important;
+ width:100%!important;left:auto!important;right:auto!important;position:sticky!important;top:0!important;
+ padding:7px 14px!important;min-height:58px!important;box-sizing:border-box!important
+}
+.cab6Page>.cab6Top.cab6AccessibleNav>button{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;
+ width:auto!important;min-width:76px!important;height:44px!important;min-height:44px!important;
+ padding:0 12px!important;border-radius:14px!important;font:700 14px/1 system-ui,sans-serif!important;
+ color:#3730a3!important;white-space:nowrap!important
+}
+.cab6Page>.cab6Top.cab6AccessibleNav>button:first-child{justify-self:start!important}
+.cab6Page>.cab6Top.cab6AccessibleNav>button:last-child{justify-self:end!important}
+.cab6Page>.cab6Top.cab6AccessibleNav>button::before,
+.cab6Page>.cab6Top.cab6AccessibleNav>button::after{content:none!important;display:none!important}
+.cab6AccessibleNav button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 `;document.head.appendChild(x)}
 function header(back){
  const inner=back!=='backHome()';
- return `<div class="cab6Top cab6IconNav cab6HeroNav${inner?' cab6InnerNav':''}" role="navigation" aria-label="Cab navigation"><button type="button" aria-label="${inner?'Back to previous Cab step':'Back to main platform'}" title="${inner?'Previous Cab step':'Main platform'}" onclick="${back}">Back</button><button type="button" aria-label="${inner?'Cab Home':'Platform Home'}" title="${inner?'Cab Home':'Platform Home'}" onclick="${inner?'DBEST_CAB_SELECTED_UI.goCabHome()':'backHome()'}">Home</button></div>`;
+ const arrow='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m0 0 7-7m-7 7 7 7"/></svg>';
+ const home='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/></svg>';
+ return `<div class="cab6Top cab6IconNav cab6HeroNav cab6AccessibleNav${inner?' cab6InnerNav':''}" role="navigation" aria-label="Cab navigation"><button type="button" aria-label="${inner?'Back to previous Cab step':'Back to main platform'}" onclick="${back}">${arrow}<span>Back</span></button><button type="button" aria-label="${inner?'Cab Home':'Platform Home'}" onclick="${inner?'DBEST_CAB_SELECTED_UI.goCabHome()':'backHome()'}">${home}<span>Home</span></button></div>`;
 }
 function screen(body,back='backHome()'){css();destroyMap();sectionScreen(`<div class="cab6Page">${header(back)}<div class="cab6Wrap">${body}</div></div>`)}
 function destroyMap(){try{if(S.map&&S.map.remove)S.map.remove()}catch(e){}try{if(S.entryMap&&S.entryMap.remove)S.entryMap.remove()}catch(e){}S.map=null;S.layer=null;S.entryMap=null}
@@ -1303,7 +1323,7 @@ async function renderRealMap(id){
  }catch(e){console.warn('Map render failed',e);el.innerHTML='<div style="height:100%;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#171d49,#292f70)"><b>Route ready</b></div>'}
 }
 async function vehicles(){
- if(!await refreshFareConfig()){say('Live Cab rates are unavailable. Please retry before choosing a vehicle.');return}
+ if(!await refreshFareConfig(true)){say('Live Cab rates are unavailable. Please retry before choosing a vehicle.');return}
  const list=visibleVehicles();if(!list.some(v=>v.id===S.selected))S.selected=list[0]?.id||'sedan';const k=totalKm(),m=totalMin(),title=`${pickupDisplayLabel()||'Pickup'} → ${S.mode==='rental'?'Hourly Rental':S.d?.label||'Destination'}${S.tripType==='roundtrip'?' → Return':''}`;
  screen(`<div class="cab6Sheet"><div class="cab6SheetHead"><b>Choose a ride</b><small>${S.tripType==='roundtrip'?'Same vehicle • Return included • Tolls extra':'Upfront fare'}</small></div><div class="cab6Meta"><div><small>${S.tripType==='roundtrip'?'Total round-trip distance':'Road distance'}</small><b>${k.toFixed(1)} km</b></div><div><small>${S.tripType==='roundtrip'?'Total driving time':'Travel time'}</small><b>~${m} min</b></div></div>${S.tripType==='roundtrip'&&S.route?.legs?'<div class="cab6Legs" style="font-size:12px;color:#52627e;margin:12px 4px 4px">Outward: '+S.route.legs.outwardKm.toFixed(1)+' km · Return: '+S.route.legs.returnKm.toFixed(1)+' km'+(S.route.routeWarning?'<div style="font-weight:700;color:#aa5115;margin-top:5px">'+esc(S.route.routeWarning)+'</div>':'')+'</div>':''}<div class="cab6RouteSummary"><div><small>Pickup</small><b>${esc(pickupDisplayLabel()||'Pickup')}</b></div><div><small>${S.mode==='rental'?'Package':'Destination'}</small><b>${esc(S.mode==='rental'?`${S.rentalHours} Hours / ${S.rentalKm} km`:S.d?.label||'Destination')}</b></div></div><div class="cab6Vehicles">${list.map(vehCard).join('')}</div><button type="button" id="cab6Book" class="cab6Book">Continue with ${esc(list.find(v=>v.id===S.selected)?.name||'Ride')}</button></div>`,'DBEST_CAB_SELECTED_UI.returnToSearch()');
  qa('[data-v]').forEach(b=>b.onclick=()=>{S.selected=b.dataset.v;qa('[data-v]').forEach(x=>x.classList.toggle('on',x===b));$('cab6Book').textContent='Continue with '+(list.find(v=>v.id===S.selected)?.name||'Ride')});$('cab6Book').onclick=()=>confirmRide(S.selected)
