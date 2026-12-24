@@ -8,10 +8,14 @@ function status(form,msg,error=false){
  let box=form.querySelector('#dbestOfferCheckoutState');
  if(!box){box=document.createElement('div');box.id='dbestOfferCheckoutState';box.setAttribute('role','status');box.style.cssText='padding:12px;border-radius:12px;margin:10px 0;font:600 14px system-ui';form.append(box)}
  box.style.background=error?'#fff1f1':'#eef5ff';box.style.color=error?'#9b2424':'#174477';box.textContent=msg;
+ if(error&&/straight-line distance|outside the delivery limit/.test(msg)){
+  const b=document.createElement('button');b.type='button';b.className='mini';b.style.cssText='display:block;margin-top:10px';b.textContent='Browse sellers for this address';
+  b.onclick=()=>{const row=typeof dbestOfferCartRead==='function'?dbestOfferCartRead()[0]:null;if(row&&typeof openMarketplace==='function')openMarketplace(row.marketType)};box.appendChild(b);
+ }
 }
 async function request(url,body,headers={}){
  const r=await fetch(url,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
- const d=await r.json().catch(()=>({}));if(!r.ok){const err=new Error(d.error||d.detail||('HTTP '+r.status));err.status=r.status;throw err}return d;
+ const d=await r.json().catch(()=>({}));if(!r.ok){const err=new Error(d.error||d.detail||('HTTP '+r.status));err.status=r.status;err.details=d;throw err}return d;
 }
 async function digest(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')}
 function readPending(){try{return JSON.parse(sessionStorage.getItem('dbest_offer_checkout_v2')||'null')}catch(_){return null}}
@@ -25,7 +29,11 @@ function friendly(e){
  const m=String(e?.message||e);
  if(/offer_unavailable|catalog_item_unavailable/.test(m))return 'A selected seller offer is no longer available. Refresh the catalogue and select the seller again.';
  if(/insufficient_stock/.test(m))return 'A selected item has insufficient stock. Please reduce the quantity.';
- if(/outside_service_radius/.test(m))return 'A selected store does not deliver to this address. Choose a seller near the delivery address.';
+ if(/outside_service_radius/.test(m)){
+  const d=e.details||{},row=(typeof dbestOfferCartRead==='function'?dbestOfferCartRead():[]).find(x=>String(x.vendorId)===String(d.vendorId));
+  const store=row?.vendorName||'The selected store',distance=Number(d.distanceKm),limit=Number(d.serviceRadiusKm);
+  return Number.isFinite(distance)&&Number.isFinite(limit)&&limit>0?store+' is '+distance.toFixed(3)+' km from the selected delivery point. The limit is '+limit+' km (straight-line distance). Change the delivery point or select another seller.':store+' is outside the delivery limit. Select another seller.';
+ }
  if(/one_or_more_vendors_not_live|vendor_not_live|vendors_not_live/.test(m))return 'A selected seller is currently unavailable. Please choose another seller.';
  if(/vendor_category_mismatch/.test(m))return 'A selected seller cannot fulfil this category. Please select the seller again.';
  if(/price_changed/.test(m))return 'Prices changed. Refresh the order total and review it before ordering.';
