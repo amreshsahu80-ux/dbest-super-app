@@ -92,7 +92,16 @@ async function activateMarketplaceMaster({key,payment,notes,keyId,keySecret}){
   const childPatch={payment_method:'Razorpay',payment_status:'Paid',status:'Order Placed',vendor_status:'New Order',updated_at:now};
   await sbFetch('/rest/v1/marketplace_orders_live?master_order_id=eq.'+encodeURIComponent(masterOrderId),key,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(childPatch)});
   await sbFetch('/rest/v1/marketplace_delivery_groups_live?master_order_id=eq.'+encodeURIComponent(masterOrderId),key,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({status:'Waiting for Vendor',updated_at:now})});
-  const voiceChildren=await sbFetch('/rest/v1/marketplace_orders_live?master_order_id=eq.'+encodeURIComponent(masterOrderId)+'&select=id',key);for(const child of voiceChildren||[])await triggerVendorVoice(key,child.id);
+  const voiceChildren=await sbFetch('/rest/v1/marketplace_orders_live?master_order_id=eq.'+encodeURIComponent(masterOrderId)+'&select=id,vendor_id',key);
+  for(const child of voiceChildren||[]){
+    const id=String(child.id),vendorId=String(child.vendor_id||'');
+    const notify=(fn,body)=>fetch(SUPABASE_URL+'/functions/v1/'+fn,{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(3500)}).catch(()=>null);
+    await Promise.allSettled([
+      triggerVendorVoice(key,id),
+      notify('push-notification-live',{action:'internal_event',recipientType:'Vendor',recipientId:vendorId,title:'New Marketplace Order',body:'A paid order is ready for acceptance. Reference '+id,category:'order',targetUrl:'/Vendor',cta:'View Order',eventKey:'vendor-order:'+id+':new',data:{orderId:id}}),
+      notify('whatsapp-notification-live',{action:'internal_event',recipientType:'Vendor',recipientId:vendorId,eventType:'vendor_new_order',eventKey:'vendor_new_order:'+id})
+    ]);
+  }
   return {marketplaceMasterId:masterOrderId,marketplaceOrderActivated:true,marketplaceAlreadyPaid:false};
 }
 module.exports=async function handler(req,res){
