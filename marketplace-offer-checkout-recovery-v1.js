@@ -27,6 +27,7 @@ function loadSdk(){
 }
 function friendly(e){
  const m=String(e?.message||e);
+ if(/delivery_address_confirmation_required|address_match_changed/.test(m))return 'Confirm the map match for the exact address entered, then refresh the total.';
  if(/offer_unavailable|catalog_item_unavailable/.test(m))return 'A selected seller offer is no longer available. Refresh the catalogue and select the seller again.';
  if(/insufficient_stock/.test(m))return 'A selected item has insufficient stock. Please reduce the quantity.';
  if(/outside_service_radius/.test(m)){
@@ -48,6 +49,7 @@ function groupsFor(rows){const groups=new Map();for(const item of rows){const k=
 function headers(token){const h={apikey:key,'x-dbest-member-token':token};if(key.startsWith('eyJ'))h.Authorization='Bearer '+key;return h}
 const money=n=>'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
 function updateButton(form){const b=form.querySelector('button[type="submit"]'),method=form.querySelector('[name="paymentMethod"]:checked')?.value||'now',n=Number(form.dataset.quoteTotal);if(b)b.textContent=(method==='delivery'?'Place order · Pay at delivery':'Pay now')+(n>0?' • '+money(n):'')}
+function addressMatches(form,loc){const field=form.querySelector('textarea[name="address"]');return !!loc.proof&&Number(loc.proofExpiresAt)>Date.now()&&!!field&&field.value.trim()===loc.addressText}
 function locationReady(loc){return loc&&loc.lat!=null&&loc.lng!=null&&Number.isFinite(Number(loc.lat))&&Number.isFinite(Number(loc.lng))&&Math.abs(Number(loc.lat))<=90&&Math.abs(Number(loc.lng))<=180&&(loc.source==='delivery_address'||(loc.timestamp&&Date.now()-loc.timestamp<=300000))}
 async function refreshQuote(form){
  if(!form||!form.isConnected)return null;
@@ -55,10 +57,10 @@ async function refreshQuote(form){
  let loc={};try{loc=commerceLocation||{}}catch(_){}
  if(!box||!rows.length)return null;
  if(!token){form.dataset.quoteStatus='error';form.dataset.quoteError='Please sign in to your DBest account.';status(form,form.dataset.quoteError,true);return null}
- if(!locationReady(loc)){delete form.dataset.quoteTotal;form.dataset.quoteStatus='error';form.dataset.quoteError='Choose and confirm a delivery address above, or use your device location.';status(form,form.dataset.quoteError,true);return null}
+ if(!locationReady(loc)||!addressMatches(form,loc)){delete form.dataset.quoteTotal;form.dataset.quoteStatus='error';form.dataset.quoteError='Enter the actual delivery address and confirm its map match before calculating distance.';status(form,form.dataset.quoteError,true);return null}
  delete form.dataset.quoteError;
  const groups=groupsFor(rows),seq=String((Number(form.dataset.quoteSeq)||0)+1);form.dataset.quoteSeq=seq;
- try{const d=await request(base+'/functions/v1/marketplace-master-order-live',{action:'quote',groups,dropLat:Number(loc.lat),dropLng:Number(loc.lng),taxPercent:Number((typeof commerceConfig!=='undefined'&&commerceConfig.taxPercent)||0)},headers(token));
+ try{const d=await request(base+'/functions/v1/marketplace-master-order-live',{action:'quote',groups,deliveryAddress:loc.addressText,deliveryAddressProof:loc.proof,dropLat:Number(loc.lat),dropLng:Number(loc.lng),taxPercent:Number((typeof commerceConfig!=='undefined'&&commerceConfig.taxPercent)||0)},headers(token));
  if(!form.isConnected||form.dataset.quoteSeq!==seq)return null;
  const p=d.pricing||{},total=Number(p.total);if(!Number.isFinite(total)||total<=0)throw Error('Order total could not be confirmed.');
  form.dataset.quoteTotal=String(total);
@@ -77,9 +79,9 @@ async function submit(event){
  if(!token){status(form,'Please sign in to your DBest member account.',true);return false}
  const f=new FormData(form),method=String(f.get('paymentMethod')||'now'),name=String(f.get('name')||'').trim(),mobile=digits(f.get('mobile')),email=String(f.get('email')||'').trim(),rawAddress=String(f.get('address')||'').trim();
  let loc={},member={};try{loc=commerceLocation||{};member=me()||{}}catch(_){}
- const address=loc.source==='delivery_address'&&loc.label&&!rawAddress.toLowerCase().includes(String(loc.label).toLowerCase())?rawAddress+' · '+loc.label:rawAddress;
+ const address=rawAddress;
  if(name.length<2||mobile.length<10||address.length<4||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){status(form,'Complete your name, mobile, email and delivery address.',true);return false}
- if(!locationReady(loc)){status(form,'Choose and confirm a delivery address above, or use your device location.',true);return false}
+ if(!locationReady(loc)||!addressMatches(form,loc)){status(form,'Search and confirm the exact delivery address entered above.',true);return false}
  busy=true;if(btn)btn.disabled=true;let pending;
  try{
   const groups=new Map();
@@ -91,7 +93,7 @@ async function submit(event){
   pending=readPending();if(pending?.masterId&&pending.signature!==signature){status(form,'A previous checkout is still pending. Check My Orders before starting another. Reference '+pending.masterId,true);return false}if(pending?.verificationPending&&pending.signature===signature){status(form,'Payment verification is pending. Do not pay again. Reference '+(pending.masterId||pending.ref),true);return false}if(!pending||pending.signature!==signature){pending={signature,ref:uuid(),tracking:uuid()+uuid()};savePending(pending)}
   status(form,'Checking seller stock and calculating your final delivery total…');
   const h={apikey:key,'x-dbest-member-token':token};if(key.startsWith('eyJ'))h.Authorization='Bearer '+key;
-  const order=await request(base+'/functions/v1/marketplace-master-order-live',{action:'create',parentTxId:pending.ref,trackingToken:pending.tracking,customerName:name,customerMobile:mobile,customerEmail:email,invoiceRecipient:{mode:'other',name,mobile,email},deliveryAddress:address,dropLat:Number(loc.lat),dropLng:Number(loc.lng),paymentMethod:method==='delivery'?'Pay after Delivery':'Online via Razorpay',expectedTotal:quoted,taxPercent:Number((typeof commerceConfig!=='undefined'&&commerceConfig.taxPercent)||0),groups:grouped},h);
+  const order=await request(base+'/functions/v1/marketplace-master-order-live',{action:'create',parentTxId:pending.ref,trackingToken:pending.tracking,customerName:name,customerMobile:mobile,customerEmail:email,invoiceRecipient:{mode:'other',name,mobile,email},deliveryAddress:address,deliveryAddressProof:loc.proof,dropLat:Number(loc.lat),dropLng:Number(loc.lng),paymentMethod:method==='delivery'?'Pay after Delivery':'Online via Razorpay',expectedTotal:quoted,taxPercent:Number((typeof commerceConfig!=='undefined'&&commerceConfig.taxPercent)||0),groups:grouped},h);
   if(!order.masterOrderId||!(Number(order.pricing?.total)>0))throw Error('Order total could not be confirmed.');
   pending.masterId=order.masterOrderId;savePending(pending);
   if(method==='delivery'){
