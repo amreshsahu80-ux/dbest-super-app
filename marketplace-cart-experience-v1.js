@@ -105,7 +105,7 @@ function dock(){
  if(el.dataset.snapshot!==html){el.dataset.snapshot=html;el.innerHTML=html;el.querySelector('button').onclick=()=>window.marketCartScreen(type)}
 }
 function checkout(){
- const form=document.querySelector('.checkoutCard');if(!form)return;
+ const form=document.querySelector('.checkoutCard');if(!form||form.id==='dbestOfferCheckout')return;
  let type=getType(),rows=cart(type),holder=form.querySelector('#dbestCheckoutItems');
  if(!holder){holder=document.createElement('div');holder.id='dbestCheckoutItems';holder.className='dbestCheckoutItems';form.insertBefore(holder,form.firstChild)}
  holder.innerHTML='<b>Review items • '+rows.length+' products</b>'+rows.map(r=>{const p=product(r.id);if(!p)return '';return '<div class="dbestCheckoutRow"><div><b>'+escText(p.name)+'</b><small>'+money(p.price)+' each</small></div><div class="qtyControl"><button type="button" data-id="'+escText(r.id)+'" data-delta="-1">−</button><b>'+Number(r.qty)+'</b><button type="button" data-id="'+escText(r.id)+'" data-delta="1" '+(Number(r.qty)>=Number(p.stock||0)?'disabled':'')+'>+</button></div></div>'}).join('');
