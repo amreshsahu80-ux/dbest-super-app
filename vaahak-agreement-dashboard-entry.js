@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 if(window.DBEST_VAAHAK_AGREEMENT_DASHBOARD?.version)return;
-const VERSION='1.2.3',BUILD='20261215-owner-assisted-online-fix-v1';
+const VERSION='1.2.4',BUILD='20261225-dashboard-interaction-v1';
 const cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),KEY=String(cfg.supabasePublishableKey||'');
 if(!BASE||!KEY)return;
 const LIVE=BASE+'/functions/v1/vaahak-live',OTP=BASE+'/functions/v1/vaahak-agreement-otp',TK='dbest_vaahak_live_token';
@@ -19,11 +19,12 @@ async function send(){try{const p=await liveStatus();const d=await otp('send',p)
 async function verify(){const code=String(document.getElementById('dbestVaahakAgreementDashOtp')?.value||'').replace(/\D/g,'').slice(0,6);if(!/^\d{6}$/.test(code))return notify('Enter the complete 6-digit OTP.');try{const p=await liveStatus();await otp('verify',p,code);notify('Vaahak Agreement signed successfully. Owner approval can now continue.');document.getElementById('dbestVaahakAgreementDashModal')?.remove();try{if(typeof loadStatus==='function')loadStatus(true)}catch(_){}setTimeout(refresh,250);setTimeout(()=>window.DBEST_VAAHAK_WALLET_UI?.refresh?.(true),450)}catch(e){notify(friendly(e))}}
 function dashboard(){return /\/vaahak(?:\.html)?\/?$/i.test(location.pathname)||/Vaahak Dashboard|DBest Vaahak Partner/i.test(String(document.body?.textContent||''))}
 function host(){const menu=document.querySelector('#vaahakMenu .menuList');if(menu)return menu;const k=document.querySelector('[data-dbest-kyc-self="vaahak"]');if(k)return k.parentElement;const s=document.querySelector('.sectionContent');return s?.querySelector('.vhActions,.row')||s}
-function add(){if(!token()||!dashboard())return;let b=document.querySelector('[data-dbest-vaahak-agreement]');if(!b){const h=host();if(!h)return;b=document.createElement('button');b.type='button';b.dataset.dbestVaahakAgreement='1';b.style.cssText='margin:8px;border:1px solid #b9cbe4;border-radius:11px;padding:10px 12px;font-weight:850;background:#eef4ff;color:#1552bd;font-size:14px';b.textContent='📄 Vaahak Agreement';b.onclick=openAgreement;h.appendChild(b)}refreshButton(b)}
+function add(){if(!token()||!dashboard())return;let b=document.querySelector('[data-dbest-vaahak-agreement]');if(!b){const h=host();if(!h)return;b=document.createElement('button');b.type='button';b.dataset.dbestVaahakAgreement='1';b.style.cssText='margin:8px;border:1px solid #b9cbe4;border-radius:11px;padding:10px 12px;font-weight:850;background:#eef4ff;color:#1552bd;font-size:14px';b.textContent='📄 Vaahak Agreement';b.onclick=openAgreement;h.appendChild(b);refreshButton(b)} }
 async function refreshButton(btn){try{const p=await liveStatus();updateButton(p,btn)}catch(_){}}
-function updateButton(p,btn){btn=btn||document.querySelector('[data-dbest-vaahak-agreement]');if(!btn||!p)return;const signed=!!p.agreement_partner_signed_at;btn.textContent=signed?'✓ Agreement Signed':'📄 Sign Vaahak Agreement';btn.style.background=signed?'#eaf9ef':'#eef4ff';btn.style.color=signed?'#17633f':'#1552bd'}
+function updateButton(p,btn){btn=btn||document.querySelector('[data-dbest-vaahak-agreement]');if(!btn||!p)return;const signed=!!p.agreement_partner_signed_at;const label=signed?'✓ Agreement Signed':'📄 Sign Vaahak Agreement';if(btn.textContent!==label)btn.textContent=label;const background=signed?'#eaf9ef':'#eef4ff',color=signed?'#17633f':'#1552bd';if(btn.style.background!==background)btn.style.background=background;if(btn.style.color!==color)btn.style.color=color}
 function loadWallet(){if(document.querySelector('script[data-dbest-vaahak-wallet-ui]'))return;const s=document.createElement('script');s.src='/vaahak-wallet-ui-v1.js?v='+encodeURIComponent(BUILD);s.setAttribute('data-dbest-vaahak-wallet-ui','1');(document.body||document.documentElement).appendChild(s)}
 function refresh(){add();loadWallet()}
-[0,200,700,1500,3000].forEach(ms=>setTimeout(refresh,ms));const mo=new MutationObserver(()=>{clearTimeout(window.__dbestVaahakAgreementDashTimer);window.__dbestVaahakAgreementDashTimer=setTimeout(refresh,100)});if(document.documentElement)mo.observe(document.documentElement,{childList:true,subtree:true});
+[0,200,700,1500,3000].forEach(ms=>setTimeout(refresh,ms));const mo=new MutationObserver(()=>{if(!token()||!dashboard())return;if(document.querySelector('[data-dbest-vaahak-agreement]')&&document.querySelector('script[data-dbest-vaahak-wallet-ui]'))return;clearTimeout(window.__dbestVaahakAgreementDashTimer);window.__dbestVaahakAgreementDashTimer=setTimeout(refresh,100)});if(document.documentElement)mo.observe(document.documentElement,{childList:true,subtree:true});
+setInterval(()=>{const b=document.querySelector('[data-dbest-vaahak-agreement]');if(token()&&b&&!document.hidden)refreshButton(b)},60000);
 window.DBEST_VAAHAK_AGREEMENT_DASHBOARD={version:VERSION,build:BUILD,open:openAgreement,send,verify,refresh};
 })();
