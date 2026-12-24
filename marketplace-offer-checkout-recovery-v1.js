@@ -25,7 +25,10 @@ function friendly(e){
  const m=String(e?.message||e);
  if(/offer_unavailable|catalog_item_unavailable/.test(m))return 'A selected seller offer is no longer available. Refresh the catalogue and select the seller again.';
  if(/insufficient_stock/.test(m))return 'A selected item has insufficient stock. Please reduce the quantity.';
- if(/outside_service_radius/.test(m))return 'A selected store is outside the delivery area. Choose a nearer seller.';
+ if(/outside_service_radius/.test(m))return 'A selected store does not deliver to this address. Choose a seller near the delivery address.';
+ if(/one_or_more_vendors_not_live|vendor_not_live|vendors_not_live/.test(m))return 'A selected seller is currently unavailable. Please choose another seller.';
+ if(/vendor_category_mismatch/.test(m))return 'A selected seller cannot fulfil this category. Please select the seller again.';
+ if(/price_changed/.test(m))return 'Prices changed. Refresh the order total and review it before ordering.';
  if(/member_session|member_login/.test(m))return 'Your member session has expired. Please sign in again.';
  if(/invoice_customer/.test(m))return 'Please complete your member profile name, mobile and email.';
  if(/vendor_not_live|vendors_not_live|vendor_category/.test(m))return 'A selected seller is unavailable. Please choose another seller.';
@@ -37,19 +40,24 @@ function groupsFor(rows){const groups=new Map();for(const item of rows){const k=
 function headers(token){const h={apikey:key,'x-dbest-member-token':token};if(key.startsWith('eyJ'))h.Authorization='Bearer '+key;return h}
 const money=n=>'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
 function updateButton(form){const b=form.querySelector('button[type="submit"]'),method=form.querySelector('[name="paymentMethod"]:checked')?.value||'now',n=Number(form.dataset.quoteTotal);if(b)b.textContent=(method==='delivery'?'Place order · Pay at delivery':'Pay now')+(n>0?' • '+money(n):'')}
+function locationReady(loc){return loc&&loc.lat!=null&&loc.lng!=null&&Number.isFinite(Number(loc.lat))&&Number.isFinite(Number(loc.lng))&&Math.abs(Number(loc.lat))<=90&&Math.abs(Number(loc.lng))<=180&&(loc.source==='delivery_address'||(loc.timestamp&&Date.now()-loc.timestamp<=300000))}
 async function refreshQuote(form){
  if(!form||!form.isConnected)return null;
  const box=form.querySelector('#dbestOfferQuote'),token=window.DBEST_MEMBER_LIVE?.getToken?.()||'',rows=typeof dbestOfferCartRead==='function'?dbestOfferCartRead():[];
  let loc={};try{loc=commerceLocation||{}}catch(_){}
- if(!box||!rows.length||!token||!Number.isFinite(Number(loc.lat))||!Number.isFinite(Number(loc.lng))||loc.lat==null||loc.lng==null||!loc.timestamp||Date.now()-loc.timestamp>300000)return null;
+ if(!box||!rows.length)return null;
+ if(!token){form.dataset.quoteStatus='error';form.dataset.quoteError='Please sign in to your DBest account.';status(form,form.dataset.quoteError,true);return null}
+ if(!locationReady(loc)){delete form.dataset.quoteTotal;form.dataset.quoteStatus='error';form.dataset.quoteError='Choose and confirm a delivery address above, or use your device location.';status(form,form.dataset.quoteError,true);return null}
+ delete form.dataset.quoteError;
  const groups=groupsFor(rows),seq=String((Number(form.dataset.quoteSeq)||0)+1);form.dataset.quoteSeq=seq;
  try{const d=await request(base+'/functions/v1/marketplace-master-order-live',{action:'quote',groups,dropLat:Number(loc.lat),dropLng:Number(loc.lng),taxPercent:Number((typeof commerceConfig!=='undefined'&&commerceConfig.taxPercent)||0)},headers(token));
  if(!form.isConnected||form.dataset.quoteSeq!==seq)return null;
  const p=d.pricing||{},total=Number(p.total);if(!Number.isFinite(total)||total<=0)throw Error('Order total could not be confirmed.');
  form.dataset.quoteTotal=String(total);
  box.innerHTML='<div class="orderLine"><span>Items subtotal</span><b>'+money(p.productSubtotal)+'</b></div><div class="orderLine"><span>Delivery</span><b>'+money(p.deliveryFee)+'</b></div><div class="orderLine"><span>Tax</span><b>'+money(p.taxAmount)+'</b></div><div class="orderLine total"><span>Order total</span><b>'+money(total)+'</b></div>';
+ if(form.dataset.quoteStatus==='error'){form.querySelector('#dbestOfferCheckoutState')?.remove();delete form.dataset.quoteStatus}
  updateButton(form);return total;
- }catch(e){if(form.isConnected&&form.dataset.quoteSeq===seq){delete form.dataset.quoteTotal;status(form,friendly(e),true)}return null}
+ }catch(e){if(form.isConnected&&form.dataset.quoteSeq===seq){delete form.dataset.quoteTotal;form.dataset.quoteError=friendly(e);form.dataset.quoteStatus='error';status(form,form.dataset.quoteError,true)}return null}
 }
 document.addEventListener('change',e=>{const form=e.target?.closest?.('#dbestOfferCheckout');if(form&&e.target.name==='paymentMethod')updateButton(form)});
 async function submit(event){
@@ -59,17 +67,18 @@ async function submit(event){
  const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';
  if(!rows.length){status(form,'Your cart is empty.',true);return false}
  if(!token){status(form,'Please sign in to your DBest member account.',true);return false}
- const f=new FormData(form),method=String(f.get('paymentMethod')||'now'),name=String(f.get('name')||'').trim(),mobile=digits(f.get('mobile')),email=String(f.get('email')||'').trim(),address=String(f.get('address')||'').trim();
+ const f=new FormData(form),method=String(f.get('paymentMethod')||'now'),name=String(f.get('name')||'').trim(),mobile=digits(f.get('mobile')),email=String(f.get('email')||'').trim(),rawAddress=String(f.get('address')||'').trim();
  let loc={},member={};try{loc=commerceLocation||{};member=me()||{}}catch(_){}
+ const address=loc.source==='delivery_address'&&loc.label&&!rawAddress.toLowerCase().includes(String(loc.label).toLowerCase())?rawAddress+' · '+loc.label:rawAddress;
  if(name.length<2||mobile.length<10||address.length<4||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){status(form,'Complete your name, mobile, email and delivery address.',true);return false}
- if(!Number.isFinite(Number(loc.lat))||!Number.isFinite(Number(loc.lng))||loc.lat==null||loc.lng==null||!loc.timestamp||Date.now()-loc.timestamp>300000){status(form,'Refresh GPS using the location button before placing your order.',true);return false}
+ if(!locationReady(loc)){status(form,'Choose and confirm a delivery address above, or use your device location.',true);return false}
  busy=true;if(btn)btn.disabled=true;let pending;
  try{
   const groups=new Map();
   for(const item of rows){const k=String(item.vendorId)+'|'+String(item.marketType);if(!groups.has(k))groups.set(k,{vendorId:item.vendorId,marketType:item.marketType,items:[]});groups.get(k).items.push({sku:item.sku,id:item.sku,qty:Number(item.qty)})}
   const grouped=[...groups.values()],signature=await digest(JSON.stringify({groups:grouped,method,name,mobile,email,address,lat:Number(loc.lat).toFixed(5),lng:Number(loc.lng).toFixed(5)}));
   const shown=Number(form.dataset.quoteTotal),quoted=await refreshQuote(form);
-  if(!quoted){status(form,'Refresh GPS and confirm the order total before placing your order.',true);return false}
+  if(!quoted){if(!form.dataset.quoteError)status(form,'Unable to confirm the order total. Please retry.',true);return false}
   if(!shown||Math.abs(shown-quoted)>0.005){status(form,'Please review the updated order total and tap again.',true);return false}
   pending=readPending();if(pending?.masterId&&pending.signature!==signature){status(form,'A previous checkout is still pending. Check My Orders before starting another. Reference '+pending.masterId,true);return false}if(pending?.verificationPending&&pending.signature===signature){status(form,'Payment verification is pending. Do not pay again. Reference '+(pending.masterId||pending.ref),true);return false}if(!pending||pending.signature!==signature){pending={signature,ref:uuid(),tracking:uuid()+uuid()};savePending(pending)}
   status(form,'Checking seller stock and calculating your final delivery total…');
