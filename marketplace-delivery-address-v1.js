@@ -56,49 +56,70 @@ function mount(host){
  p.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search(p)}});
  paint();
 }
+const autoRequests=new WeakMap();
+function installMatch(form,address,v){
+ const field=form.querySelector('textarea[name="address"]');if(!field||field.value.trim()!==address||!v.proof)return false;
+ apply({source:'delivery_address',label:v.label,lat:Number(v.lat),lng:Number(v.lng),addressText:address,proof:v.proof,proofExpiresAt:v.expiresAt});
+ save(commerceLocation);form.dispatchEvent(new CustomEvent('dbest:address-confirmed'));refresh();return true;
+}
+async function autoConfirm(form,force=false){
+ const field=form?.querySelector('textarea[name="address"]');if(!field)return false;
+ const q=field.value.trim(),x=current();
+ if(x.proof&&x.addressText===q&&Number(x.proofExpiresAt)>Date.now())return true;
+ if(q.length<12||q.length>220||q.split(/\s+/).length<3)return false;
+ const old=autoRequests.get(form);
+ if(old?.q===q){if(old.promise)return old.promise;if(old.done&&!force)return false}
+ const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';if(!token||!base||!apiKey)return false;
+ const entry={q,promise:null,done:false};autoRequests.set(form,entry);
+ form.dispatchEvent(new CustomEvent('dbest:address-progress'));
+ entry.promise=(async()=>{
+  try{
+   const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'resolve_delivery_address',address:q}),cache:'no-store'});
+   const v=await r.json();if(!r.ok)throw Error(v.error||'address_search_unavailable');
+   if(!form.isConnected||field.value.trim()!==q)return false;
+   if(v.proof)return installMatch(form,q,v);
+   entry.done=true;form.dispatchEvent(new CustomEvent('dbest:address-choices',{detail:Array.isArray(v.results)?v.results:[]}));return false;
+  }catch(_){if(form.isConnected&&field.value.trim()===q)form.dispatchEvent(new CustomEvent('dbest:address-error'));return false}
+  finally{entry.promise=null}
+ })();return entry.promise;
+}
 function mountCheckout(host){
  if(!host||host.querySelector('[data-dbest-delivery-picker]'))return;
  const form=host.closest('form'),field=form?.querySelector('textarea[name="address"]');if(!form||!field)return;
  const p=document.createElement('div');p.dataset.dbestDeliveryPicker='1';p.className='dbestDeliveryPicker';
- p.innerHTML='<b>Confirm the delivery address</b><div data-current class="dbestAddressCurrent"></div><small>Enter the full delivery address above, including locality, city and PIN. Search and confirm its matching map location to calculate distance and charges. Search sends the address to the map service.</small><div class="dbestAddressActions"><button type="button" data-search>Find this address on map</button></div><div data-results role="status"></div>';
+ p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Distance is calculated automatically from the address entered above. Address search uses the map service. If there are several matches, choose the correct one.</small><div class="dbestAddressActions"><button type="button" data-search>Recalculate address</button></div><div data-results role="status"></div>';
  host.appendChild(p);field.maxLength=220;
  const loc=current();if(!field.value.trim()&&loc.source==='delivery_address')field.value=loc.addressText||loc.label||'';
  const state=p.querySelector('[data-current]'),out=p.querySelector('[data-results]'),button=p.querySelector('[data-search]');
- function show(){const x=current(),ok=!!x.proof&&x.addressText===field.value.trim()&&Number(x.proofExpiresAt)>Date.now();state.textContent=ok?'Confirmed map point: '+x.label:'Address needs map confirmation.'}
+ function show(){const x=current(),ok=!!x.proof&&x.addressText===field.value.trim()&&Number(x.proofExpiresAt)>Date.now();state.textContent=ok?'Delivery location: '+x.label:'Distance will be calculated after you enter the address.'}
  field.addEventListener('input',()=>{
   const x=current();if(x.proof){delete x.proof;delete x.addressText;delete x.proofExpiresAt;save(null)}
   delete form.dataset.quoteTotal;delete form.dataset.quoteError;form.dataset.quoteSeq=String((Number(form.dataset.quoteSeq)||0)+1);
-  out.replaceChildren();show();
+  autoRequests.delete(form);out.replaceChildren();show();
  });
- button.onclick=async()=>{
-  const q=field.value.trim();if(q.length<4||q.length>220){out.textContent='Enter a full address, city and PIN code.';return}
-  if(!base||!apiKey){out.textContent='Address search is unavailable.';return}
-  button.disabled=true;out.textContent='Searching for the entered address…';
-  try{
-   const r=await fetch(base+'/functions/v1/location-search-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,Authorization:'Bearer '+apiKey},body:JSON.stringify({q,nearby:false}),cache:'no-store'});
-   const d=await r.json();if(!r.ok)throw Error();if(field.value.trim()!==q)return;
-   out.replaceChildren();
-   for(const row of (Array.isArray(d.results)?d.results:[]).slice(0,8)){
-    if(row.lat==null||row.lon==null||!Number.isFinite(Number(row.lat))||!Number.isFinite(Number(row.lon)))continue;
-    const b=document.createElement('button');b.type='button';b.className='dbestAddressResult';
-    b.textContent=[row.label,row.detail].filter(Boolean).join(', ')+' · Confirm match';
-    b.onclick=async()=>{
-     if(field.value.trim()!==q){out.textContent='Address changed. Search again.';return}
-     const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';if(!token){out.textContent='Sign in before confirming the address.';return}
-     b.disabled=true;out.textContent='Confirming delivery point…';
-     try{
-      const res=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'confirm_delivery_address',address:q,lat:Number(row.lat),lng:Number(row.lon)}),cache:'no-store'});
-      const v=await res.json();if(!res.ok||!v.proof)throw Error(v.error||'address_search_unavailable');
-      if(field.value.trim()!==q){out.textContent='Address changed. Search again.';return}
-      apply({source:'delivery_address',label:v.label,lat:Number(v.lat),lng:Number(v.lng),addressText:q,proof:v.proof,proofExpiresAt:v.expiresAt});
-      save(commerceLocation);out.textContent='Delivery point confirmed.';show();refresh();
-     }catch(_){out.textContent='Could not confirm this map match. Search again and select the matching address.'}
-    };out.appendChild(b);
-   }
-   if(!out.children.length)out.textContent='No match found. Add the street, locality, city or PIN and search again.';
-  }catch(_){out.textContent='Address search is unavailable. Please retry.'}
-  finally{button.disabled=false}
- };
+ field.addEventListener('blur',()=>autoConfirm(form));
+ button.onclick=()=>autoConfirm(form,true);
+ form.addEventListener('dbest:address-progress',()=>{out.textContent='Calculating delivery location…'});
+ form.addEventListener('dbest:address-confirmed',()=>{out.textContent='';show()});
+ form.addEventListener('dbest:address-error',()=>{out.textContent='Address lookup is unavailable. Please retry.'});
+ form.addEventListener('dbest:address-choices',e=>{
+  out.textContent=e.detail.length?'Several map matches are possible. Choose the correct one.':'No map match found. Add street, locality, city and PIN, then retry.';
+  const q=field.value.trim();
+  for(const row of e.detail){
+   if(row.lat==null||row.lon==null)continue;
+   const b=document.createElement('button');b.type='button';b.className='dbestAddressResult';
+   b.textContent=[row.label,row.detail].filter(Boolean).join(', ')+' · Select';
+   b.onclick=async()=>{
+    if(field.value.trim()!==q){out.textContent='Address changed. Recalculate again.';return}
+    const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';if(!token){out.textContent='Please sign in.';return}
+    b.disabled=true;out.textContent='Confirming delivery point…';
+    try{
+     const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'confirm_delivery_address',address:q,lat:Number(row.lat),lng:Number(row.lon)}),cache:'no-store'});
+     const v=await r.json();if(!r.ok||!v.proof)throw Error();if(!installMatch(form,q,v))out.textContent='Address changed. Recalculate again.';
+    }catch(_){out.textContent='Could not confirm this match. Please recalculate.'}
+   };out.appendChild(b);
+  }
+ });
  show();if(current().proof&&current().addressText===field.value.trim())refresh();
 }
 function start(){
@@ -111,6 +132,6 @@ function start(){
  const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(scan)}};
  new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});schedule();
 }
-restore();window.DBEST_DELIVERY_ADDRESS={onDeviceLocation,choose,restore};
+restore();window.DBEST_DELIVERY_ADDRESS={onDeviceLocation,choose,restore,autoConfirm};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
