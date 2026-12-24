@@ -41,6 +41,38 @@
 }
 window.addEventListener('dbest:member-session-invalid',()=>invalidateMemberSession());
 window.DBEST_MEMBER_LIVE={getToken:()=>{try{return localStorage.getItem(TOKEN_KEY)||''}catch(e){return''}},clear:invalidateMemberSession,invalidate:invalidateMemberSession,requestOtp,verifyOtp};
+  // Keep valid sessions across app restarts and revoke only this device on logout.
+  const REVOKE_KEY='dbest_member_pending_signouts_v1';
+  const upgrading=new Set(),revoking=new Set();
+  const readPending=()=>{try{return JSON.parse(localStorage.getItem(REVOKE_KEY)||'[]')}catch(_){return[]}};
+  const writePending=a=>{try{if(a.length)localStorage.setItem(REVOKE_KEY,JSON.stringify(a));else localStorage.removeItem(REVOKE_KEY)}catch(_){}};
+  async function sessionAction(action,token){
+    const r=await fetch(base+'/functions/v1/member-login-live',{method:'POST',keepalive:action==='signout',cache:'no-store',headers:{...H,'x-dbest-member-token':token},body:JSON.stringify({action})});
+    if(!r.ok){const e=new Error('session_action_failed');e.status=r.status;throw e}return r;
+  }
+  async function flushSignouts(){
+    for(const token of readPending()){
+      if(revoking.has(token))continue;revoking.add(token);
+      try{await sessionAction('signout',token);writePending(readPending().filter(t=>t!==token))}catch(_){}finally{revoking.delete(token)}
+    }
+  }
+  function upgrade(){
+    const token=window.DBEST_MEMBER_LIVE?.getToken?.();if(!token||upgrading.has(token))return;
+    try{if(localStorage.getItem('dbest_persistent_member_session_v1')===token)return}catch(_){}
+    upgrading.add(token);sessionAction('persist_session',token).then(()=>{try{if(localStorage.getItem(TOKEN_KEY)===token)localStorage.setItem('dbest_persistent_member_session_v1',token)}catch(_){}}).catch(()=>{}).finally(()=>upgrading.delete(token));
+  }
+  function wrapLogout(){
+    const original=window.logout;if(typeof original!=='function'||original.__dbestRevokesSession)return false;
+    const wrapped=function(){
+      const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';
+      if(token){writePending([...new Set([...readPending(),token])]);try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem('dbest_persistent_member_session_v1')}catch(_){}void flushSignouts()}
+      return original.apply(this,arguments);
+    };wrapped.__dbestRevokesSession=true;window.logout=wrapped;return true;
+  }
+  const resume=()=>{void flushSignouts();upgrade();wrapLogout()};
+  window.addEventListener('online',resume);window.addEventListener('pageshow',resume);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')resume()});
+  resume();let attempts=0;const installTimer=setInterval(()=>{wrapLogout();if(++attempts>=20)clearInterval(installTimer)},250);
   window.memberGo=async function(e){
     e.preventDefault();const form=e.target,btn=form.querySelector('button');if(btn){btn.disabled=true;btn.textContent='Sending OTP…'}
     try{const v=String(new FormData(form).get('id')||'').trim();const data=await requestOtp(v);showOtp(v,data.maskedEmail);if(typeof toast==='function')toast('Login OTP sent to your registered email');}
