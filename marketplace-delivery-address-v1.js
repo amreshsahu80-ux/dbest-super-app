@@ -59,7 +59,7 @@ function mount(host){
 const autoRequests=new WeakMap();
 function installMatch(form,address,v){
  const field=form.querySelector('textarea[name="address"]');if(!field||field.value.trim()!==address||!v.proof)return false;
- apply({source:'delivery_address',label:v.label,lat:Number(v.lat),lng:Number(v.lng),addressText:address,proof:v.proof,proofExpiresAt:v.expiresAt});
+ apply({source:'delivery_address',label:v.label,lat:Number(v.lat),lng:Number(v.lng),addressText:address,precision:v.precision||'address',proof:v.proof,proofExpiresAt:v.expiresAt});
  save(commerceLocation);form.dispatchEvent(new CustomEvent('dbest:address-confirmed'));refresh();return true;
 }
 async function autoConfirm(form,force=false){
@@ -87,11 +87,11 @@ function mountCheckout(host){
  if(!host||host.querySelector('[data-dbest-delivery-picker]'))return;
  const form=host.closest('form'),field=form?.querySelector('textarea[name="address"]');if(!form||!field)return;
  const p=document.createElement('div');p.dataset.dbestDeliveryPicker='1';p.className='dbestDeliveryPicker';
- p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Distance is calculated automatically from the address entered above. Address search uses the map service. If there are several matches, choose the correct one.</small><div class="dbestAddressActions"><button type="button" data-search>Recalculate address</button></div><div data-results role="status"></div>';
+ p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Distance is calculated from your delivery address. If the landmark is not mapped, the town may be used for an approximate estimate.</small><div class="dbestAddressActions"><button type="button" data-search>Recalculate address</button></div><div data-results role="status"></div>';
  host.appendChild(p);field.maxLength=220;
  const loc=current();if(!field.value.trim()&&loc.source==='delivery_address')field.value=loc.addressText||loc.label||'';
  const state=p.querySelector('[data-current]'),out=p.querySelector('[data-results]'),button=p.querySelector('[data-search]');
- function show(){const x=current(),ok=!!x.proof&&x.addressText===field.value.trim()&&Number(x.proofExpiresAt)>Date.now();state.textContent=ok?'Delivery location: '+x.label:'Distance will be calculated after you enter the address.'}
+ function show(){const x=current(),ok=!!x.proof&&x.addressText===field.value.trim()&&Number(x.proofExpiresAt)>Date.now();state.textContent=ok?(x.precision==='area'?'Approximate delivery area: '+x.label+'. Distance and charges are estimates.':'Delivery location: '+x.label):'Distance will be calculated after you enter the address.'}
  field.addEventListener('input',()=>{
   const x=current();if(x.proof){delete x.proof;delete x.addressText;delete x.proofExpiresAt;save(null)}
   delete form.dataset.quoteTotal;delete form.dataset.quoteError;form.dataset.quoteSeq=String((Number(form.dataset.quoteSeq)||0)+1);
@@ -103,7 +103,7 @@ function mountCheckout(host){
  form.addEventListener('dbest:address-confirmed',()=>{out.textContent='';show()});
  form.addEventListener('dbest:address-error',()=>{out.textContent='Address lookup is unavailable. Please retry.'});
  form.addEventListener('dbest:address-choices',e=>{
-  out.textContent=e.detail.length?'Several map matches are possible. Choose the correct one.':'No map match found. Add street, locality, city and PIN, then retry.';
+  out.textContent=e.detail.length?'Several map matches are possible. Choose the correct one.':'We could not locate this address or town. Check the city and PIN, then retry.';
   const q=field.value.trim();
   for(const row of e.detail){
    if(row.lat==null||row.lon==null)continue;
