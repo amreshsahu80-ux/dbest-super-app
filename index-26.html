@@ -4079,7 +4079,7 @@ async function dbestLoadPublishedVendorOffers(type){
  const host=document.querySelector('#dbestPublishedVendorOffers');
  if(!host){window.DBEST_SAATHI_VENDOR_OFFER_STATE.loading=false;window.DBEST_SAATHI_VENDOR_OFFER_STATE.error='marketplace_not_open';return;}
  try{
-  if(!Number.isFinite(commerceLocation.lat)||!Number.isFinite(commerceLocation.lng)||(commerceLocation.source!=='delivery_address'&&(!commerceLocation.timestamp||Date.now()-commerceLocation.timestamp>300000))){window.DBEST_SAATHI_VENDOR_OFFER_STATE.loading=false;window.DBEST_SAATHI_VENDOR_OFFER_STATE.error='gps_required';host.textContent='Choose a delivery address above to see sellers serving that location.';return;}
+  if(commerceLocation.source!=='device'||!Number.isFinite(commerceLocation.lat)||!Number.isFinite(commerceLocation.lng)||!commerceLocation.timestamp||Date.now()-commerceLocation.timestamp>300000){window.DBEST_SAATHI_VENDOR_OFFER_STATE.loading=false;window.DBEST_SAATHI_VENDOR_OFFER_STATE.error='gps_required';host.textContent='Finding nearby vendors using your live location…';return;}
   const url='https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/dbest-nearby-vendor-catalogue-preview?'+new URLSearchParams({category,lat:String(commerceLocation.lat),lng:String(commerceLocation.lng)});
   const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Offers unavailable');
   const data=await r.json();if(!data.ok)throw Error('Offers unavailable');
