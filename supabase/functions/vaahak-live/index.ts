@@ -108,7 +108,7 @@ Deno.serve(async(req:Request)=>{
   if(action==="status"){
    const p=await partnerSession();if(!p)return json({error:"vaahak_session_invalid"},401);
    let jobs:any[]=[];
-   const {data:ownActive}=await sb.from("vaahak_jobs_live").select(SAFE_JOB_FIELDS).eq("assigned_partner_id",p.id).in("status",["Accepted","Trip Started"]).order("created_at",{ascending:false}).limit(1);
+   const {data:ownActive,error:activeError}=await sb.from("vaahak_jobs_live").select(SAFE_JOB_FIELDS).eq("assigned_partner_id",p.id).in("status",["Accepted","Trip Started"]).order("created_at",{ascending:false}).limit(1);if(activeError)throw activeError;
    if((ownActive||[]).length)jobs=ownActive||[];
    else if(p.owner_approval==="Approved"&&p.available){const {data}=await sb.from("vaahak_jobs_live").select(SAFE_JOB_FIELDS).eq("status","Open").is("assigned_partner_id",null).order("created_at",{ascending:false}).limit(1);jobs=data||[];}
    else{const {data}=await sb.from("vaahak_jobs_live").select(SAFE_JOB_FIELDS).eq("assigned_partner_id",p.id).order("created_at",{ascending:false}).limit(20);jobs=data||[];}
@@ -131,7 +131,14 @@ Deno.serve(async(req:Request)=>{
 
   if(action==="availability"){
    const p=await partnerSession();if(!p)return json({error:"vaahak_session_invalid"},401);if(p.owner_approval!=="Approved")return json({error:"owner_approval_pending"},409);
-   const requestedAvailable=!!b.available;const ownerDeployed=p.owner_assisted_onboarding===true&&p.owner_approval==="Approved"&&!p.operational_hold;const available=ownerDeployed&&!requestedAvailable&&b.confirmedOffline!==true?true:requestedAvailable;await sb.from("vaahak_partners_live").update({available,updated_at:new Date().toISOString()}).eq("id",p.id);return json({ok:true,available,ownerDeployed});
+   if(typeof b.available!=="boolean")return json({error:"invalid_availability"},400);
+   const requestedAvailable=b.available;
+   if(requestedAvailable&&p.operational_hold)return json({error:"operational_hold"},409);
+   const ownerDeployed=p.owner_assisted_onboarding===true&&p.owner_approval==="Approved"&&!p.operational_hold;
+   const available=ownerDeployed&&!requestedAvailable&&b.confirmedOffline!==true?true:requestedAvailable;
+   const {data:updated,error}=await sb.from("vaahak_partners_live").update({available,updated_at:new Date().toISOString()}).eq("id",p.id).select("available").single();
+   if(error)throw error;
+   return json({ok:true,available:updated.available,ownerDeployed});
   }
 
   if(action==="change_pin"){
