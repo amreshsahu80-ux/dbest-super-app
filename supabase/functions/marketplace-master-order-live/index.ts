@@ -23,6 +23,18 @@ function invoiceRecipient(input:any,profile:any){
 }
 const roundMoney=(v:number)=>Math.round(Math.max(0,v)*100)/100;
 async function sha(v:string){const d=await crypto.subtle.digest('SHA-256',enc.encode(v));return Array.from(new Uint8Array(d)).map(x=>x.toString(16).padStart(2,'0')).join('')}
+function b64url(bytes:Uint8Array){let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function unb64url(s:string){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}
+async function addressKey(secret:string){return crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])}
+async function signAddress(secret:string,data:any){const p=b64url(enc.encode(JSON.stringify(data))),sig=await crypto.subtle.sign('HMAC',await addressKey(secret),enc.encode('dbest-delivery-v1|'+p));return p+'.'+b64url(new Uint8Array(sig))}
+async function verifyAddress(secret:string,proof:string,member:string,address:string){
+ try{const [p,s,...extra]=proof.split('.');if(!p||!s||extra.length)return null;
+ if(!await crypto.subtle.verify('HMAC',await addressKey(secret),unb64url(s),enc.encode('dbest-delivery-v1|'+p)))return null;
+ const d=JSON.parse(new TextDecoder().decode(unb64url(p)));
+ if(d.member!==member||d.exp<Date.now()||d.hash!==await sha(address)||!finite(d.lat)||!finite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180)return null;
+ return d;
+ }catch(_){return null}
+}
 function id(prefix:string){return prefix+Date.now().toString().slice(-9)+Math.floor(Math.random()*9000+1000)}
 
 function normalizeType(value:any):string{const s=String(value||"").trim().toLowerCase();if(["grocery","grocery & fmcg","fmcg"].includes(s))return"grocery";if(["electronics","electronic"].includes(s))return"electronics";if(["restaurant","restaurants","food"].includes(s))return"restaurant";if(["medicine","medicines","medicines (otc)","pharmacy"].includes(s))return"medicine";return s}
@@ -49,12 +61,29 @@ Deno.serve(async(req:Request)=>{
   const sb=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}}),b=await req.json().catch(()=>({})),action=String(b.action||'create');const voiceAlert=(orderId:string)=>{const pr=fetch(url+'/functions/v1/partner-voice-alert',{method:'POST',headers:{apikey:service,'Content-Type':'application/json'},body:JSON.stringify({action:'vendor_order',orderId})});const er=(globalThis as any).EdgeRuntime;if(er?.waitUntil)er.waitUntil(pr.catch(()=>{}));else pr.catch(()=>{})};
   const mt=String(req.headers.get('x-dbest-member-token')||'').trim();if(!mt)return json({error:'member_session_required'},401);const {data:ms}=await sb.from('member_sessions_live').select('member_id,expires_at').eq('token_hash',await sha(mt)).gt('expires_at',new Date().toISOString()).maybeSingle();if(!ms?.member_id)return json({error:'member_session_invalid'},401);const memberId=String(ms.member_id);
 
+  if(action==='confirm_delivery_address'){
+   const address=String(b.address||'').trim(),lat=Number(b.lat),lng=Number(b.lng);
+   if(address.length<4||address.length>220||b.lat==null||b.lng==null||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return json({error:'invalid_delivery_address'},400);
+   const response=await fetch(url+'/functions/v1/location-search-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:service},body:JSON.stringify({q:address,nearby:false}),signal:AbortSignal.timeout(25000)});
+   if(!response.ok)return json({error:'address_search_unavailable'},503);
+   const result:any=await response.json(),matches=Array.isArray(result.results)?result.results:[];
+   const candidates=matches.filter((x:any)=>finite(x.lat)&&finite(x.lon)).map((x:any)=>({...x,km:hav(lat,lng,Number(x.lat),Number(x.lon))})).sort((a:any,c:any)=>a.km-c.km);
+   const match=candidates[0];if(!match||match.km>0.1)return json({error:'address_match_changed'},409);
+   const exp=Date.now()+60*60*1000,proof=await signAddress(service,{member:memberId,hash:await sha(address),lat:Number(match.lat),lng:Number(match.lon),exp});
+   return json({ok:true,proof,lat:Number(match.lat),lng:Number(match.lon),label:String(match.label||address),expiresAt:exp});
+  }
   if(action==='invoice_profile'){
    return json({ok:true,profile:await invoiceProfile(sb,memberId)});
   }
   if(action==='create'||action==='quote'){
    const parentTxId=String(b.parentTxId||'').trim(),name=String(b.customerName||'').trim(),mobile=digits(b.customerMobile),email=String(b.customerEmail||'').trim().toLowerCase(),address=String(b.deliveryAddress||'').trim(),groups=Array.isArray(b.groups)?b.groups:[],trackingToken=String(b.trackingToken||'').trim();
    if(!groups.length||(action!=='quote'&&(parentTxId.length<2||name.length<2||mobile.length<10||trackingToken.length<32)))return json({error:'invalid_master_order'},400);
+   const needsAddressProof=groups.some((g:any)=>(Array.isArray(g.items)?g.items:[]).some((i:any)=>!!i.sku)&&normalizeType(g.marketType)!=='digital');
+   if(needsAddressProof){
+    const verified=await verifyAddress(service,String(b.deliveryAddressProof||''),memberId,address);
+    if(!verified)return json({error:'delivery_address_confirmation_required'},400);
+    b.dropLat=verified.lat;b.dropLng=verified.lng;
+   }
    const {data:existing}=action==='quote'?{data:null}:await sb.from('marketplace_master_orders_live').select('*').eq('parent_tx_id',parentTxId).eq('customer_member_id',memberId).maybeSingle();if(existing){
     if(existing.customer_token_hash!==await sha(trackingToken))return json({error:'order_reference_mismatch'},409);
     if(/expired|cancelled|refunded/i.test(String(existing.status||'')))return json({error:'order_expired_start_new_checkout'},409);

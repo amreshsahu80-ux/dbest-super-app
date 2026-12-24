@@ -56,13 +56,58 @@ function mount(host){
  p.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search(p)}});
  paint();
 }
+function mountCheckout(host){
+ if(!host||host.querySelector('[data-dbest-delivery-picker]'))return;
+ const form=host.closest('form'),field=form?.querySelector('textarea[name="address"]');if(!form||!field)return;
+ const p=document.createElement('div');p.dataset.dbestDeliveryPicker='1';p.className='dbestDeliveryPicker';
+ p.innerHTML='<b>Confirm the delivery address</b><div data-current class="dbestAddressCurrent"></div><small>Enter the full delivery address above, including locality, city and PIN. Search and confirm its matching map location to calculate distance and charges. Search sends the address to the map service.</small><div class="dbestAddressActions"><button type="button" data-search>Find this address on map</button></div><div data-results role="status"></div>';
+ host.appendChild(p);field.maxLength=220;
+ const loc=current();if(!field.value.trim()&&loc.source==='delivery_address')field.value=loc.addressText||loc.label||'';
+ const state=p.querySelector('[data-current]'),out=p.querySelector('[data-results]'),button=p.querySelector('[data-search]');
+ function show(){const x=current(),ok=!!x.proof&&x.addressText===field.value.trim()&&Number(x.proofExpiresAt)>Date.now();state.textContent=ok?'Confirmed map point: '+x.label:'Address needs map confirmation.'}
+ field.addEventListener('input',()=>{
+  const x=current();if(x.proof){delete x.proof;delete x.addressText;delete x.proofExpiresAt;save(null)}
+  delete form.dataset.quoteTotal;delete form.dataset.quoteError;form.dataset.quoteSeq=String((Number(form.dataset.quoteSeq)||0)+1);
+  out.replaceChildren();show();
+ });
+ button.onclick=async()=>{
+  const q=field.value.trim();if(q.length<4||q.length>220){out.textContent='Enter a full address, city and PIN code.';return}
+  if(!base||!apiKey){out.textContent='Address search is unavailable.';return}
+  button.disabled=true;out.textContent='Searching for the entered address…';
+  try{
+   const r=await fetch(base+'/functions/v1/location-search-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,Authorization:'Bearer '+apiKey},body:JSON.stringify({q,nearby:false}),cache:'no-store'});
+   const d=await r.json();if(!r.ok)throw Error();if(field.value.trim()!==q)return;
+   out.replaceChildren();
+   for(const row of (Array.isArray(d.results)?d.results:[]).slice(0,8)){
+    if(row.lat==null||row.lon==null||!Number.isFinite(Number(row.lat))||!Number.isFinite(Number(row.lon)))continue;
+    const b=document.createElement('button');b.type='button';b.className='dbestAddressResult';
+    b.textContent=[row.label,row.detail].filter(Boolean).join(', ')+' · Confirm match';
+    b.onclick=async()=>{
+     if(field.value.trim()!==q){out.textContent='Address changed. Search again.';return}
+     const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';if(!token){out.textContent='Sign in before confirming the address.';return}
+     b.disabled=true;out.textContent='Confirming delivery point…';
+     try{
+      const res=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'confirm_delivery_address',address:q,lat:Number(row.lat),lng:Number(row.lon)}),cache:'no-store'});
+      const v=await res.json();if(!res.ok||!v.proof)throw Error(v.error||'address_search_unavailable');
+      if(field.value.trim()!==q){out.textContent='Address changed. Search again.';return}
+      apply({source:'delivery_address',label:v.label,lat:Number(v.lat),lng:Number(v.lng),addressText:q,proof:v.proof,proofExpiresAt:v.expiresAt});
+      save(commerceLocation);out.textContent='Delivery point confirmed.';show();refresh();
+     }catch(_){out.textContent='Could not confirm this map match. Search again and select the matching address.'}
+    };out.appendChild(b);
+   }
+   if(!out.children.length)out.textContent='No match found. Add the street, locality, city or PIN and search again.';
+  }catch(_){out.textContent='Address search is unavailable. Please retry.'}
+  finally{button.disabled=false}
+ };
+ show();if(current().proof&&current().addressText===field.value.trim())refresh();
+}
 function start(){
  if(!document.getElementById('dbestAddressPickerStyle')){
   const st=document.createElement('style');st.id='dbestAddressPickerStyle';st.textContent=
    '.dbestDeliveryPicker{border:1px solid #dce4f1;border-radius:14px;padding:14px;margin:10px 0;background:#fff;color:#172b48;display:grid;gap:9px}.dbestDeliveryPicker label{display:grid;gap:5px;font-weight:600}.dbestDeliveryPicker input{width:100%!important;min-width:0;height:44px;padding:8px 12px;border:1px solid #cbd6e6;border-radius:10px}.dbestAddressCurrent,.dbestDeliveryPicker small{color:#52647d;font-size:13px;overflow-wrap:anywhere}.dbestAddressActions{display:flex;gap:8px;flex-wrap:wrap}.dbestAddressActions button,.dbestAddressResult{border:1px solid #c9d8ef;background:#eef4ff;color:#174ca5;border-radius:10px;padding:9px 12px;font-weight:650}.dbestAddressResult{display:block;width:100%;text-align:left;margin-top:5px;overflow-wrap:anywhere}#dbestOfferCheckout input[type=radio],#dbestOfferCheckout input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0 8px 0 0!important;vertical-align:middle;accent-color:#1761ff}#dbestOfferCheckout fieldset label{display:flex!important;align-items:center;gap:4px}';
   document.head.appendChild(st);
  }
- let queued=false;const scan=()=>{queued=false;mount(document.getElementById('dbestBrowseDeliveryAddress'));mount(document.getElementById('dbestCheckoutDeliveryAddress'))};
+ let queued=false;const scan=()=>{queued=false;mount(document.getElementById('dbestBrowseDeliveryAddress'));mountCheckout(document.getElementById('dbestCheckoutDeliveryAddress'))};
  const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(scan)}};
  new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});schedule();
 }
