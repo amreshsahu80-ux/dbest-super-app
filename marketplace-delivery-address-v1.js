@@ -58,6 +58,92 @@ function mount(host){
  host.dataset.locationMounted='1';browseLocation();
 }
 function onDeviceLocation(x){}
+
+let mapsLoad=null;
+async function mapsReady(){
+ if(window.google?.maps?.Map)return true;
+ if(mapsLoad)return mapsLoad;
+ mapsLoad=(async()=>{
+  let key='';for(let i=0;i<15&&!key;i++){key=String(window.DBEST_RUNTIME_CONFIG?.googleMapsApiKey||'').trim();if(!key)await new Promise(r=>setTimeout(r,200))}
+  if(!key)return false;
+  const existing=document.getElementById('cab6-google')||document.getElementById('dbest-delivery-google');
+  return new Promise(resolve=>{
+   let s=existing;if(!s){s=document.createElement('script');s.id='dbest-delivery-google';s.async=true;s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&v=weekly'}
+   let done=false;const finish=()=>{if(done)return;done=true;resolve(!!window.google?.maps?.Map)};
+   s.addEventListener('load',finish,{once:true});s.addEventListener('error',finish,{once:true});if(!existing)document.head.appendChild(s);setTimeout(finish,8000);
+  });
+ })();try{return await mapsLoad}finally{mapsLoad=null}
+}
+
+async function googleAddress(address,token){
+ if(!await mapsReady()||!window.google?.maps?.Geocoder)return null;
+ try{
+  const result=await Promise.race([new google.maps.Geocoder().geocode({address,region:'IN'}),new Promise((_,reject)=>setTimeout(()=>reject(Error('timeout')),8000))]);
+  const pin=(address.match(/\b[1-9]\d{5}\b/)||[])[0];
+  const row=(result.results||[]).find(r=>{
+   const types=r.types||[],g=r.geometry,components=r.address_components||[];
+   const postal=components.find(c=>c.types?.includes('postal_code'))?.long_name;
+   const country=components.find(c=>c.types?.includes('country'))?.short_name;
+   return !r.partial_match&&country==='IN'&&(!pin||postal===pin)&&types.some(t=>['street_address','premise','subpremise'].includes(t))&&['ROOFTOP','RANGE_INTERPOLATED'].includes(g?.location_type);
+  });
+  if(!row)return null;
+  const loc=row.geometry.location,lat=loc.lat(),lng=loc.lng();
+  const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'resolve_geocoded_delivery_address',address,lat,lng,label:row.formatted_address})});
+  const d=await r.json();return r.ok&&d.proof?d:null;
+ }catch(_){return null}
+}
+
+function openPin(form,host,useGps){
+ const field=form.querySelector('textarea[name="address"]'),address=field?.value.trim()||'';
+ if(address.length<12){host.textContent='Enter the delivery address first.';return}
+ host.replaceChildren();
+ const panel=document.createElement('div');panel.style.cssText='display:grid;gap:9px;margin-top:8px';host.appendChild(panel);
+ const note=document.createElement('small');note.textContent=useGps?'Fetching phone location…':'Loading map…';panel.appendChild(note);
+ const mapDiv=document.createElement('div');mapDiv.style.cssText='height:250px;border-radius:12px;overflow:hidden;display:none';panel.appendChild(mapDiv);
+ const confirm=document.createElement('button');confirm.type='button';confirm.className='btn';confirm.textContent='Confirm delivery location';confirm.disabled=true;panel.appendChild(confirm);
+ const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';panel.appendChild(cancel);cancel.onclick=()=>host.replaceChildren();
+ let point=null,map=null;
+ async function showMap(center,zoom){
+  const ok=await mapsReady();if(!panel.isConnected)return;
+  if(!ok){if(!point)note.textContent='Map unavailable. Use your phone location if you are at the delivery address.';return}
+  try{
+   mapDiv.style.display='block';
+   map=new google.maps.Map(mapDiv,{center,zoom,streetViewControl:false,mapTypeControl:false,fullscreenControl:false});
+   const marker=new google.maps.Marker({map,position:center,draggable:true});
+   map.addListener('click',e=>{if(!e.latLng)return;point={lat:e.latLng.lat(),lng:e.latLng.lng()};marker.setPosition(point);confirm.disabled=false;note.textContent='Check the pin, then confirm.'});
+   marker.addListener('dragend',e=>{if(!e.latLng)return;point={lat:e.latLng.lat(),lng:e.latLng.lng()};confirm.disabled=false;note.textContent='Check the pin, then confirm.'});
+   if(!useGps){point=null;confirm.disabled=true;note.textContent='Tap the delivery point or drag the marker to set it.';marker.addListener('click',()=>{const p=marker.getPosition();if(p){point={lat:p.lat(),lng:p.lng()};confirm.disabled=false;note.textContent='Check the pin, then confirm.'}})}
+  }catch(_){mapDiv.style.display='none';if(!point)note.textContent='Map unavailable. Try phone location if you are at the delivery address.'}
+ }
+ if(useGps){
+  if(!window.isSecureContext||!navigator.geolocation){note.textContent='Phone location is unavailable. Choose a pin on the map.';return}
+  navigator.geolocation.getCurrentPosition(p=>{
+   if(!panel.isConnected)return;point={lat:p.coords.latitude,lng:p.coords.longitude};confirm.disabled=false;
+   note.textContent='Phone location captured. Confirm only if the entered delivery address is here.';
+   showMap(point,17);
+  },()=>{note.textContent='Location access was unavailable. Allow location or choose a pin on the map.'},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+ }else{
+  const x=current(),center=Number.isFinite(x.lat)&&Number.isFinite(x.lng)?{lat:x.lat,lng:x.lng}:{lat:22.5,lng:79};
+  showMap(center,Number.isFinite(x.lat)?15:5);
+  mapsReady().then(ok=>{if(!ok||!panel.isConnected)return;
+   new google.maps.Geocoder().geocode({address,region:'IN'}).then(res=>{
+    if(!panel.isConnected||!map||point||!res.results?.length)return;
+    map.setCenter(res.results[0].geometry.location);map.setZoom(15);
+   }).catch(()=>{});
+  });
+ }
+ confirm.onclick=async()=>{
+  if(!point||field.value.trim()!==address)return;
+  const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';if(!token){note.textContent='Please sign in again.';return}
+  confirm.disabled=true;note.textContent='Confirming delivery location…';
+  try{
+   const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'confirm_pinned_delivery_address',address,lat:point.lat,lng:point.lng,confirmed:true})});
+   const d=await r.json();if(!r.ok||!d.proof||!installMatch(form,address,d))throw Error();
+   host.replaceChildren();
+  }catch(_){note.textContent='Could not confirm the location. Please retry.';confirm.disabled=false}
+ };
+}
+
 const autoRequests=new WeakMap();
 function installMatch(form,address,v){
  const field=form.querySelector('textarea[name="address"]');if(!field||field.value.trim()!==address||!v.proof)return false;
@@ -77,9 +163,12 @@ async function autoConfirm(form,force=false){
  form.dispatchEvent(new CustomEvent('dbest:address-progress'));
  entry.promise=(async()=>{
   try{
+   const googleMatch=await googleAddress(q,token);
+   if(googleMatch){if(!form.isConnected||field.value.trim()!==q)return false;if(current().proof&&current().addressText===q&&Number(current().proofExpiresAt)>Date.now())return true;return installMatch(form,q,googleMatch)}
    const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'resolve_delivery_address',address:q}),cache:'no-store'});
    const v=await r.json();if(!r.ok)throw Error(v.error||'address_search_unavailable');
    if(!form.isConnected||field.value.trim()!==q)return false;
+   if(current().proof&&current().addressText===q&&Number(current().proofExpiresAt)>Date.now())return true;
    if(v.proof)return installMatch(form,q,v);
    entry.done=true;form.dispatchEvent(new CustomEvent('dbest:address-choices',{detail:Array.isArray(v.results)?v.results:[]}));return false;
   }catch(_){if(form.isConnected&&field.value.trim()===q)form.dispatchEvent(new CustomEvent('dbest:address-error'));return false}
@@ -90,23 +179,24 @@ function mountCheckout(host){
  if(!host||host.querySelector('[data-dbest-delivery-picker]'))return;
  const form=host.closest('form'),field=form?.querySelector('textarea[name="address"]');if(!form||!field)return;
  const p=document.createElement('div');p.dataset.dbestDeliveryPicker='1';p.className='dbestDeliveryPicker';
- p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Distance is calculated from your delivery address. If the landmark is not mapped, the town may be used for an approximate estimate.</small><div class="dbestAddressActions"><button type="button" data-search>Recalculate address</button></div><div data-results role="status"></div>';
+ p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Distance is calculated from the delivery address. If the landmark is not found, use your phone location when you are there, or set a pin.</small><div class="dbestAddressActions"><button type="button" data-search>Recalculate address</button><button type="button" data-gps>Use my location</button><button type="button" data-map>Set delivery pin</button></div><div data-results role="status"></div><div data-pin></div>';
  host.appendChild(p);field.maxLength=220;
  const loc=saved()||current();if(!field.value.trim()&&loc.source==='delivery_address')field.value=loc.addressText||loc.label||'';
  const state=p.querySelector('[data-current]'),out=p.querySelector('[data-results]'),button=p.querySelector('[data-search]');
- function show(){const x=current(),ok=!!x.proof&&x.addressText===field.value.trim()&&Number(x.proofExpiresAt)>Date.now();state.textContent=ok?(x.precision==='area'?'Approximate delivery area: '+x.label+'. Distance and charges are estimates.':'Delivery location: '+x.label):'Distance will be calculated after you enter the address.'}
+ function show(){const x=current(),ok=!!x.proof&&x.addressText===field.value.trim()&&Number(x.proofExpiresAt)>Date.now();state.textContent=ok?(x.precision==='pin'?'Delivery pin confirmed.':x.precision==='area'?'Approximate delivery area: '+x.label+'. Distance and charges are estimates.':'Delivery location: '+x.label):'Distance will be calculated after you enter the address.'}
  field.addEventListener('input',()=>{
   const x=current();if(x.proof){delete x.proof;delete x.addressText;delete x.proofExpiresAt;save(null)}
   delete form.dataset.quoteTotal;delete form.dataset.quoteError;form.dataset.quoteSeq=String((Number(form.dataset.quoteSeq)||0)+1);
-  autoRequests.delete(form);out.replaceChildren();show();
+  autoRequests.delete(form);out.replaceChildren();p.querySelector('[data-pin]').replaceChildren();show();
  });
  field.addEventListener('blur',()=>autoConfirm(form));
  button.onclick=()=>autoConfirm(form,true);
+ const pinHost=p.querySelector('[data-pin]');p.querySelector('[data-gps]').onclick=()=>openPin(form,pinHost,true);p.querySelector('[data-map]').onclick=()=>openPin(form,pinHost,false);
  form.addEventListener('dbest:address-progress',()=>{out.textContent='Calculating delivery location…'});
  form.addEventListener('dbest:address-confirmed',()=>{out.textContent='';show()});
  form.addEventListener('dbest:address-error',()=>{out.textContent='Address lookup is unavailable. Please retry.'});
  form.addEventListener('dbest:address-choices',e=>{
-  out.textContent=e.detail.length?'Several map matches are possible. Choose the correct one.':'We could not locate this address or town. Check the city and PIN, then retry.';
+  out.textContent=e.detail.length?'Several map matches are possible. Choose the correct one.':'Address not found. Use your location if you are there, or set a delivery pin.';
   const q=field.value.trim();
   for(const row of e.detail){
    if(row.lat==null||row.lon==null)continue;
