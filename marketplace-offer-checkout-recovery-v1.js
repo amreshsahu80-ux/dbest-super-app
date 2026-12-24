@@ -81,7 +81,12 @@ async function submit(event){
  let loc={},member={};try{loc=commerceLocation||{};member=me()||{}}catch(_){}
  const address=rawAddress;
  if(name.length<2||mobile.length<10||address.length<4||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){status(form,'Complete your name, mobile, email and delivery address.',true);return false}
- if(!locationReady(loc)||!addressMatches(form,loc)){status(form,'Search and confirm the exact delivery address entered above.',true);return false}
+ if(!locationReady(loc)||!addressMatches(form,loc)){
+  busy=true;if(btn)btn.disabled=true;
+  try{await window.DBEST_DELIVERY_ADDRESS?.autoConfirm?.(form);loc=commerceLocation||{}}catch(_){}
+  finally{busy=false;if(btn)btn.disabled=false}
+  if(!locationReady(loc)||!addressMatches(form,loc)){status(form,'Please review the address match shown above or add the street, city and PIN.',true);return false}
+ }
  busy=true;if(btn)btn.disabled=true;let pending;
  try{
   const groups=new Map();
@@ -127,5 +132,6 @@ async function submit(event){
  return false;
 }
 window.dbestSubmitOfferCheckout=submit;
-window.DBEST_OFFER_CHECKOUT_RECOVERY={submit,refreshQuote};
+async function calculate(form){if(!form)return null;await window.DBEST_DELIVERY_ADDRESS?.autoConfirm?.(form);return refreshQuote(form)}
+window.DBEST_OFFER_CHECKOUT_RECOVERY={submit,refreshQuote,calculate};
 })();
