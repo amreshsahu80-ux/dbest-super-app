@@ -71,9 +71,9 @@ body:not(.publicEntry) .shell{padding-bottom:88px}
 <div id="menuShade" class="menuShade hidden"></div><aside id="vaahakMenu" class="vaahakMenu" aria-hidden="true"><div class="menuHead"><div><b>DBest Vaahak</b><small id="menuIdentity">Partner Menu</small></div><button id="menuClose" type="button">✕</button></div><nav class="menuList"><button data-menu-view="dashboard">⌂ <span>Dashboard</span></button><button data-menu-view="history">🕘 <span>History</span></button><button data-menu-view="earnings">₹ <span>Earnings & Wallet</span></button><button data-menu-view="profile">👤 <span>Profile</span></button><div class="workTypes" style="margin:10px 0 4px"><div class="workTypesHead"><b>Jobs I Accept</b><small>Tap to enable / disable</small></div><div class="workTypeGrid"><button type="button" class="workTypeBtn on" data-work-type="rides"><span>🚕</span>Rides<span class="workTypeState">ON</span></button><button type="button" class="workTypeBtn on" data-work-type="deliveries"><span>📦</span>Deliveries<span class="workTypeState">ON</span></button><button type="button" class="workTypeBtn on" data-work-type="carpool"><span>🚘</span>Car Pool<span class="workTypeState">ON</span></button></div></div><button id="menuSupport" type="button">❓ <span>Help & Support</span></button><button id="menuLogout" class="menuDanger" type="button">↪ <span>Logout</span></button></nav><div id="menuSupportBox" class="menuSupportBox hidden"><b>DBest Support</b><small>For ride, delivery or account support, contact DBest support from your registered partner account.</small></div></aside><div id="pinModalHost"></div>
 <script>
 const cfg=window.DBEST_RUNTIME_CONFIG||{},BASE=String(cfg.supabaseUrl||'').replace(/\/$/,''),API=BASE+'/functions/v1/vaahak-live',COM=BASE+'/functions/v1/vaahak-commerce-live',DISPATCH=BASE+'/functions/v1/vaahak-dispatch-live',HAND=BASE+'/functions/v1/marketplace-handover-live',CANCEL=BASE+'/functions/v1/ride-cancel-live',LOC=BASE+'/functions/v1/vaahak-location-live',KEY=cfg.supabasePublishableKey,TK='dbest_vaahak_live_token',LEADER_TOKEN=new URLSearchParams(location.search).get('leader_onboard')||'';
-let current=null,currentJob=null,timer=null,map=null,gpsWatch=null,lastSend=0,pinModalOpen=false,busy=false,workPrefs=null,hostJobSig='';
+let current=null,currentJob=null,timer=null,map=null,gpsWatch=null,lastSend=0,pinModalOpen=false,busy=false,workPrefs=null,hostJobSig='',statusSequence=0,availabilityBusy=false;
 const el=id=>document.getElementById(id);function token(){try{return localStorage.getItem(TK)||''}catch(e){return''}}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function digits(s){return String(s||'').replace(/\D/g,'')}function finite(v){return v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))}
-function headers(auth=false){const h={'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'};if(auth&&token())h['x-vaahak-token']=token();return h}async function endpoint(url,action,body={},auth=false){if(!url||!/^https:\/\//i.test(url))throw new Error('runtime_config_unavailable');const r=await fetch(url,{method:'POST',cache:'no-store',headers:headers(auth),body:JSON.stringify({action,...body})});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||'Request failed');e.data=d;e.status=r.status;throw e}return d}const call=(action,body={},auth=false)=>endpoint(API,action,body,auth),comCall=(action,body={},auth=false)=>endpoint(COM,action,body,auth),dispatchCall=(action,body={},auth=false)=>endpoint(DISPATCH,action,body,auth),handCall=(action,body={},auth=false)=>endpoint(HAND,action,body,auth),locCall=(action,body={})=>endpoint(LOC,action,body,true);
+function headers(auth=false){const h={'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'};if(auth&&token())h['x-vaahak-token']=token();return h}async function endpoint(url,action,body={},auth=false){if(!url||!/^https:\/\//i.test(url))throw new Error('runtime_config_unavailable');const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);let r,d;try{r=await fetch(url,{method:'POST',cache:'no-store',headers:headers(auth),body:JSON.stringify({action,...body}),signal:controller.signal});d=await r.json().catch(()=>({}));}catch(e){throw new Error(e.name==='AbortError'?'status_request_timed_out':'network_unavailable')}finally{clearTimeout(timeout)}if(!r.ok){const e=new Error(d.error||'Request failed');e.data=d;e.status=r.status;throw e}return d}const call=(action,body={},auth=false)=>endpoint(API,action,body,auth),comCall=(action,body={},auth=false)=>endpoint(COM,action,body,auth),dispatchCall=(action,body={},auth=false)=>endpoint(DISPATCH,action,body,auth),handCall=(action,body={},auth=false)=>endpoint(HAND,action,body,auth),locCall=(action,body={})=>endpoint(LOC,action,body,true);
 function note(t,ok=true){const m=el('msg');m.textContent=t;m.className='card '+(ok?'good':'bad');m.classList.remove('hidden')}function show(id){['home','register','login','dash'].forEach(x=>el(x).classList.toggle('hidden',x!==id));const isDash=id==='dash';document.body.classList.toggle('publicEntry',!isDash);el('menuBtn')?.classList.toggle('hidden',!isDash);el('globalStatus')?.classList.toggle('hidden',!isDash);if(isDash){loadStatus(true)}else closeMenu()}
 el('goRegister').onclick=()=>show('register');el('goLogin').onclick=()=>show('login');el('regBack').onclick=()=>show('home');el('loginBack').onclick=()=>show('home');const onlineBtn=el('toggleBtn');if(onlineBtn){onlineBtn.onclick=null;onlineBtn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();toggleOnline()},{passive:false})}
 el('regForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),mobile=digits(f.get('mobile')),email=String(f.get('email')||'').trim();if(mobile.length<10)return note('Enter a valid mobile number.',false);if(!email.includes('@'))return note('Email is mandatory.',false);try{const d=await call('register',{name:f.get('name'),mobile,email,pin:f.get('pin'),vehicle:f.get('vehicle'),vehicleNo:f.get('vehicleNo'),canRide:f.get('ride')==='on',canDeliver:f.get('delivery')==='on',leaderOnboardToken:LEADER_TOKEN,pushConsent:window.DBEST_PARTNER_CONSENT?.read()?.push===true,whatsappConsent:window.DBEST_PARTNER_CONSENT?.read()?.wa===true,whatsappMarketingConsent:window.DBEST_PARTNER_CONSENT?.read()?.marketing===true});note('Registration submitted. Vaahak ID: '+d.id);show('login')}catch(x){note('Registration failed: '+x.message,false)}};
@@ -182,7 +182,51 @@ function ensureGps(){
  });
 }function stopGps(){if(gpsWatch!=null&&navigator.geolocation){try{navigator.geolocation.clearWatch(gpsWatch)}catch(e){}gpsWatch=null}}
 function syncAvailabilityUI(){const online=!!current?.available;const on=el('online');if(on)on.textContent=online?'ONLINE':'OFFLINE';const tb=el('toggleBtn');if(tb)tb.textContent=online?'Go Offline':'Go Online';const gs=el('globalStatus');if(gs){gs.textContent=online?'ONLINE':'OFFLINE';gs.classList.toggle('on',online)}const wc=el('workChip');if(wc){wc.textContent=online?'● Online':'○ Offline';wc.classList.toggle('live',online)}}
-async function loadStatus(force=false){clearTimeout(timer);if(!token())return show('login');if(pinModalOpen&&!force){timer=setTimeout(()=>loadStatus(false),6000);return}try{const d=await comCall('dashboard_status',{},true);current=d.partner;if(current.owner_assisted_onboarding===true&&current.owner_approval==='Approved'){const notice=document.getElementById('msg');if(notice&&/complete\s+kyc|vaahak agreement|owner approval|owner signature|before going online/i.test(notice.textContent||'')){notice.textContent='Owner activated this Vaahak. Keep this page open and allow location access to receive nearby orders.';notice.className='card good';notice.classList.remove('hidden')}}const vn=el('vname');if(vn)vn.textContent='🛵 '+(current.name||'Vaahak');setHomeVehicleMeta(current);const ap=el('approval');if(ap)ap.textContent=current.owner_approval||'—';syncAvailabilityUI();const ac=el('approvalChip');if(ac){ac.textContent=current.owner_approval==='Approved'?'✓ Approved':(current.owner_approval||'Approval');ac.classList.toggle('ok',current.owner_approval==='Approved')}const wc=el('workChip');if(wc){wc.textContent=current.available?'● Online':'○ Offline';wc.classList.toggle('live',!!current.available)}const mi=el('menuIdentity');if(mi)mi.textContent=current.name||'Vaahak Partner';if(current.available&&current.owner_approval==='Approved')ensureGps();else stopGps();hostJobSig='';let job=pickOne(d.jobs||[]);if(!job&&current.available&&current.owner_approval==='Approved'){void refreshDispatchLocation();try{const offer=await dispatchCall('my_offer',{},true);job=offer?.job||null}catch(e){console.warn('Dispatch offer check failed',e)}}renderJob(job)}catch(x){if(x.status===401&&/session/i.test(x.message)){localStorage.removeItem(TK);stopGps();show('login');note('Session expired. Please login again.',false)}else{note('Dashboard update failed: '+x.message,false)}}finally{if(token()&&!pinModalOpen){clearTimeout(timer);timer=setTimeout(()=>loadStatus(false),5000)}}}
+function jobSignature(j){return j?JSON.stringify([j.id,j.status,j.assigned_partner_id,j.payment_status,j.payment_method,j.pickup,j.dropoff,j.order_meta]):'none'}
+function showStatusRecovery(){
+ const host=el('jobs');if(!host||currentJob)return;
+ host.className='empty';host.textContent='Unable to refresh your current job. Check your connection and retry.';
+ const retry=document.createElement('button');retry.type='button';retry.className='btn soft';retry.textContent='Refresh current job';retry.style.cssText='display:block;margin:10px auto 0';retry.onclick=()=>loadStatus(true);host.appendChild(retry);
+}
+async function loadStatus(force=false){
+ clearTimeout(timer);if(!token())return show('login');
+ if(pinModalOpen&&!force){timer=setTimeout(()=>loadStatus(false),6000);return}
+ const seq=++statusSequence;
+ try{
+  let d;
+  try{d=await comCall('dashboard_status',{},true);if(!d?.partner)throw new Error('invalid_dashboard_response')}
+  catch(primary){d=await call('status',{},true);if(!d?.partner)throw primary}
+  if(seq!==statusSequence||!token())return;
+  current=d.partner;
+  const vn=el('vname');if(vn)vn.textContent='🛵 '+(current.name||'Vaahak');
+  setHomeVehicleMeta(current);
+  const ap=el('approval');if(ap)ap.textContent=current.owner_approval||'—';
+  syncAvailabilityUI();
+  const ac=el('approvalChip');if(ac){ac.textContent=current.owner_approval==='Approved'?'✓ Approved':(current.owner_approval||'Approval');ac.classList.toggle('ok',current.owner_approval==='Approved')}
+  const mi=el('menuIdentity');if(mi)mi.textContent=current.name||'Vaahak Partner';
+  if(current.available&&current.owner_approval==='Approved')ensureGps();else stopGps();
+  const job=pickOne(Array.isArray(d.jobs)?d.jobs:[]);
+  const sig=jobSignature(job);
+  if(sig!==hostJobSig||(!job&&el('jobs')?.querySelector('button'))){renderJob(job);hostJobSig=sig}
+  else if(job)currentJob=job;
+  window.dispatchEvent(new Event('dbest-vaahak-status'));
+  // Fetch offers only after the assigned job has been rendered.
+  if(!job&&current.available&&current.owner_approval==='Approved'){
+   void refreshDispatchLocation();
+   try{const offer=await dispatchCall('my_offer',{},true);
+    if(seq===statusSequence&&!currentJob&&offer?.job){renderJob(offer.job);hostJobSig=jobSignature(offer.job)}
+   }catch(e){console.warn('Dispatch offer check failed',e.message)}
+  }
+ }catch(x){
+  if(seq!==statusSequence)return;
+  if(x.status===401&&x.message==='vaahak_session_invalid'){
+   localStorage.removeItem(TK);stopGps();current=null;currentJob=null;show('login');note('Session expired. Please login again.',false);return
+  }
+  showStatusRecovery();console.warn('Dashboard refresh failed',x.message);
+ }finally{
+  if(seq===statusSequence&&token()&&!pinModalOpen){clearTimeout(timer);timer=setTimeout(()=>loadStatus(false),5000)}
+ }
+}
 function openRidePin(id){const j=currentJob;if(!j||String(j.id)!==String(id)||j.kind==='delivery')return;clearTimeout(timer);pinModalOpen=true;el('pinModalHost').innerHTML=`<div class="pinModal"><div class="pinSheet"><h3>🔐 Enter 4-digit Ride PIN</h3><input id="ridePin" type="tel" inputmode="numeric" maxlength="4"><div class="pinActions"><button class="btn" onclick="verifyRidePin('${esc(id)}')">Verify & Start</button><button class="btn soft" onclick="closeRidePin()">Cancel</button></div></div></div>`;const i=el('ridePin');i.addEventListener('input',()=>i.value=digits(i.value).slice(0,4));setTimeout(()=>i.focus(),60)}function closeRidePin(){pinModalOpen=false;el('pinModalHost').innerHTML='';loadStatus(true)}
 async function verifyRidePin(id){if(busy)return;const i=el('ridePin'),pin=digits(i?.value).slice(0,4);if(!/^\d{4}$/.test(pin))return note('Enter complete 4-digit Ride PIN.',false);busy=true;try{const d=await call('start',{jobId:id,otp:pin},true);if(!d.otpVerified)throw new Error('pin_not_verified');note('Ride started.');closeRidePin()}catch(x){note(x.message==='invalid_ride_otp'?'Ride PIN does not match.':'Ride could not start: '+x.message,false)}finally{busy=false}}
 async function checkVendorHandover(id){if(busy)return;const j=currentJob;if(!j||String(j.id)!==String(id)||!isMarketplaceDelivery(j))return;busy=true;try{const st=await handCall('vaahak_status',{jobId:id},true);if(!st?.vendorConfirmed){note('Reached Vendor. Ask the Vendor to tap Handed to Vaahak first.',false);return}note('Vendor handover confirmed. You can start delivery now.');const a=el('safeJobActions');if(a){a.innerHTML='';const b=document.createElement('button');b.className='btn wide';b.type='button';b.textContent='Start Delivery';b.onclick=()=>startDelivery(id);a.appendChild(b)}}catch(x){note('Could not verify Vendor handover: '+x.message,false)}finally{busy=false}}
@@ -206,15 +250,23 @@ async function cancelJob(id){
  }
 }
 async function toggleOnline(){
- if(busy)return;const goingOnline=!current?.available;
- if(!goingOnline&&!window.confirm('Go offline? You will stop receiving ride and delivery requests.'))return;
- busy=true;const tb=el('toggleBtn');
- try{if(tb)tb.textContent=goingOnline?'Going Online…':'Going Offline…';
- await call('availability',{available:goingOnline,confirmedOffline:!goingOnline},true);
- current={...(current||{}),available:goingOnline};syncAvailabilityUI();if(!currentJob)renderJob(null);
- window.dispatchEvent(new Event('dbest-vaahak-status'));
- }catch(x){if(tb)tb.textContent=current?.available?'Go Offline':'Go Online';note(x.message==='owner_approval_pending'?'Owner approval is required before going online.':'Unable to change status: '+x.message,false)}finally{busy=false}
-}async function logout(){await window.DBEST_PARTNER_SESSION?.beforeLogout();try{await call('signout',{},true)}catch(_){}localStorage.removeItem(TK);clearTimeout(timer);stopGps();current=null;currentJob=null;workPrefs=null;const gs=el('globalStatus');if(gs){gs.textContent='OFFLINE';gs.classList.remove('on')}show('login')}
+ if(availabilityBusy)return;
+ const tb=el('toggleBtn'),wantOnline=tb?.textContent.trim()!=='Go Offline';
+ if(!wantOnline&&!window.confirm('Go offline? You will stop receiving ride and delivery requests.'))return;
+ availabilityBusy=true;++statusSequence;
+ try{
+  if(tb){tb.disabled=true;tb.textContent=wantOnline?'Going Online…':'Going Offline…'}
+  const result=await call('availability',{available:wantOnline,confirmedOffline:!wantOnline},true);
+  if(typeof result.available!=='boolean')throw new Error('invalid_availability_response');
+  current={...(current||{}),available:result.available};syncAvailabilityUI();
+  window.dispatchEvent(new Event('dbest-vaahak-status'));
+  note(result.available?'You are online.':'You are offline.');
+ }catch(x){
+  if(tb)tb.textContent=wantOnline?'Go Online':'Go Offline';
+  note(x.message==='owner_approval_pending'?'Owner approval is required before going online.':x.message==='operational_hold'?'Your account is on hold. Contact support.':'Could not change availability. Check your connection and retry.',false);
+ }finally{availabilityBusy=false;if(tb)tb.disabled=false;await loadStatus(true)}
+}
+async function logout(){++statusSequence;await window.DBEST_PARTNER_SESSION?.beforeLogout();try{await call('signout',{},true)}catch(_){}localStorage.removeItem(TK);clearTimeout(timer);stopGps();current=null;currentJob=null;workPrefs=null;const gs=el('globalStatus');if(gs){gs.textContent='OFFLINE';gs.classList.remove('on')}show('login')}
 function openMenu(){el('vaahakMenu')?.classList.add('open');el('vaahakMenu')?.setAttribute('aria-hidden','false');el('menuShade')?.classList.remove('hidden')}function closeMenu(){el('vaahakMenu')?.classList.remove('open');el('vaahakMenu')?.setAttribute('aria-hidden','true');el('menuShade')?.classList.add('hidden');el('menuSupportBox')?.classList.add('hidden')}function openMenuView(view){closeMenu();if(view==='dashboard'){window.DBEST_VAAHAK_DASH_TABS?.render?.('dashboard');return}window.DBEST_VAAHAK_DASH_TABS?.render?.(view)}el('menuBtn').onclick=openMenu;el('menuClose').onclick=closeMenu;el('menuShade').onclick=closeMenu;document.querySelectorAll('[data-menu-view]').forEach(b=>b.onclick=()=>openMenuView(b.dataset.menuView));el('menuLogout').onclick=()=>{closeMenu();logout()};el('menuSupport').onclick=()=>el('menuSupportBox')?.classList.toggle('hidden');document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu()});protectHomeVehicleMeta();if(token())show('dash');else show('home');
 </script>
 <script src="/dbest-professional-dialogs-v1.js?v=20261210-professional-reason-1"></script>
@@ -223,4 +275,5 @@ function openMenu(){el('vaahakMenu')?.classList.add('open');el('vaahakMenu')?.se
 <script defer src="/vaahak-agreement-dashboard-entry.js?v=20261215-owner-assisted-online-fix-v1"></script>
 <script src="/dbest-push-client-v1.js?v=registration-consent-v10-vaahak-auto"></script><script src="/dbest-whatsapp-client-v1.js?v=20261217-hidden-settings-v5"></script><script src="/partner-request-sound-v1.js?v=20261220-request-10s"></script><script src="/partner-consent-upfront-v2.js?v=20261220"></script><script src="/partner-session-lifecycle-v1.js"></script><script src="/vaahak-alert-status-v1.js?v=20261223-reconnect"></script></body>
 </html>
+
 
