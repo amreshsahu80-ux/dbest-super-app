@@ -6,7 +6,7 @@ const gradle=fs.readFileSync('android-app/app/build.gradle','utf8');
 test('Partner uses the Visual Hub landing and bundled art',()=>{
   for(const label of ['Partner Hub','Partner Success Stories','Partner Offers & Updates'])
     assert.ok(java.includes(label),label);
-  for(const name of ['hub_store','hub_ride','hub_service','spot_vendor','spot_vaahak','spot_service','hub_bell'])
+  for(const name of ['hub_store','hub_ride','hub_service','spot_vendor','spot_vaahak','spot_service'])
     assert.ok(java.includes('R.drawable.'+name),name);
   assert.ok(!java.includes('Your work. Your growth.'));
 });
@@ -21,3 +21,33 @@ test('Partner version increments independently',()=>{
   assert.match(gradle,/partnerBuild \? '1\.0\.38' : '1\.0\.39'/);
 });
 
+
+test('Partner Home shows actual alert consent and permission state and opens settings',()=>{
+  assert.match(java,/homeNotificationStatus\.setOnClickListener\(v -> showPartnerConsent\(true\)\)/);
+  assert.match(java,/boolean optedIn = consent != null && consent\.optBoolean\("push"\)/);
+  assert.match(java,/NotificationManagerCompat\.from\(this\)\.areNotificationsEnabled\(\)/);
+  assert.match(java,/optedIn && allowed \? "On" : "Off"/);
+  assert.match(java,/homeNotificationStatus\.setText\("Alerts\\n" \+ state\)/);
+  assert.match(java,/homeNotificationStatus\.setContentDescription/);
+});
+
+test('workspace Back follows history and Home returns directly to native landing',()=>{
+  assert.match(java,/back\.setOnClickListener\(v -> \{\s*if \(webView\.canGoBack\(\)\) webView\.goBack\(\);\s*else showPartnerHome\(\);\s*\}\);/);
+  assert.match(java,/home\.setOnClickListener\(v -> showPartnerHome\(\)\);/);
+  assert.match(java,/clearPartnerHistory = true;/);
+  assert.match(java,/partnerHeader\.setVisibility\(View\.GONE\);/);
+});
+
+ test('Partner native landing hides web content and native floating notification dock',()=>{
+  const push=fs.readFileSync('android-app/app/src/main/java/com/dbest4u/app/NativePushController.java','utf8');
+  const refresh=push.split('public void refreshVisibility()')[1].split('// The website')[0];
+  assert.match(refresh,/com\.dbest4u\.partner/);
+  assert.match(refresh,/dock\.setVisibility\(View\.GONE\);[\s\S]*?whatsappProxy\.setVisibility\(View\.INVISIBLE\);/);
+  const home=java.split('private void showPartnerHome()')[1].split('private JSONObject partnerConsent()')[0];
+  assert.match(home,/webView\.setVisibility\(View\.GONE\);/);
+});
+
+ test('workspace Back and Home retain 48dp minimum touch height',()=>{
+  assert.match(java,/bar\.addView\(back, new LinearLayout\.LayoutParams\(dp\(48\), dp\(48\)\)\)/);
+  assert.match(java,/bar\.addView\(home, new LinearLayout\.LayoutParams\(dp\(64\), dp\(48\)\)\)/);
+});

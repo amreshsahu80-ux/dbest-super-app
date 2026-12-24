@@ -71,6 +71,7 @@ public class MainActivity extends ComponentActivity {
     private WebView webView;
     private static final int NAVY = 0xFF10264B, BLUE = 0xFF1760FF, BG = 0xFFF5F7FC;
     private View partnerHome;
+    private Button homeNotificationStatus;
     private LinearLayout partnerHeader;
     private boolean partnerHomeVisible, partnerBootstrap, clearPartnerHistory, consentChecked, consentDialogOpen;
     private NativePushController nativePush;
@@ -282,15 +283,24 @@ public class MainActivity extends ComponentActivity {
         bar.setBackgroundColor(0xFFF5F7FC);
         Button back = button("‹", NAVY, 0xFFE7EDF8);
         back.setTextSize(24);
-        back.setContentDescription("Return to Partner Home");
-        back.setOnClickListener(v -> showPartnerHome());
-        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        back.setContentDescription("Go back");
+        back.setOnClickListener(v -> {
+            if (webView.canGoBack()) webView.goBack();
+            else showPartnerHome();
+        });
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         spaceWidth(bar, 10);
         TextView title = txt("DBest Partner workspace", 16, NAVY, true);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         bar.setTag(title);
+        spaceWidth(bar, 6);
+        Button home = button("Home", NAVY, 0xFFE7EDF8);
+        home.setTextSize(12);
+        home.setContentDescription("Return to Partner Home");
+        home.setOnClickListener(v -> showPartnerHome());
+        bar.addView(home, new LinearLayout.LayoutParams(dp(64), dp(48)));
         return bar;
     }
 
@@ -322,6 +332,7 @@ public class MainActivity extends ComponentActivity {
             ScrollView scroll = (ScrollView) partnerHome;
             scroll.post(() -> scroll.scrollTo(0, 0));
         }
+        refreshHomeNotificationStatus();
         scheduleOffers();
         maybeAskPartnerConsent();
     }
@@ -346,6 +357,7 @@ public class MainActivity extends ComponentActivity {
             if (phone.matches("[0-9]{10,15}")) out.put("phone", phone);
             getSharedPreferences("dbest_partner_home", MODE_PRIVATE).edit()
                 .putString("consent", out.toString()).apply();
+            refreshHomeNotificationStatus();
         } catch (Exception ignored) {}
     }
 
@@ -772,7 +784,10 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onResume() {
         super.onResume();
         homeResumed = true;
-        if (isPartner()) scheduleOffers();
+        if (isPartner()) {
+            refreshHomeNotificationStatus();
+            scheduleOffers();
+        }
         if (nativePush != null) nativePush.startSessionMonitor();
     }
     @Override protected void onPause() {
@@ -791,13 +806,23 @@ public class MainActivity extends ComponentActivity {
         super.onDestroy();
     }
 
+    private void refreshHomeNotificationStatus() {
+        if (homeNotificationStatus == null) return;
+        JSONObject consent = partnerConsent();
+        boolean optedIn = consent != null && consent.optBoolean("push");
+        boolean allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled();
+        String state = optedIn && allowed ? "On" : "Off";
+        homeNotificationStatus.setText("Alerts\n" + state);
+        homeNotificationStatus.setContentDescription("Push alerts " + state + ". Open notification settings");
+    }
+
     private View makeHome() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         FrameLayout holder = new FrameLayout(this);
         scroll.addView(holder);
         LinearLayout page = column();
-        page.setPadding(dp(16), dp(8), dp(16), dp(24));
+        page.setPadding(dp(12), dp(6), dp(12), dp(24));
         int width = Math.min(680, getResources().getConfiguration().screenWidthDp);
         holder.addView(page, new FrameLayout.LayoutParams(width >= 680 ? dp(680) : -1, -2,
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL));
@@ -809,12 +834,11 @@ public class MainActivity extends ComponentActivity {
         logo.setContentDescription("DBest Partner");
         brand.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(48)));
         brand.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        android.widget.ImageButton notifications = new android.widget.ImageButton(this);
-        notifications.setImageResource(R.drawable.hub_bell);
-        notifications.setBackground(rounded(0xFFEAF0FA, 14));
-        notifications.setContentDescription("Notification settings");
-        notifications.setOnClickListener(v -> showPartnerConsent(true));
-        brand.addView(notifications, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        homeNotificationStatus = button("Alerts\nOff", NAVY, 0xFFEAF0FA);
+        homeNotificationStatus.setTextSize(11);
+        homeNotificationStatus.setOnClickListener(v -> showPartnerConsent(true));
+        brand.addView(homeNotificationStatus, new LinearLayout.LayoutParams(dp(72), dp(48)));
+        refreshHomeNotificationStatus();
         spaceWidth(brand, 8);
         Button privacy = button("⋮", NAVY, 0xFFEAF0FA);
         privacy.setTextSize(23);
@@ -822,7 +846,7 @@ public class MainActivity extends ComponentActivity {
         privacy.setOnClickListener(v -> showAccountSettings());
         brand.addView(privacy, new LinearLayout.LayoutParams(dp(48), dp(48)));
         page.addView(brand);
-        space(page, 12);
+        space(page, 8);
 
         FrameLayout hero = new FrameLayout(this);
         GradientDrawable heroBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -832,13 +856,13 @@ public class MainActivity extends ComponentActivity {
         hero.setClipToOutline(true);
         hero.addView(new HubGlaze(), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout heroText = column();
-        heroText.setPadding(dp(17), dp(12), dp(76), dp(12));
+        heroText.setPadding(dp(17), dp(8), dp(76), dp(8));
         heroText.addView(txt("Partner Hub", 22, Color.WHITE, true));
         space(heroText, 2);
         heroText.addView(txt("Choose your workspace", 12, 0xFFDCE8FF, false));
         hero.addView(heroText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
         page.addView(hero);
-        space(page, 16);
+        space(page, 10);
 
         boolean compact = width < 340;
         if (compact) {
@@ -861,9 +885,9 @@ public class MainActivity extends ComponentActivity {
         }
         page.addView(roleTile("Service Partner", "Electrician | Plumber | Carpenter", 0xFF8745B8, R.drawable.hub_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner", true));
-        space(page, 16);
+        space(page, 10);
         addPartnerStories(page);
-        space(page, 16);
+        space(page, 10);
         addPartnerOffers(page);
         return scroll;
     }
