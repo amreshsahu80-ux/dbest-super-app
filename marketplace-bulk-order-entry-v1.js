@@ -9,6 +9,55 @@ function token(){try{return window.DBEST_MEMBER_LIVE?.getToken?.()||''}catch(_){
 async function call(url,body,member=true){const t=member?token():'';const h={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'};if(member)h['x-dbest-member-token']=t;const r=await fetch(url,{method:'POST',headers:h,cache:'no-store',body:JSON.stringify(body)}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed ('+r.status+')');return d}
 function say(m){try{typeof toast==='function'?toast(m):alert(m)}catch(_){}}
 function getLoc(){const ok=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));try{if(typeof commerceLocation!=='undefined'&&ok(commerceLocation.lat)&&ok(commerceLocation.lng))return {lat:Number(commerceLocation.lat),lng:Number(commerceLocation.lng)}}catch(_){}try{const x=window.DBEST_TOP_LIVE_LOCATION;if(x&&ok(x.lat)&&ok(x.lng))return {lat:Number(x.lat),lng:Number(x.lng)}}catch(_){}return null}
+function openBulkCamera(onFile){
+ if(!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){
+  say('Camera preview requires a secure, camera-enabled browser or updated DBest app. You can still choose an image.');return;
+ }
+ document.getElementById('dbestBulkCameraModal')?.dbestClose?.();
+ const modal=document.createElement('div');modal.id='dbestBulkCameraModal';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','Take order list photo');
+ modal.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(8,16,32,.83);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box';
+ modal.innerHTML='<div style="width:min(100%,480px);max-height:94vh;overflow:auto;background:#fff;color:#17243b;border-radius:18px;padding:16px;box-sizing:border-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:20px">Take Photo</b><button type="button" data-close style="border:0;background:#edf2fa;border-radius:10px;padding:9px 13px">Close</button></div><video autoplay playsinline muted style="width:100%;max-height:55vh;min-height:150px;background:#101828;border-radius:12px;margin-top:12px;object-fit:contain"></video><div data-status role="status" style="font-size:14px;margin:10px 0">Opening camera…</div><button type="button" data-capture disabled style="width:100%;padding:13px;border:0;border-radius:12px;background:#175cff;color:#fff;font-weight:800">Capture Photo</button><button type="button" data-retry hidden style="width:100%;margin-top:8px;padding:10px;border:0;border-radius:10px">Retry camera</button></div>';
+ document.body.appendChild(modal);
+ const video=modal.querySelector('video'),status=modal.querySelector('[data-status]'),capture=modal.querySelector('[data-capture]'),retry=modal.querySelector('[data-retry]');
+ let stream=null,closed=false,attempt=0;
+ function stop(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null}
+ function close(){if(closed)return;closed=true;attempt++;stop();modal.remove();window.removeEventListener('pagehide',close);window.removeEventListener('popstate',close);document.removeEventListener('keydown',keyDown)}
+ modal.dbestClose=close;
+ function keyDown(e){if(e.key==='Escape'){e.preventDefault();close()}}
+ window.addEventListener('pagehide',close);window.addEventListener('popstate',close);document.addEventListener('keydown',keyDown);
+ modal.querySelector('[data-close]').onclick=close;
+ async function start(){
+  const current=++attempt;stop();capture.disabled=true;retry.hidden=true;status.textContent='Opening camera…';
+  try{
+   let media;
+   try{media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+   catch(e){if(e.name!=='OverconstrainedError')throw e;media=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
+   if(closed||current!==attempt){media.getTracks().forEach(t=>t.stop());return}
+   stream=media;video.srcObject=media;await video.play();
+   if(closed||current!==attempt)return;
+   const ready=()=>{if(!closed&&video.videoWidth&&video.videoHeight){capture.disabled=false;status.textContent='Position your order list in the frame.'}};
+   video.onloadedmetadata=ready;ready();
+  }catch(e){
+   if(closed||current!==attempt)return;stop();capture.disabled=true;retry.hidden=false;
+   status.textContent=e.name==='NotAllowedError'||e.name==='PermissionDeniedError'?'Camera permission was denied. Allow Camera in Android app settings or your browser site settings, then retry.':e.name==='NotFoundError'?'No camera is available on this device. Choose an image or PDF instead.':e.name==='NotReadableError'?'Camera is in use or unavailable. Close other camera apps and retry.':'Could not open camera. Check camera permissions and WebView support, then retry.';
+  }
+ }
+ retry.onclick=start;
+ capture.onclick=()=>{
+  if(!stream||!video.videoWidth||!video.videoHeight)return;
+  capture.disabled=true;
+  const canvas=document.createElement('canvas'),scale=Math.min(1,2560/Math.max(video.videoWidth,video.videoHeight));
+  canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+  const ctx=canvas.getContext('2d');if(!ctx){status.textContent='Could not capture photo. Please retry.';capture.disabled=false;return}
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  canvas.toBlob(blob=>{
+   if(closed)return;
+   if(!blob){status.textContent='Could not capture photo. Please retry.';capture.disabled=false;return}
+   const file=new File([blob],'order-list-'+Date.now()+'.jpg',{type:'image/jpeg'});close();onFile(file);
+  },'image/jpeg',.92);
+ };
+ void start();
+}
 async function prepareBulkFile(raw){
  const max=8388608,type=String(raw.type||'').toLowerCase(),name=String(raw.name||'order-list');
  if(type==='application/pdf'||(!type&&/\.pdf$/i.test(name))){
@@ -35,15 +84,15 @@ async function prepareBulkFile(raw){
 }
 function draw(initialType){
  if(typeof sectionScreen!=='function')return;
- sectionScreen(`${typeof sectionTopBar==='function'?sectionTopBar('📄 Upload a Bulk Order','Send one list to nearby Marketplace vendors','openCommerceHub()'):''}<div class="sectionContent shopPage"><div class="sectionHero"><b>Upload Bulk Order</b><small>Upload your grocery, restaurant or medicine list and invite up to five nearby vendors to quote. No order or payment is created by uploading.</small></div><div class="checkoutCard"><div id="bulkStatus" class="notice">Member login and delivery location are required.</div><div class="serviceFormGrid"><div class="sf"><label>Category</label><select id="bulkCategory"><option value="grocery">Grocery & FMCG</option><option value="restaurant">Restaurant & Food</option><option value="medicine">Medicines</option></select></div><div class="sf"><label>Delivery location</label><button class="btn soft" id="bulkLocation" type="button">Use current location</button><small id="bulkLocLabel">Location not set</small></div><div class="sf full"><label>Order list photo or PDF (max 8 MB)</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn soft" id="bulkTakePhoto">📷 Take Photo</button><button type="button" class="btn soft" id="bulkChooseFile">🖼️ Choose image / PDF</button></div><input id="bulkCamera" type="file" accept="image/*" capture="environment" hidden><input id="bulkFile" type="file" accept="image/jpeg,image/png,application/pdf" hidden><small id="bulkFileLabel" role="status" style="display:block;margin-top:6px">No file selected</small></div><div class="sf full"><label>Nearby vendors (choose up to 5)</label><div id="bulkVendors" class="notice">Set your location to find eligible vendors.</div></div><div class="sf full"><button class="btn" type="button" id="bulkSubmit">Upload and request quotes</button></div></div><div id="bulkResult"></div></div></div>`);
+ sectionScreen(`${typeof sectionTopBar==='function'?sectionTopBar('📄 Upload a Bulk Order','Send one list to nearby Marketplace vendors','openCommerceHub()'):''}<div class="sectionContent shopPage"><div class="sectionHero"><b>Upload Bulk Order</b><small>Upload your grocery, restaurant or medicine list and invite up to five nearby vendors to quote. No order or payment is created by uploading.</small></div><div class="checkoutCard"><div id="bulkStatus" class="notice">Member login and delivery location are required.</div><div class="serviceFormGrid"><div class="sf"><label>Category</label><select id="bulkCategory"><option value="grocery">Grocery & FMCG</option><option value="restaurant">Restaurant & Food</option><option value="medicine">Medicines</option></select></div><div class="sf"><label>Delivery location</label><button class="btn soft" id="bulkLocation" type="button">Use current location</button><small id="bulkLocLabel">Location not set</small></div><div class="sf full"><label>Order list photo or PDF (max 8 MB)</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn soft" id="bulkTakePhoto">📷 Take Photo</button><button type="button" class="btn soft" id="bulkChooseFile">🖼️ Choose image / PDF</button></div> <input id="bulkFile" type="file" accept="image/jpeg,image/png,application/pdf" hidden><small id="bulkFileLabel" role="status" style="display:block;margin-top:6px">No file selected</small></div><div class="sf full"><label>Nearby vendors (choose up to 5)</label><div id="bulkVendors" class="notice">Set your location to find eligible vendors.</div></div><div class="sf full"><button class="btn" type="button" id="bulkSubmit">Upload and request quotes</button></div></div><div id="bulkResult"></div></div></div>`);
  const status=document.getElementById('bulkStatus'),locLabel=document.getElementById('bulkLocLabel'),vendorHost=document.getElementById('bulkVendors'),cat=document.getElementById('bulkCategory');
  if(['grocery','restaurant','medicine'].includes(initialType))cat.value=initialType;
  if(!liveHost)status.textContent='Preview only: uploads and vendor invitations are disabled here to protect live order data.';
  let location=getLoc(),vendors=[];
  if(!token()){status.textContent=liveHost?'Log in with your DBest member account before uploading.':'Preview only: uploads and vendor invitations are disabled here to protect live order data.'}
  let preparedFile=null,prepareSeq=0;
- const camera=document.getElementById('bulkCamera'),fileInput=document.getElementById('bulkFile'),fileLabel=document.getElementById('bulkFileLabel'),submit=document.getElementById('bulkSubmit');
- document.getElementById('bulkTakePhoto').onclick=()=>{camera.value='';camera.click()};
+ const fileInput=document.getElementById('bulkFile'),fileLabel=document.getElementById('bulkFileLabel'),submit=document.getElementById('bulkSubmit');
+ document.getElementById('bulkTakePhoto').onclick=()=>openBulkCamera(file=>prepare(file));
  document.getElementById('bulkChooseFile').onclick=()=>{fileInput.value='';fileInput.click()};
  async function prepare(raw){
   const seq=++prepareSeq;preparedFile=null;if(!raw){fileLabel.textContent='No file selected';return}
@@ -55,7 +104,6 @@ function draw(initialType){
   }catch(e){if(seq===prepareSeq)fileLabel.textContent=e.message||'Could not read this file. Choose another image or PDF.'}
   finally{if(seq===prepareSeq)submit.disabled=false}
  }
- camera.onchange=()=>prepare(camera.files?.[0]);
  fileInput.onchange=()=>prepare(fileInput.files?.[0]);
  function paintLocation(){locLabel.textContent=location?'Location ready • '+location.lat.toFixed(4)+', '+location.lng.toFixed(4):'Location not set'}
  async function loadVendors(){if(!location){vendorHost.textContent='Set your location to find eligible vendors.';return}vendorHost.textContent='Finding nearby approved vendors…';try{const d=await call(uploadApi,{action:'available_vendors',category:cat.value,lat:location.lat,lng:location.lng},false);vendors=d.vendors||[];vendorHost.innerHTML=vendors.length?vendors.map((v,i)=>'<label style="display:flex;gap:8px;align-items:center;padding:8px;border-bottom:1px solid #edf0f5"><input type="checkbox" data-bulk-vendor="'+esc(v.id)+'" '+(i<5?'checked':'')+'><span><b>'+esc(v.name)+'</b><small style="display:block;color:#687386">'+esc(v.city||'Eligible nearby vendor')+'</small></span></label>').join(''):'No approved vendor serves this location in the selected category.';vendorHost.querySelectorAll('[data-bulk-vendor]').forEach(el=>el.onchange=()=>{const selected=[...vendorHost.querySelectorAll('[data-bulk-vendor]:checked')];if(selected.length>5){el.checked=false;say('Select up to five vendors.')}})}catch(e){vendorHost.textContent='Could not load vendors: '+e.message}}
