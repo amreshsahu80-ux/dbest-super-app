@@ -17,7 +17,7 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261224-delivery-confirm-v11';
+        const BUILD='20261224-persistent-sessions-v12';
         const r=await fetch('./index-26.html?v='+BUILD,{cache:'default'});
         if(!r.ok)throw new Error('Unable to load application');
         let html=await r.text();
