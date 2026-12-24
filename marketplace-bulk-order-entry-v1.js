@@ -9,10 +9,11 @@ function token(){try{return window.DBEST_MEMBER_LIVE?.getToken?.()||''}catch(_){
 async function call(url,body,member=true){const t=member?token():'';const h={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'};if(member)h['x-dbest-member-token']=t;const r=await fetch(url,{method:'POST',headers:h,cache:'no-store',body:JSON.stringify(body)}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed ('+r.status+')');return d}
 function say(m){try{typeof toast==='function'?toast(m):alert(m)}catch(_){}}
 function getLoc(){const ok=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));try{if(typeof commerceLocation!=='undefined'&&ok(commerceLocation.lat)&&ok(commerceLocation.lng))return {lat:Number(commerceLocation.lat),lng:Number(commerceLocation.lng)}}catch(_){}try{const x=window.DBEST_TOP_LIVE_LOCATION;if(x&&ok(x.lat)&&ok(x.lng))return {lat:Number(x.lat),lng:Number(x.lng)}}catch(_){}return null}
-function draw(){
+function draw(initialType){
  if(typeof sectionScreen!=='function')return;
  sectionScreen(`${typeof sectionTopBar==='function'?sectionTopBar('📄 Upload a Bulk Order','Send one list to nearby Marketplace vendors','openCommerceHub()'):''}<div class="sectionContent shopPage"><div class="sectionHero"><b>Upload Bulk Order</b><small>Upload your grocery, restaurant or medicine list and invite up to five nearby vendors to quote. No order or payment is created by uploading.</small></div><div class="checkoutCard"><div id="bulkStatus" class="notice">Member login and delivery location are required.</div><div class="serviceFormGrid"><div class="sf"><label>Category</label><select id="bulkCategory"><option value="grocery">Grocery & FMCG</option><option value="restaurant">Restaurant & Food</option><option value="medicine">Medicines</option></select></div><div class="sf"><label>Delivery location</label><button class="btn soft" id="bulkLocation" type="button">Use current location</button><small id="bulkLocLabel">Location not set</small></div><div class="sf full"><label>Order list image or PDF (max 8 MB)</label><input id="bulkFile" type="file" accept="image/jpeg,image/png,application/pdf"></div><div class="sf full"><label>Nearby vendors (choose up to 5)</label><div id="bulkVendors" class="notice">Set your location to find eligible vendors.</div></div><div class="sf full"><button class="btn" type="button" id="bulkSubmit">Upload and request quotes</button></div></div><div id="bulkResult"></div></div></div>`);
  const status=document.getElementById('bulkStatus'),locLabel=document.getElementById('bulkLocLabel'),vendorHost=document.getElementById('bulkVendors'),cat=document.getElementById('bulkCategory');
+ if(['grocery','restaurant','medicine'].includes(initialType))cat.value=initialType;
  if(!liveHost)status.textContent='Preview only: uploads and vendor invitations are disabled here to protect live order data.';
  let location=getLoc(),vendors=[];
  if(!token()){status.textContent=liveHost?'Log in with your DBest member account before uploading.':'Preview only: uploads and vendor invitations are disabled here to protect live order data.'}
@@ -40,7 +41,16 @@ function draw(){
    }catch(e){result.innerHTML='<div class="notice" style="margin-top:12px;color:#a12b2b">Upload was not completed: '+esc(e.message)+'. If the request was created, use My Marketplace Orders to check its status.</div>';btn.disabled=false;btn.textContent='Retry upload'}
  };
 }
-function attach(){if(typeof window.openCommerceHub!=='function'||window.openCommerceHub.__bulkWrapped)return;const raw=window.openCommerceHub;const wrap=function(){const out=raw.apply(this,arguments);setTimeout(()=>{const host=document.querySelector('#m .sectionHero');if(host&&!document.getElementById('marketplaceBulkOrderEntry')){const b=document.createElement('button');b.id='marketplaceBulkOrderEntry';b.className='btn soft';b.style.cssText='margin-top:12px;width:100%';b.textContent='📄 Upload Bulk Order';b.onclick=draw;host.appendChild(b)}},60);return out};wrap.__bulkWrapped=true;window.openCommerceHub=wrap}
-[100,500,1200,2500].forEach(ms=>setTimeout(attach,ms));window.addEventListener('pageshow',attach);
+function attach(){
+ const page=document.querySelector('#m .shopPage');if(!page||page.querySelector('.cartList,.checkoutCard,.orderSummary'))return;
+ const offers=page.querySelector('#dbestPublishedVendorOffers'),hub=page.querySelector('.marketHubGrid');if(!offers&&!hub)return;
+ if(document.getElementById('marketplaceBulkOrderEntry'))return;
+ let type='grocery';try{type=marketState.type||'grocery'}catch(_){}
+ if(offers&&!['grocery','restaurant','medicine'].includes(type))return;
+ const b=document.createElement('button');b.id='marketplaceBulkOrderEntry';b.type='button';b.className='btn soft';b.style.cssText='margin:10px 0;width:100%';b.textContent='📄 Upload Bulk Order';b.onclick=()=>draw(type);
+ if(offers)offers.parentElement.insertBefore(b,offers);else hub.parentElement.insertBefore(b,hub);
+}
+let queued=false;function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;attach()})}
+new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});schedule();
 window.openMarketplaceBulkOrder=draw;
 })();
