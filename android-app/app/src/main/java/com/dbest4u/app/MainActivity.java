@@ -61,11 +61,14 @@ public class MainActivity extends ComponentActivity {
     private static final String HOME = "com.dbest4u.partner".equals(BuildConfig.APPLICATION_ID)
         ? "https://dbest4u.com/partner" : "https://dbest4u.com/";
     // Bump with each release that must discard a previously saved WebView page or stale Genie scripts.
-    private static final int WEBVIEW_CACHE_SCHEMA = 14;
+    private static final int WEBVIEW_CACHE_SCHEMA = 15;
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
     private static final int FILE_CAMERA_PERMISSION_REQUEST = 1006;
+    private static final int BULK_CAMERA_PERMISSION_REQUEST = 1007, BULK_CAMERA_RESULT = 1008;
+    private String bulkCameraId;
+    private File bulkCameraFile;
     private static final int VOICE_PERMISSION_REQUEST = 1004;
     private static final int VOICE_RESULT_REQUEST = 1005;
     private WebView webView;
@@ -90,6 +93,14 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            bulkCameraId = savedInstanceState.getString("bulkCameraId");
+            String path = savedInstanceState.getString("bulkCameraPath");
+            if (path != null) {
+                File candidate = new File(path);
+                if (new File(getCacheDir(), "camera").equals(candidate.getParentFile())) bulkCameraFile = candidate;
+            }
+        }
         // Android 15+ enforces edge-to-edge for modern targets. Fit the content
         // to the actual system bars, display cutout and keyboard on every device.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -208,6 +219,7 @@ public class MainActivity extends ComponentActivity {
             webView.addJavascriptInterface(new PartnerAlertBridge(), "DbestNativePartnerAlert");
         }
         webView.addJavascriptInterface(new SaathiNativeBridge(), "DBestNativeSaathi");
+        webView.addJavascriptInterface(new BulkCameraBridge(), "DBestNativeCamera");
         textToSpeech = new TextToSpeech(this, status -> {
             textToSpeechReady = status == TextToSpeech.SUCCESS;
             if (textToSpeechReady) {
@@ -446,6 +458,125 @@ public class MainActivity extends ComponentActivity {
                 else finish();
             }
         });
+    }
+
+    private boolean trustedCameraPage() {
+        return webView != null && isSecureDbest(Uri.parse(String.valueOf(webView.getUrl())));
+    }
+
+    private final class BulkCameraBridge {
+        @JavascriptInterface public void takePhoto(String id) {
+            runOnUiThread(() -> {
+                if (!trustedCameraPage() || id == null || !id.matches("[A-Za-z0-9_-]{1,80}")) return;
+                if (bulkCameraId != null) { sendBulkCameraResult(id, "", true, "camera_busy"); return; }
+                bulkCameraId = id;
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                    != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(MainActivity.this,
+                        new String[]{Manifest.permission.CAMERA}, BULK_CAMERA_PERMISSION_REQUEST);
+                } else launchBulkCamera();
+            });
+        }
+        @JavascriptInterface public void openSettings() {
+            runOnUiThread(() -> {
+                if (!trustedCameraPage()) return;
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+                } catch (ActivityNotFoundException ignored) { }
+            });
+        }
+    }
+
+    private void sendBulkCameraResult(String id, String chunk, boolean done, String error) {
+        if (!trustedCameraPage() || id == null) return;
+        String script = "window.DBEST_BULK_NATIVE_CAMERA_RESULT&&window.DBEST_BULK_NATIVE_CAMERA_RESULT("
+            + JSONObject.quote(id) + "," + JSONObject.quote(chunk) + "," + done + ","
+            + JSONObject.quote(error) + ");";
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void finishBulkCameraError(String error) {
+        String id = bulkCameraId;
+        bulkCameraId = null;
+        if (bulkCameraFile != null) { bulkCameraFile.delete(); bulkCameraFile = null; }
+        sendBulkCameraResult(id, "", true, error);
+    }
+
+    private void launchBulkCamera() {
+        if (bulkCameraId == null || !trustedCameraPage()) { finishBulkCameraError("cancelled"); return; }
+        try {
+            File dir = new File(getCacheDir(), "camera");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("camera_cache_unavailable");
+            bulkCameraFile = File.createTempFile("dbest_bulk_", ".jpg", dir);
+            Uri output = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", bulkCameraFile);
+            Intent capture = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            capture.putExtra(MediaStore.EXTRA_OUTPUT, output);
+            capture.setClipData(ClipData.newRawUri("DBest order photo", output));
+            capture.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(capture, BULK_CAMERA_RESULT);
+        } catch (IOException | ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
+            finishBulkCameraError("camera_unavailable");
+        }
+    }
+
+    private void completeBulkCamera() {
+        final String id = bulkCameraId;
+        final File file = bulkCameraFile;
+        bulkCameraId = null;
+        bulkCameraFile = null;
+        if (id == null || file == null || !file.isFile() || file.length() == 0) {
+            if (file != null) file.delete();
+            sendBulkCameraResult(id, "", true, "capture_failed");
+            return;
+        }
+        new Thread(() -> {
+            String encoded = null;
+            try {
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("invalid_image");
+                int sample = 1;
+                while (Math.max(bounds.outWidth, bounds.outHeight) / sample > 2560) sample *= 2;
+                android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                options.inSampleSize = sample;
+                android.graphics.Bitmap image = android.graphics.BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+                if (image == null) throw new IOException("invalid_image");
+                int orientation = android.media.ExifInterface.ORIENTATION_NORMAL;
+                try {
+                    android.media.ExifInterface exif = new android.media.ExifInterface(file.getAbsolutePath());
+                    orientation = exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL);
+                } catch (IOException ignored) { }
+                android.graphics.Matrix matrix = new android.graphics.Matrix();
+                if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_90) matrix.postRotate(90);
+                else if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_180) matrix.postRotate(180);
+                else if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_270) matrix.postRotate(270);
+                if (!matrix.isIdentity()) {
+                    android.graphics.Bitmap rotated = android.graphics.Bitmap.createBitmap(
+                        image, 0, 0, image.getWidth(), image.getHeight(), matrix, true);
+                    if (rotated != image) image.recycle();
+                    image = rotated;
+                }
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                if (!image.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, bytes))
+                    throw new IOException("encode_failed");
+                image.recycle();
+                if (bytes.size() > 8388608) throw new IOException("image_too_large");
+                encoded = android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP);
+            } catch (Exception | OutOfMemoryError ignored) {
+                encoded = null;
+            } finally { file.delete(); }
+            final String result = encoded;
+            runOnUiThread(() -> {
+                if (result == null) { sendBulkCameraResult(id, "", true, "capture_failed"); return; }
+                for (int offset = 0; offset < result.length(); offset += 48000) {
+                    int end = Math.min(result.length(), offset + 48000);
+                    sendBulkCameraResult(id, result.substring(offset, end), end == result.length(), "");
+                }
+            });
+        }).start();
     }
 
     private final class SaathiNativeBridge {
@@ -720,6 +851,10 @@ public class MainActivity extends ComponentActivity {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             geoCallback.invoke(geoOrigin, granted, false);
             geoCallback = null; geoOrigin = null;
+        } else if (requestCode == BULK_CAMERA_PERMISSION_REQUEST) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                launchBulkCamera();
+            else finishBulkCameraError("permission_denied");
         } else if (requestCode == FILE_CAMERA_PERMISSION_REQUEST) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                 launchFileCamera();
@@ -747,7 +882,10 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == FILE_REQUEST && fileCallback != null) {
+        if (requestCode == BULK_CAMERA_RESULT) {
+            if (resultCode == RESULT_OK) completeBulkCamera();
+            else finishBulkCameraError("cancelled");
+        } else if (requestCode == FILE_REQUEST && fileCallback != null) {
             Uri[] result;
             if (cameraOutput != null) {
                 result = resultCode == RESULT_OK ? new Uri[]{cameraOutput} : null;
@@ -765,6 +903,8 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onSaveInstanceState(@NonNull Bundle outState) {
+        if (bulkCameraId != null) outState.putString("bulkCameraId", bulkCameraId);
+        if (bulkCameraFile != null) outState.putString("bulkCameraPath", bulkCameraFile.getAbsolutePath());
         webView.saveState(outState);
         super.onSaveInstanceState(outState);
     }

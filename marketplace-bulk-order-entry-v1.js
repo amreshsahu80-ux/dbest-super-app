@@ -9,7 +9,37 @@ function token(){try{return window.DBEST_MEMBER_LIVE?.getToken?.()||''}catch(_){
 async function call(url,body,member=true){const t=member?token():'';const h={apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'};if(member)h['x-dbest-member-token']=t;const r=await fetch(url,{method:'POST',headers:h,cache:'no-store',body:JSON.stringify(body)}),d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed ('+r.status+')');return d}
 function say(m){try{typeof toast==='function'?toast(m):alert(m)}catch(_){}}
 function getLoc(){const ok=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));try{if(typeof commerceLocation!=='undefined'&&ok(commerceLocation.lat)&&ok(commerceLocation.lng))return {lat:Number(commerceLocation.lat),lng:Number(commerceLocation.lng)}}catch(_){}try{const x=window.DBEST_TOP_LIVE_LOCATION;if(x&&ok(x.lat)&&ok(x.lng))return {lat:Number(x.lat),lng:Number(x.lng)}}catch(_){}return null}
+let nativeCameraRequest=null;
+window.DBEST_BULK_NATIVE_CAMERA_RESULT=function(id,chunk,done,error){
+ const r=nativeCameraRequest;if(!r||r.id!==id)return;
+ if(error){clearTimeout(r.timer);nativeCameraRequest=null;if(error!=='cancelled')showNativeCameraError(error,r.onFile);return}
+ r.parts.push(chunk||'');r.length+=(chunk||'').length;
+ if(r.length>11200000){clearTimeout(r.timer);nativeCameraRequest=null;say('Photo is too large. Please retry.');return}
+ if(!done)return;
+ clearTimeout(r.timer);nativeCameraRequest=null;
+ try{const binary=atob(r.parts.join('')),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  r.onFile(new File([bytes],'order-list-'+Date.now()+'.jpg',{type:'image/jpeg'}));
+ }catch(_){say('The photo could not be read. Please retry.')}
+};
+function showNativeCameraError(error,onFile){
+ document.getElementById('dbestNativeCameraError')?.remove();
+ const box=document.createElement('div');box.id='dbestNativeCameraError';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
+ box.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#101828bb;display:grid;place-items:center;padding:16px';
+ const denied=error==='permission_denied';
+ box.innerHTML='<div style="background:white;color:#17243b;border-radius:18px;padding:20px;width:min(100%,420px);box-sizing:border-box"><b style="font-size:20px">Camera unavailable</b><p data-message></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-retry>Try again</button><button type="button" class="btn soft" data-settings>App settings</button><button type="button" class="btn soft" data-close>Close</button></div></div>';
+ box.querySelector('[data-message]').textContent=denied?'Camera permission was denied. Open DBest app settings, allow Camera, then return and try again.':error==='camera_unavailable'?'No camera app is available on this device. You can choose an image or PDF instead.':'The camera could not complete the photo. Please try again.';
+ const settings=box.querySelector('[data-settings]');settings.hidden=!denied;settings.onclick=()=>{box.remove();window.DBestNativeCamera?.openSettings?.()};
+ box.querySelector('[data-close]').onclick=()=>box.remove();box.querySelector('[data-retry]').onclick=()=>{box.remove();openBulkCamera(onFile)};document.body.appendChild(box);
+}
 function openBulkCamera(onFile){
+ if(typeof window.DBestNativeCamera?.takePhoto==='function'){
+  if(nativeCameraRequest)return;
+  const id='bulk_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+  const timer=setTimeout(()=>{if(nativeCameraRequest?.id===id){nativeCameraRequest=null;say('Camera request timed out. Please try again.')}},600000);
+  nativeCameraRequest={id,onFile,parts:[],length:0,timer};
+  try{window.DBestNativeCamera.takePhoto(id)}catch(_){clearTimeout(timer);nativeCameraRequest=null;showNativeCameraError('camera_unavailable',onFile)}
+  return;
+ }
  if(!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){
   say('Camera preview requires a secure, camera-enabled browser or updated DBest app. You can still choose an image.');return;
  }
@@ -19,6 +49,7 @@ function openBulkCamera(onFile){
  modal.innerHTML='<div style="width:min(100%,480px);max-height:94vh;overflow:auto;background:#fff;color:#17243b;border-radius:18px;padding:16px;box-sizing:border-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:20px">Take Photo</b><button type="button" data-close style="border:0;background:#edf2fa;border-radius:10px;padding:9px 13px">Close</button></div><video autoplay playsinline muted style="width:100%;max-height:55vh;min-height:150px;background:#101828;border-radius:12px;margin-top:12px;object-fit:contain"></video><div data-status role="status" style="font-size:14px;margin:10px 0">Opening camera…</div><button type="button" data-capture disabled style="width:100%;padding:13px;border:0;border-radius:12px;background:#175cff;color:#fff;font-weight:800">Capture Photo</button><button type="button" data-retry hidden style="width:100%;margin-top:8px;padding:10px;border:0;border-radius:10px">Retry camera</button></div>';
  document.body.appendChild(modal);
  const video=modal.querySelector('video'),status=modal.querySelector('[data-status]'),capture=modal.querySelector('[data-capture]'),retry=modal.querySelector('[data-retry]');
+ video.controls=false;video.style.display='none';capture.hidden=true;
  let stream=null,closed=false,attempt=0;
  function stop(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null}
  function close(){if(closed)return;closed=true;attempt++;stop();modal.remove();window.removeEventListener('pagehide',close);window.removeEventListener('popstate',close);document.removeEventListener('keydown',keyDown)}
@@ -27,7 +58,7 @@ function openBulkCamera(onFile){
  window.addEventListener('pagehide',close);window.addEventListener('popstate',close);document.addEventListener('keydown',keyDown);
  modal.querySelector('[data-close]').onclick=close;
  async function start(){
-  const current=++attempt;stop();capture.disabled=true;retry.hidden=true;status.textContent='Opening camera…';
+  const current=++attempt;stop();video.style.display='none';capture.hidden=true;capture.disabled=true;retry.hidden=true;status.textContent='Opening camera…';
   try{
    let media;
    try{media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
@@ -35,10 +66,10 @@ function openBulkCamera(onFile){
    if(closed||current!==attempt){media.getTracks().forEach(t=>t.stop());return}
    stream=media;video.srcObject=media;await video.play();
    if(closed||current!==attempt)return;
-   const ready=()=>{if(!closed&&video.videoWidth&&video.videoHeight){capture.disabled=false;status.textContent='Position your order list in the frame.'}};
+   const ready=()=>{if(!closed&&video.videoWidth&&video.videoHeight){video.style.display='block';capture.hidden=false;capture.disabled=false;status.textContent='Position your order list in the frame.'}};
    video.onloadedmetadata=ready;ready();
   }catch(e){
-   if(closed||current!==attempt)return;stop();capture.disabled=true;retry.hidden=false;
+   if(closed||current!==attempt)return;stop();video.style.display='none';capture.hidden=true;capture.disabled=true;retry.hidden=false;
    status.textContent=e.name==='NotAllowedError'||e.name==='PermissionDeniedError'?'Camera permission was denied. Allow Camera in Android app settings or your browser site settings, then retry.':e.name==='NotFoundError'?'No camera is available on this device. Choose an image or PDF instead.':e.name==='NotReadableError'?'Camera is in use or unavailable. Close other camera apps and retry.':'Could not open camera. Check camera permissions and WebView support, then retry.';
   }
  }
