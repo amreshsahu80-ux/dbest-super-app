@@ -25,37 +25,39 @@ function choose(x){
  if(a)a.value=x.label;
  paint();refresh();
 }
-let devicePending=false;
-function useDevice(){devicePending=true;try{requestCommerceLocation(type())}catch(_){devicePending=false}setTimeout(()=>{devicePending=false},17000)}
-function onDeviceLocation(x){if(!devicePending)return;devicePending=false;save(null);paint();refresh()}
-async function search(p){
- const input=p.querySelector('input'),out=p.querySelector('[data-results]'),btn=p.querySelector('[data-search]'),q=input.value.trim();
- if(q.length<4){out.textContent='Enter a street or locality, city and PIN code if available.';return}
- if(!base||!apiKey){out.textContent='Address search is unavailable. Please retry.';return}
- btn.disabled=true;out.textContent='Searching addresses…';
- try{
-  const r=await fetch(base+'/functions/v1/location-search-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,Authorization:'Bearer '+apiKey},body:JSON.stringify({q,nearby:false}),cache:'no-store'});
-  const d=await r.json();if(!r.ok)throw Error();
-  const rows=Array.isArray(d.results)?d.results:[];out.replaceChildren();
-  for(const row of rows.slice(0,8)){
-   const x={source:'delivery_address',label:String(row.label||'')+(row.detail?', '+row.detail:''),lat:Number(row.lat),lng:Number(row.lon)};
-   if(!valid(x)||row.lat==null||row.lon==null)continue;
-   const b=document.createElement('button');b.type='button';b.className='dbestAddressResult';b.textContent=x.label+' · Use this address';
-   b.onclick=()=>{choose(x);input.value=x.label;out.textContent='Address selected. Add house/flat and landmark in the delivery details.'};
-   out.appendChild(b);
-  }
-  if(!out.children.length)out.textContent='No matching address found. Try street, locality, city and PIN code.';
- }catch(_){out.textContent='Address search could not be reached. Please retry or use device location.'}
- finally{btn.disabled=false}
+let browsePending=false;
+function browseHost(){return document.getElementById('dbestBrowseDeliveryAddress')}
+function browseStatus(message,retry=false){
+ const host=browseHost();if(!host)return;
+ host.replaceChildren();host.hidden=!message;
+ if(!message)return;
+ const note=document.createElement('div');note.setAttribute('role','status');note.style.cssText='padding:8px 0;color:#52647d;font-size:14px';note.textContent=message;host.appendChild(note);
+ if(retry){const b=document.createElement('button');b.type='button';b.className='mini';b.textContent='Enable / retry location';b.onclick=()=>browseLocation(true);host.appendChild(b)}
+}
+function browseLocation(force=false){
+ const host=browseHost();if(!host)return;
+ const x=current();
+ if(!force&&x.source==='device'&&Number.isFinite(x.lat)&&Number.isFinite(x.lng)&&Date.now()-Number(x.timestamp||0)<300000){
+  browseStatus('');return;
+ }
+ if(browsePending){browseStatus('Finding nearby vendors…');return}
+ if(!window.isSecureContext||!navigator.geolocation){browseStatus('Location is unavailable on this device. Open DBest over HTTPS and allow location access.',true);return}
+ browsePending=true;browseStatus('Finding nearby vendors…');
+ navigator.geolocation.getCurrentPosition(pos=>{
+  browsePending=false;if(!browseHost())return;
+  try{commerceLocation={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:Date.now(),label:'Current location',source:'device'}}catch(_){browseStatus('Could not set your location. Please retry.',true);return}
+  browseStatus('');
+  if(document.getElementById('dbestPublishedVendorOffers'))try{dbestLoadPublishedVendorOffers(type())}catch(_){}
+ },err=>{
+  browsePending=false;if(!browseHost())return;
+  browseStatus(err.code===1?'Allow location access to see nearby vendors.':'Could not fetch your location. Please retry.',true);
+ },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
 function mount(host){
- if(!host||host.querySelector('[data-dbest-delivery-picker]'))return;
- const p=document.createElement('div');p.dataset.dbestDeliveryPicker='1';p.className='dbestDeliveryPicker';
- p.innerHTML='<b>Delivery address</b><div data-current class="dbestAddressCurrent"></div><label>Search delivery address<input type="search" placeholder="Street, locality, city or PIN code" autocomplete="off"></label><div class="dbestAddressActions"><button type="button" data-search>Search address</button><button type="button" data-device>Use device location</button></div><small>Search sends the address you enter to the map search service. Select the matching delivery point.</small><div data-results role="status"></div>';
- host.appendChild(p);p.querySelector('[data-search]').onclick=()=>search(p);p.querySelector('[data-device]').onclick=useDevice;
- p.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search(p)}});
- paint();
+ if(!host||host.dataset.locationMounted)return;
+ host.dataset.locationMounted='1';browseLocation();
 }
+function onDeviceLocation(x){}
 const autoRequests=new WeakMap();
 function installMatch(form,address,v){
  const field=form.querySelector('textarea[name="address"]');if(!field||field.value.trim()!==address||!v.proof)return false;
@@ -64,7 +66,8 @@ function installMatch(form,address,v){
 }
 async function autoConfirm(form,force=false){
  const field=form?.querySelector('textarea[name="address"]');if(!field)return false;
- const q=field.value.trim(),x=current();
+ const q=field.value.trim();let x=current();
+ const cached=saved();if(cached?.proof&&cached.addressText===q&&Number(cached.proofExpiresAt)>Date.now()){apply(cached);return true}
  if(x.proof&&x.addressText===q&&Number(x.proofExpiresAt)>Date.now())return true;
  if(q.length<12||q.length>220||q.split(/\s+/).length<3)return false;
  const old=autoRequests.get(form);
@@ -89,7 +92,7 @@ function mountCheckout(host){
  const p=document.createElement('div');p.dataset.dbestDeliveryPicker='1';p.className='dbestDeliveryPicker';
  p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Distance is calculated from your delivery address. If the landmark is not mapped, the town may be used for an approximate estimate.</small><div class="dbestAddressActions"><button type="button" data-search>Recalculate address</button></div><div data-results role="status"></div>';
  host.appendChild(p);field.maxLength=220;
- const loc=current();if(!field.value.trim()&&loc.source==='delivery_address')field.value=loc.addressText||loc.label||'';
+ const loc=saved()||current();if(!field.value.trim()&&loc.source==='delivery_address')field.value=loc.addressText||loc.label||'';
  const state=p.querySelector('[data-current]'),out=p.querySelector('[data-results]'),button=p.querySelector('[data-search]');
  function show(){const x=current(),ok=!!x.proof&&x.addressText===field.value.trim()&&Number(x.proofExpiresAt)>Date.now();state.textContent=ok?(x.precision==='area'?'Approximate delivery area: '+x.label+'. Distance and charges are estimates.':'Delivery location: '+x.label):'Distance will be calculated after you enter the address.'}
  field.addEventListener('input',()=>{
@@ -132,6 +135,6 @@ function start(){
  const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(scan)}};
  new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});schedule();
 }
-restore();window.DBEST_DELIVERY_ADDRESS={onDeviceLocation,choose,restore,autoConfirm};
+restore();window.DBEST_DELIVERY_ADDRESS={onDeviceLocation,restore,autoConfirm,browseLocation};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
