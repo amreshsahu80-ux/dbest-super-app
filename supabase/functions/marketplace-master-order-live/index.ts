@@ -64,30 +64,51 @@ Deno.serve(async(req:Request)=>{
   if(action==='confirm_delivery_address'||action==='resolve_delivery_address'){
    const address=String(b.address||'').trim(),automatic=action==='resolve_delivery_address',lat=Number(b.lat),lng=Number(b.lng);
    if(address.length<4||address.length>220||(!automatic&&(b.lat==null||b.lng==null||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)))return json({error:'invalid_delivery_address'},400);
-   const response=await fetch(url+'/functions/v1/location-search-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:service},body:JSON.stringify({q:address,nearby:false}),signal:AbortSignal.timeout(25000)});
-   if(!response.ok)return json({error:'address_search_unavailable'},503);
-   const result:any=await response.json(),matches=(Array.isArray(result.results)?result.results:[]).filter((x:any)=>finite(x.lat)&&finite(x.lon)&&Math.abs(Number(x.lat))<=90&&Math.abs(Number(x.lon))<=180);
-   let match:any;
+   const lookup=async(q:string):Promise<any[]>=>{
+    const response=await fetch(url+'/functions/v1/location-search-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:service},body:JSON.stringify({q,nearby:false}),signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error('address_search_unavailable');
+    const result:any=await response.json();
+    return (Array.isArray(result.results)?result.results:[]).filter((x:any)=>finite(x.lat)&&finite(x.lon)&&Math.abs(Number(x.lat))<=90&&Math.abs(Number(x.lon))<=180);
+   };
+   const matches=await lookup(address);
+   let match:any,precision='address';
    if(automatic){
     const words=(s:string)=>s.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu)||[];
     const ignore=new Set(['india','in','near','house','flat','the','no','of','and','road','rd','street','st','district']);
     const terms=[...new Set(words(address).filter(w=>w.length>=2&&!ignore.has(w)))];
     const ranked=matches.map((x:any)=>{
      const tokens=new Set(words(String(x.label||'')+' '+String(x.detail||'')));
-     const hits=terms.filter(w=>tokens.has(w)).length;
-     return {...x,score:terms.length?hits/terms.length:0};
+     return {...x,score:terms.length?terms.filter(w=>tokens.has(w)).length/terms.length:0};
     }).sort((a:any,c:any)=>c.score-a.score);
-    const top=ranked[0],pin=address.match(/\b\d{6}\b/),topWords=new Set(words(String(top?.label||'')+' '+String(top?.detail||'')));
-    const clear=!!top&&terms.length>=3&&top.score>=0.8&&(!pin||topWords.has(pin[0]))&&!/^(place:)?(country|state|county|city|town)$/.test(String(top.kind||'').toLowerCase());
+    const top=ranked[0],pin=address.match(/\b[1-9]\d{5}\b/),topWords=new Set(words(String(top?.label||'')+' '+String(top?.detail||'')));
+    const clear=!!top&&terms.length>=3&&top.score>=0.8&&(!pin||topWords.has(pin[0]))&&!/^(place:)?(country|state|county|city|town|village)$/.test(String(top.kind||'').toLowerCase());
     const competing=clear&&ranked.some((x:any)=>x!==top&&x.score>=top.score-0.08&&hav(Number(top.lat),Number(top.lon),Number(x.lat),Number(x.lon))>0.25);
-    if(!clear||competing)return json({ok:true,needsChoice:true,reason:matches.length?'address_ambiguous':'address_not_found',results:ranked.slice(0,8).map((x:any)=>({lat:x.lat,lon:x.lon,label:x.label,detail:x.detail}))});
-    match=top;
+    if(clear&&!competing)match=top;
+    if(!match&&pin){
+     // A town and PIN can provide an explicitly approximate area estimate when a landmark is unmapped.
+     const before=address.slice(0,pin.index).replace(/[,\s]+$/g,'');
+     const city=(before.match(/([\p{L}]{4,})$/u)||[])[1]?.toLowerCase();
+     if(city&&!['school','ward','road','street','near','india'].includes(city)){
+      const areaRows=await lookup(city+' India');
+      const areas=areaRows.filter((x:any)=>{
+       const tokens=new Set(words(String(x.label||'')+' '+String(x.detail||'')));
+       const otherPins=[...tokens].filter(w=>/^[1-9]\d{5}$/.test(w));
+       return tokens.has(city)&&(!otherPins.length||otherPins.includes(pin[0]))&&/^(place:)?(city|town|village|municipality)$/.test(String(x.kind||'').toLowerCase());
+      });
+      const first=areas[0];
+      if(first&&!areas.some((x:any)=>hav(Number(first.lat),Number(first.lon),Number(x.lat),Number(x.lon))>3)){
+       match=first;precision='area';
+      }
+     }
+    }
+    if(!match)return json({ok:true,needsChoice:true,reason:matches.length?'address_ambiguous':'address_not_found',results:ranked.slice(0,8).map((x:any)=>({lat:x.lat,lon:x.lon,label:x.label,detail:x.detail}))});
    }else{
     const candidates=matches.map((x:any)=>({...x,km:hav(lat,lng,Number(x.lat),Number(x.lon))})).sort((a:any,c:any)=>a.km-c.km);
     match=candidates[0];if(!match||match.km>0.1)return json({error:'address_match_changed'},409);
+    if(/^(place:)?(country|state|county|city|town|village)$/.test(String(match.kind||'').toLowerCase()))precision='area';
    }
-   const exp=Date.now()+60*60*1000,proof=await signAddress(service,{member:memberId,hash:await sha(address),lat:Number(match.lat),lng:Number(match.lon),exp});
-   return json({ok:true,proof,lat:Number(match.lat),lng:Number(match.lon),label:String(match.label||address),expiresAt:exp,automatic});
+   const exp=Date.now()+60*60*1000,proof=await signAddress(service,{member:memberId,hash:await sha(address),lat:Number(match.lat),lng:Number(match.lon),precision,exp});
+   return json({ok:true,proof,lat:Number(match.lat),lng:Number(match.lon),label:String(match.label||address),expiresAt:exp,automatic,precision});
   }
   if(action==='invoice_profile'){
    return json({ok:true,profile:await invoiceProfile(sb,memberId)});
