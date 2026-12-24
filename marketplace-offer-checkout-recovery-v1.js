@@ -27,6 +27,8 @@ function loadSdk(){
 }
 function friendly(e){
  const m=String(e?.message||e);
+ if(/medicine_vendor_compliance_pending/.test(m))return (e.details?.blockedVendors?.map(v=>v.name).filter(Boolean).join(', ')||'A medicine seller')+' has not completed licence verification. Remove those items or choose a verified pharmacy.';
+ if(m==='unexpected_error'||m==='checkout_failed')return 'Checkout could not be completed. Your cart is saved. Please retry or check My Orders before placing another order.';
  if(/delivery_address_confirmation_required|address_match_changed/.test(m))return 'Confirm the map match for the exact address entered, then refresh the total.';
  if(/offer_unavailable|catalog_item_unavailable/.test(m))return 'A selected seller offer is no longer available. Refresh the catalogue and select the seller again.';
  if(/insufficient_stock/.test(m))return 'A selected item has insufficient stock. Please reduce the quantity.';
@@ -45,6 +47,15 @@ function friendly(e){
  if(/expired_start_new_checkout|reservation_expired/.test(m))return 'The reservation expired. Tap checkout again to start a fresh reservation.';
  return m;
 }
+function checkoutRows(form){
+ const type=String(form?.dataset.marketType||'');
+ return (typeof dbestOfferCartRead==='function'?dbestOfferCartRead():[]).filter(x=>!type||type==='all'||x.marketType===type);
+}
+function clearPurchased(purchased){
+ const counts=new Map(purchased.map(x=>[String(x.key),Number(x.qty)||0]));
+ const remaining=dbestOfferCartRead().map(x=>({...x,qty:Math.max(0,Number(x.qty||0)-(counts.get(String(x.key))||0))})).filter(x=>x.qty>0);
+ dbestOfferCartWrite(remaining);
+}
 function groupsFor(rows){const groups=new Map();for(const item of rows){const k=String(item.vendorId)+'|'+String(item.marketType);if(!groups.has(k))groups.set(k,{vendorId:item.vendorId,marketType:item.marketType,items:[]});groups.get(k).items.push({sku:item.sku,id:item.sku,qty:Number(item.qty)})}return [...groups.values()]}
 function headers(token){const h={apikey:key,'x-dbest-member-token':token};if(key.startsWith('eyJ'))h.Authorization='Bearer '+key;return h}
 const money=n=>'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
@@ -53,7 +64,7 @@ function addressMatches(form,loc){const field=form.querySelector('textarea[name=
 function locationReady(loc){return loc&&loc.lat!=null&&loc.lng!=null&&Number.isFinite(Number(loc.lat))&&Number.isFinite(Number(loc.lng))&&Math.abs(Number(loc.lat))<=90&&Math.abs(Number(loc.lng))<=180&&(loc.source==='delivery_address'||(loc.timestamp&&Date.now()-loc.timestamp<=300000))}
 async function refreshQuote(form){
  if(!form||!form.isConnected)return null;
- const box=form.querySelector('#dbestOfferQuote'),token=window.DBEST_MEMBER_LIVE?.getToken?.()||'',rows=typeof dbestOfferCartRead==='function'?dbestOfferCartRead():[];
+ const box=form.querySelector('#dbestOfferQuote'),token=window.DBEST_MEMBER_LIVE?.getToken?.()||'',rows=checkoutRows(form);
  let loc={};try{loc=commerceLocation||{}}catch(_){}
  if(!box||!rows.length)return null;
  if(!token){form.dataset.quoteStatus='error';form.dataset.quoteError='Please sign in to your DBest account.';status(form,form.dataset.quoteError,true);return null}
@@ -73,7 +84,7 @@ document.addEventListener('change',e=>{const form=e.target?.closest?.('#dbestOff
 async function submit(event){
  event.preventDefault();event.stopImmediatePropagation();
  const form=event.target;if(!(form instanceof HTMLFormElement)||busy)return false;
- const btn=form.querySelector('button[type="submit"]'),rows=typeof dbestOfferCartRead==='function'?dbestOfferCartRead():[];
+ const btn=form.querySelector('button[type="submit"]'),rows=checkoutRows(form);
  const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';
  if(!rows.length){status(form,'Your cart is empty.',true);return false}
  if(!token){status(form,'Please sign in to your DBest member account.',true);return false}
@@ -103,7 +114,7 @@ async function submit(event){
   pending.masterId=order.masterOrderId;savePending(pending);
   if(method==='delivery'){
    if(order.paymentPending)throw Error('Order is pending online payment. Check My Orders before retrying.');
-   dbestOfferCartWrite([]);clearPending();
+   clearPurchased(rows);clearPending();
    sectionScreen(sectionTopBar('✅ Order Confirmed',pending.masterId,'backHome()')+'<div class="sectionContent"><div class="notice"><b>Order sent to the selected seller(s).</b><br>Payment due at delivery • '+money(quoted)+'<br>Reference '+pending.masterId+'</div><button class="btn" id="dbestTrackNewOrder" style="width:100%;margin-top:12px">Track My Order</button></div>');
    document.getElementById('dbestTrackNewOrder')?.addEventListener('click',()=>window.DBEST_CUSTOMER_ORDERS?.open?.());return true;
   }
@@ -118,7 +129,7 @@ async function submit(event){
       status(form,'Verifying payment and activating your order…');
       const v=await request('/api/razorpay/verify-payment',{...response,dbestRef:pending.ref,kind:'marketplace'});
       if(!v.verified||!v.marketplaceOrderActivated){savePending({...pending,verificationPending:true});status(form,'Payment verification is pending. Do not pay again. Reference '+pending.masterId,true);resolve(false);return}
-      dbestOfferCartWrite([]);clearPending();
+      clearPurchased(rows);clearPending();
       sectionScreen(sectionTopBar('✅ Order Placed',pending.masterId,'backHome()')+'<div class="sectionContent"><div class="notice"><b>Payment verified. Order sent to the selected seller(s).</b><br>Reference '+pending.masterId+'</div><button class="btn" id="dbestTrackNewOrder" style="width:100%;margin-top:12px">Track My Order</button></div>');
       document.getElementById('dbestTrackNewOrder')?.addEventListener('click',()=>window.DBEST_CUSTOMER_ORDERS?.open?.());resolve(true);
     }catch(err){savePending({...pending,verificationPending:true});status(form,'Payment verification needs review. Do not pay again. Reference '+pending.masterId,true);resolve(false)}},
