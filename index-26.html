@@ -1425,7 +1425,14 @@ body.sectionOpen{overflow:hidden}
 #services #grid .tileCta{color:#2457b4!important;text-shadow:none!important;opacity:1!important;padding-top:6px!important}
 @media(max-width:700px){#services #grid:not(.side) .tile{min-height:0!important}#services #grid:not(.side) .dbestStaticVisual{height:clamp(96px,32vw,180px)!important}}
 @media(prefers-reduced-motion:reduce){#services #grid *{animation:none!important;transition:none!important}}
-</style></head><body>
+</style><style id="dbest-home-startup">
+html.dbest-home-pending body > *{visibility:hidden!important}
+html.dbest-home-pending body > #dbestHomeGate{visibility:visible!important}
+#dbestHomeGate{display:none}
+html.dbest-home-pending #dbestHomeGate{display:grid;position:fixed;inset:0;z-index:2147483647;place-content:center;text-align:center;gap:12px;padding:24px;background:#f4f7fc;color:#193457;font:600 15px system-ui}
+#dbestHomeGate button{border:0;background:#175cff;color:white;border-radius:12px;padding:12px 20px;font:700 15px system-ui;cursor:pointer}
+#dbestHomeGate button[hidden]{display:none}
+</style></head><body><div id="dbestHomeGate" role="status" aria-live="polite"><strong>DBest</strong><span id="dbestHomeGateText">Loading your services…</span><button id="dbestHomeRetry" type="button" hidden>Retry</button></div>
 <div class="top"><div class="w">📍 Chakradharpur, Jharkhand • <span id="secure">Secure DBest Platform</span></div></div>
 <div id="greetingBar" class="greeting"><div class="w"><span id="greetingText"></span></div></div>
 <div id="memberStrip" class="memberstrip"><div class="w">
@@ -1482,7 +1489,10 @@ function applyServiceControl(){
     if(Array.isArray(o.subsections)&&o.subsections.length)s[5]=o.subsections;
   });
 }
-function serviceVisible(id){return serviceControl[id]?.visible!==false}
+function serviceVisible(id){
+  if(!window.DBEST_HOME_CONFIG_READY)return false;
+  return serviceControl[id]?.visible!==false&&serviceControl.__visibilityV2?.sections?.[id]!==false;
+}
 const externalIds=["insurance","flights","mf","loans"];
 let users=JSON.parse(localStorage.getItem("d2_users")||"null")||[ 
 {id:"PR1001",name:"Demo Leader Promoter",mobile:"9000001001",email:"leader1001@dbest.demo",tier:"leader",ref:"DB1001",upline:"",status:"Active",kyc:"Approved",card:true,photo:"",paymentStatus:"Approved",paidAmount:999,paymentRef:"DEMO-LDR-1001"},
@@ -3773,12 +3783,39 @@ function applyMasterDesign(){
 }
 let ownerSyncBusy=false;
 let dbestLastOwnerConfigSignature=null;
+function dbestRevealHome(){
+  if(!window.DBEST_HOME_CONFIG_READY||!window.DBEST_HOME_PRESENTATION_READY)return;
+  document.documentElement.classList.remove("dbest-home-pending");
+  document.getElementById("dbestHomeGate")?.remove();
+}
+function dbestHomeGateFailure(){
+  if(!document.documentElement.classList.contains("dbest-home-pending"))return;
+  const label=document.getElementById("dbestHomeGateText"),retry=document.getElementById("dbestHomeRetry");
+  if(label)label.textContent="Unable to load the latest service settings.";
+  if(retry){retry.hidden=false;retry.onclick=()=>location.reload()}
+}
+window.addEventListener("dbest:home-presentation-ready",dbestRevealHome);
+
 async function syncOwnerMasterConfig(silent=false){
   if(ownerSyncBusy)return; ownerSyncBusy=true;
   try{
-    const r=await fetch(DBEST_SUPABASE_URL+"/rest/v1/rpc/get_master_app_config",{method:"POST",headers:{apikey:DBEST_SUPABASE_KEY,Authorization:"Bearer "+DBEST_SUPABASE_KEY,"Content-Type":"application/json"},body:"{}",cache:"no-store"});
-    if(!r.ok)throw new Error("Owner sync HTTP "+r.status);
-    const cfg=await r.json(); const signature=JSON.stringify(cfg||{});if(signature===dbestLastOwnerConfigSignature){initialOwnerSyncDone=true;return}liveOwnerConfig=cfg||{};
+    let data=window.DBEST_HOME_PREFETCH?await window.DBEST_HOME_PREFETCH:null;
+    window.DBEST_HOME_PREFETCH=null;
+    if(!data){
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+      try{
+        const get=async(url,body)=>{const r=await fetch(DBEST_SUPABASE_URL+url,{method:"POST",headers:{apikey:DBEST_SUPABASE_KEY,Authorization:"Bearer "+DBEST_SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:controller.signal});if(!r.ok)throw new Error("Home configuration HTTP "+r.status);return await r.json()};
+        const [master,owner]=await Promise.all([get("/rest/v1/rpc/get_master_app_config",{}),get("/functions/v1/owner-control-live",{action:"get_public"})]);
+        if(!master||!Array.isArray(master.modules)||!owner?.ok||!owner.config)throw new Error("Invalid home configuration");
+        data={master,owner:owner.config};
+      }finally{clearTimeout(timer)}
+    }
+    const cfg=data.master,ownerConfig=data.owner;
+    const signature=JSON.stringify([cfg,ownerConfig]);
+    if(signature===dbestLastOwnerConfigSignature&&window.DBEST_HOME_CONFIG_READY){initialOwnerSyncDone=true;return}
+    liveOwnerConfig=cfg||{};
+    // Replace stale device visibility with the current public Owner snapshot.
+    serviceControl=JSON.parse(JSON.stringify(ownerConfig.serviceControl||{}));
     // Membership plans
     (cfg.plans||[]).forEach(p=>{if(tiers[p.code]){tiers[p.code].price=Number(p.fee||0);tiers[p.code].validity=p.validity||tiers[p.code].validity;tiers[p.code].enabled=p.enabled!==false;tiers[p.code].paymentRequired=p.payment_required!==false;}});
     // Sections / subsections / ordering
@@ -3790,7 +3827,7 @@ async function syncOwnerMasterConfig(silent=false){
     top.forEach(m=>{
       if(builtIds.has(m.module_key)){
         let c=(children[m.module_key]||[]).filter(x=>x.enabled!==false).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)).map(x=>x.name);
-        serviceControl[m.module_key]={...(serviceControl[m.module_key]||{}),title:m.name,icon:m.icon||undefined,color:m.config?.color||undefined,description:m.config?.description??undefined,subsections:c.length?c:undefined,visible:m.enabled!==false,sortOrder:Number(m.sort_order||999)};
+        serviceControl[m.module_key]={...(serviceControl[m.module_key]||{}),title:m.name,icon:m.icon||undefined,color:m.config?.color||undefined,description:m.config?.description??undefined,subsections:c.length?c:undefined,visible:m.enabled!==false&&m.visibility!=="private"&&m.visibility!=="partner",sortOrder:Number(m.sort_order||999)};
       }
     });
     customServices=top.filter(m=>!builtIds.has(m.module_key)&&!reserved.has(m.module_key)&&m.visibility!=="private").map(m=>({id:m.module_key,title:m.name,icon:m.icon||"🧩",color:m.config?.color||"#536dfe",description:m.config?.description||"",subsections:(children[m.module_key]||[]).filter(x=>x.enabled!==false).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)).map(x=>x.name)}));
@@ -3806,11 +3843,12 @@ async function syncOwnerMasterConfig(silent=false){
     // Membership payment / UPI
     if(cfg.payment&&typeof cfg.payment==="object"){paymentSettings={...paymentSettings,companyName:cfg.payment.companyName||cfg.payment.company_name||paymentSettings.companyName,payeeName:cfg.payment.payeeName||cfg.payment.payee_name||paymentSettings.payeeName,mobile:cfg.payment.mobile||cfg.payment.upi_mobile||paymentSettings.mobile,upiId:cfg.payment.upiId||cfg.payment.upi_id||paymentSettings.upiId,qrImage:cfg.payment.qrImage||cfg.payment.qr_url||paymentSettings.qrImage,instructions:cfg.payment.instructions||paymentSettings.instructions};}
     // Owner payment/deeplink settings
-    const os=cfg.owner_settings||{};
+    const os={...(cfg.owner_settings||{}),...ownerConfig};
     // Owner visibility is the final authority across all devices.
     // Never allow stale localStorage or platform_modules data to re-enable
     // sections/subsections that the Owner has explicitly disabled.
     try{
+      Object.entries(ownerConfig.serviceControl||{}).forEach(([id,row])=>{if(row?.visible===false)serviceControl[id]={...(serviceControl[id]||{}),visible:false}});
       const ov=os?.serviceControl?.__visibilityV2||{};
       const sec=(ov.sections&&typeof ov.sections==="object")?ov.sections:{};
       Object.entries(sec).forEach(([id,on])=>{
@@ -3847,11 +3885,18 @@ async function syncOwnerMasterConfig(silent=false){
     const def=pr.find(x=>x.beneficiary_type==="member"&&String(x.service).toUpperCase()==="ALL");
     if(def)payout={self:Number(def.direct||0),l1:Number(def.level1||0),l2:Number(def.level2||0),l3:Number(def.level3||0)};
     window.DBEST_LIVE_PAYOUT_RULES=pr;
-    dbestLastOwnerConfigSignature=signature;
     initialOwnerSyncDone=true;
+    window.DBEST_HOME_CONFIG_READY=true;
     if(!silent){try{toast("Owner changes synced")}catch(e){}}
     render();
-  }catch(e){initialOwnerSyncDone=true;console.warn("DBest Owner sync failed",e);try{render()}catch(renderError){console.warn("DBest fallback service render failed",renderError)}if(!silent)try{toast("Owner sync unavailable - showing last local settings")}catch(_){}}
+    dbestLastOwnerConfigSignature=signature;
+    window.dispatchEvent(new Event("dbest:home-config-ready"));
+    dbestRevealHome();
+  }catch(e){
+    console.warn("DBest Owner sync failed",e);
+    if(!window.DBEST_HOME_CONFIG_READY){initialOwnerSyncDone=false;dbestHomeGateFailure()}
+    if(!silent)try{toast("Owner settings could not be refreshed")}catch(_){}
+  }
   finally{ownerSyncBusy=false;}
 }
 window.syncOwnerMasterConfig=syncOwnerMasterConfig;
@@ -4627,7 +4672,8 @@ function ownerVaahakControl(){sectionScreen(`${sectionTopBar("🛵 Vaahak Partne
 <h3>Vaahak Registration & Agreement Queue</h3><div class="ownerQueue">${vaahakPartners.map(v=>{let otp=partnerOtpState[otpKey("vaahak",v.id,"owner")];return `<div class="ownerQueueRow"><h4>${esc(v.name)} • ${esc(v.id)} ${approvalPill(v.ownerApproval)}</h4><small>${esc(v.mobile||"")} • ${esc(v.vehicle||"")} ${esc(v.vehicleNo||"")}</small>${partnerStageHtml(v)}${docSummaryHtml(v.documents)}<div class="revenueGrid"><div class="revenueCell"><small>Ride Payout</small><b>${Number(v.earningRidePct||partnerAgreementConfig.vaahak.ridePct)}%</b></div><div class="revenueCell"><small>Delivery</small><b>₹${Number(v.earningDelivery||partnerAgreementConfig.vaahak.deliveryFlat)}</b></div><div class="revenueCell"><small>Partner Sign</small><b>${v.agreement?.partnerSigned?"Signed":"Pending"}</b></div><div class="revenueCell"><small>Owner Sign</small><b>${v.agreement?.ownerSigned?"Signed":"Pending"}</b></div></div><div class="ownerQueueActions"><button class="mini" onclick="ownerApproveVaahak('${v.id}','Approved')">Approve KYC</button><button class="mini" onclick="ownerApproveVaahak('${v.id}','Rejected')">Reject</button><button class="mini" onclick="vaahakAgreementScreen('${v.id}')">View Agreement</button>${!v.agreement?.ownerSigned?`<button class="mini" onclick="ownerAgreementOtp('vaahak','${v.id}')">Send Owner OTP</button>`:""}</div>${otp?`<div class="demoOtp">Prototype Owner OTP: <b>${otp.code}</b></div><div class="otpBox2"><input id="ownerOtp_vaahak_${v.id}" placeholder="Enter Owner OTP"><button class="btn" onclick="ownerVerifyAgreement('vaahak','${v.id}')">Verify & Sign</button></div>`:""}</div>`}).join("")}</div>
 <h3>Dispatch Jobs</h3><div class="ownerList">${vaahakJobs.map(j=>`<div class="vaahakJobRow"><div><label>Job</label><b>${esc(j.id)}</b><small>${esc(j.kind)} • ${esc(j.txId)}</small></div><div><label>Route</label><span>${esc(j.pickup)} → ${esc(j.drop)}</span></div><div><label>Status</label><b>${esc(j.status)}</b></div><div><label>Assign Vaahak</label><select onchange="ownerAssignVaahak('${j.id}',this.value)"><option value="">Unassigned</option>${compatibleVaahaks(j.kind).filter(v=>v.ownerApproval==="Approved"&&agreementFullySigned(v.agreement)).map(v=>`<option value="${v.id}" ${j.partnerId===v.id?"selected":""}>${esc(v.name)}</option>`).join("")}</select></div><div><button class="mini" onclick="txDetailsView('${j.txId}')">Transaction</button></div></div>`).join("")||`<div class="notice">No dispatch jobs yet.</div>`}</div></div>`)}
 function saveVaahakAgreementRevenue(e){e.preventDefault();let f=new FormData(e.target);partnerAgreementConfig.vaahak.ridePct=+f.get("ridePct")||0;partnerAgreementConfig.vaahak.deliveryFlat=+f.get("deliveryFlat")||0;partnerAgreementConfig.vaahak.settlement=String(f.get("settlement")||"Weekly");save();ownerVaahakControl()}
-applyServiceControl();applyMasterDesign();try{render()}catch(e){console.warn("DBest initial service render failed",e)}const __memberFastStart=session&&session.role!=="visitor"&&session.id;syncOwnerMasterConfig(true).finally(()=>{setTimeout(()=>handlePayUReturn(),20);if(__memberFastStart&&!window.DBestNativeSaathi&&typeof memberDash==="function")requestAnimationFrame(()=>memberDash(session.id))});setInterval(()=>syncOwnerMasterConfig(true),60000);
+applyServiceControl();applyMasterDesign();const __memberFastStart=session&&session.role!=="visitor"&&session.id;syncOwnerMasterConfig(true).finally(()=>{setTimeout(()=>handlePayUReturn(),20);if(__memberFastStart&&!window.DBestNativeSaathi&&typeof memberDash==="function")requestAnimationFrame(()=>memberDash(session.id))});setInterval(()=>syncOwnerMasterConfig(true),60000);
+setTimeout(()=>{dbestRevealHome();dbestHomeGateFailure()},14000);
 if(new URLSearchParams(location.search).get("marketplacePreview")==="1")setTimeout(()=>{try{openCommerceHub()}catch(e){console.warn("Marketplace preview route failed",e)}},0);
 </script>
 <script id="dbest-cab-swipe-guard-v1">

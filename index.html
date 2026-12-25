@@ -17,7 +17,21 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261225-fast-home-v16';
+        const BUILD='20261226-home-visibility-v17';
+        // Start the same public configuration requests while the app shell downloads.
+        const publicBase="https://ydedmotbacnllkijzmvp.supabase.co",publicKey="sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox";
+        const publicHeaders={apikey:publicKey,Authorization:"Bearer "+publicKey,"Content-Type":"application/json"};
+        window.DBEST_REQUIRE_HOME_PRESENTATION=true;
+        window.DBEST_HOME_PREFETCH=(async()=>{
+          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+          try{
+            const get=async(url,body)=>{const r=await fetch(publicBase+url,{method:"POST",headers:publicHeaders,body:JSON.stringify(body),cache:"no-store",signal:controller.signal});if(!r.ok)throw Error("Home configuration unavailable");return await r.json()};
+            const [master,owner]=await Promise.all([get("/rest/v1/rpc/get_master_app_config",{}),get("/functions/v1/owner-control-live",{action:"get_public"})]);
+            if(!master||!Array.isArray(master.modules)||!owner?.ok||!owner.config)throw Error("Invalid home configuration");
+            return {master,owner:owner.config};
+          }finally{clearTimeout(timer)}
+        })().catch(()=>null);
+        
         const r=await fetch('./index-26.html?v='+BUILD,{cache:'default'});
         if(!r.ok)throw new Error('Unable to load application');
         let html=await r.text();
@@ -56,7 +70,7 @@
         const memberSessionRestore="<script>(function(){var n=0;function reconcile(){var x=null,records=[];try{x=JSON.parse(localStorage.getItem(\"d2_session\")||\"null\");records=JSON.parse(localStorage.getItem(\"d2_users\")||\"[]\")}catch(e){}if(!x||!x.id||!x.role||x.role===\"visitor\"||!localStorage.getItem(\"dbest_member_live_token\"))return;var member=Array.isArray(records)?records.find(function(v){return String(v.id)===String(x.id)}):null;if(!member)return;try{if(typeof session!==\"undefined\"&&(String(session.id)!==String(x.id)||session.role!==x.role))session={role:x.role,id:x.id};if(typeof users!==\"undefined\"&&Array.isArray(users)&&!users.some(function(v){return String(v.id)===String(x.id)}))users.push(member)}catch(e){}var label=document.getElementById(\"homeRegister\"),login=document.getElementById(\"loginHome\");if(label){label.textContent=\"👤 \"+(member.name||\"My Account\");label.onclick=function(){if(typeof account===\"function\")account()}}if(login)login.style.display=\"none\";try{if(n++<3&&typeof render===\"function\")render()}catch(e){}}document.addEventListener(\"DOMContentLoaded\",reconcile);window.addEventListener(\"pageshow\",reconcile);window.addEventListener(\"focus\",reconcile);setTimeout(reconcile,100);setTimeout(reconcile,700);setTimeout(reconcile,2000);})();<\/script>";
         html=html.replace('</body>',extras+bootExtras+authDiagnostic+memberSessionRestore+'</body>');
         // Home-only presentation. Keep existing service, account and checkout handlers.
-        html=html.replace('</head>','<link rel="stylesheet" href="./home-immersive-3d-v5.css?v=20261216-5"><link rel="stylesheet" href="./place-carousel-v6.css?v=20261216-6"><link rel="stylesheet" href="./home-deals-stamp-v7.css?v=20261216-7"><link rel="stylesheet" href="./home-journey-v16.css?v=20261218-five-quick"><link rel="stylesheet" href="./home-notifications-v14.css?v=20261217-15"></head>');
+        html=html.replace('</head>','<link rel="stylesheet" href="./home-immersive-3d-v5.css?v=20261216-5"><link rel="stylesheet" href="./place-carousel-v6.css?v=20261216-6"><link rel="stylesheet" href="./home-deals-stamp-v7.css?v=20261216-7"><link rel="stylesheet" href="./home-journey-v16.css?v=20261226-visibility-v17"><link rel="stylesheet" href="./home-notifications-v14.css?v=20261217-15"></head>');
         // Filter the existing service tiles without rebuilding the grid on every keystroke.
         html=html.replace('oninput="window.DBestNativeSaathi?searchServiceTiles():render()"','oninput="searchServiceTiles()"');
         html=html.replace('</head>','<style>.productCard[hidden],.dbestMasterCard[hidden]{display:none!important}</style></head>');
@@ -69,7 +83,8 @@
         html=html.replace("<button class=\"marketHubCard\" onclick=\"openMarketplace('medicine')\"><span>💊</span><b>Medicines</b><small>OTC items plus prescription-controlled medicine ordering.</small></button>","<button class=\"marketHubCard\" onclick=\"openMarketplace('medicine')\"><span>💊</span><b>Medicines & More...</b><small>Explore OTC products and prescription-based medicine ordering.</small></button>");
         html=html.replace("Grocery • Restaurants • Digital • Medicines • Electronics","Grocery • Restaurants • Medicines & More... • Electronics");
         html=html.replace("function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines\",electronics:\"Electronics\"}[type]||\"Marketplace\"}","function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines & More...\",electronics:\"Electronics\"}[type]||\"Marketplace\"}");
-        html=html.replace('</body>','<script src="./home-journey-v16.js?v=20261218-five-quick"><\/script><script src="./home-notifications-v14.js?v=20261217-16"><\/script></body>');
+        html=html.replace('</body>','<script src="./home-journey-v16.js?v=20261226-visibility-v17"><\/script><script src="./home-notifications-v14.js?v=20261217-16"><\/script></body>');
+        html=html.replace('<html>','<html class="dbest-home-pending">');
         document.open();document.write(html);document.close();
         const loadAnalytics=()=>{const names=['platform-analytics-v1.js','owner-platform-analytics-v1.js'];const next=()=>{const name=names.shift();if(!name)return;const s=document.createElement('script');s.src='./'+name+'?v='+BUILD;s.onload=next;s.onerror=next;document.body.appendChild(s)};next()};
         if(document.readyState==='complete')setTimeout(loadAnalytics,1000);else window.addEventListener('load',()=>setTimeout(loadAnalytics,1000),{once:true});
