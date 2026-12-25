@@ -17,7 +17,7 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261226-home-visibility-v17';
+        const BUILD='20261226-home-visibility-v18';
         // Start the same public configuration requests while the app shell downloads.
         const publicBase="https://ydedmotbacnllkijzmvp.supabase.co",publicKey="sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox";
         const publicHeaders={apikey:publicKey,Authorization:"Bearer "+publicKey,"Content-Type":"application/json"};
@@ -26,9 +26,9 @@
           const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
           try{
             const get=async(url,body)=>{const r=await fetch(publicBase+url,{method:"POST",headers:publicHeaders,body:JSON.stringify(body),cache:"no-store",signal:controller.signal});if(!r.ok)throw Error("Home configuration unavailable");return await r.json()};
-            const [master,owner]=await Promise.all([get("/rest/v1/rpc/get_master_app_config",{}),get("/functions/v1/owner-control-live",{action:"get_public"})]);
-            if(!master||!Array.isArray(master.modules)||!owner?.ok||!owner.config)throw Error("Invalid home configuration");
-            return {master,owner:owner.config};
+            const home=await get("/functions/v1/owner-control-live",{action:"get_home"});
+            if(!Array.isArray(home?.master?.modules)||!home?.ok||!home.config)throw Error("Invalid home configuration");
+            return {master:home.master,owner:home.config};
           }finally{clearTimeout(timer)}
         })().catch(()=>null);
         
