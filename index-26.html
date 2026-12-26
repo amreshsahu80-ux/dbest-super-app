@@ -5092,7 +5092,7 @@ async function dbestCatalogueRequest(kind,params){
    run('https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/'+slug+'?'+query,{});
   };
   delay=setTimeout(direct,3000);
-  run('/api/marketplace/catalogue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,...params})});
+  run('/api/runtime-config?mode=marketplace-catalogue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,...params})});
  });
 }
 function dbestCatalogueRetry(host,message,retry){
