@@ -236,6 +236,7 @@ async function nearbyHandler(req,res){
 }
 
 module.exports = async function handler(req, res) {
+  if (req.query && req.query.mode === 'marketplace-catalogue') return require('../lib/marketplace-catalogue.js')(req,res);
   if (req.query && req.query.mode === 'home-config') return homeConfig(req,res);
   if (req.query && req.query.mode === 'saathi-session') return saathiSessionHandler(req,res);
   if (req.query && req.query.mode === 'saathi-assist') return saathiAssistHandler(req,res);

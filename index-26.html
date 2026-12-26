@@ -5074,6 +5074,32 @@ function dbestRenderOfferCheckout(type){const allRows=dbestOfferCartRead(),rows=
 function dbestOfferCartQty(i,delta){const rows=dbestOfferCartRead();if(!rows[i])return;const scope=document.getElementById('dbestOfferCheckout')?.dataset.marketType,type=rows[i].marketType;rows[i].qty=Math.max(0,Math.min(Number(rows[i].stock)||50,Number(rows[i].qty||0)+delta));const next=rows.filter(x=>x.qty>0);dbestOfferCartWrite(next);if(scope==='all'){if(!next.length)return openCommerceHub();return dbestRenderOfferCheckout()}if(!next.some(x=>x.marketType===type))return openMarketplace(type);dbestRenderOfferCheckout(type)}
 async function dbestLoadRazorpaySdk(){if(window.Razorpay)return;await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='https://checkout.razorpay.com/v1/checkout.js';sc.onload=resolve;sc.onerror=()=>reject(Error('Razorpay checkout is unavailable'));document.head.append(sc)})}
 async function dbestSubmitOfferCheckout(event){event.preventDefault();const form=event.target,button=form.querySelector('button[type="submit"]');if(form.dataset.busy==='1')return;const rows=dbestOfferCartRead(),f=new FormData(form),name=String(f.get('name')||'').trim(),mobile=String(f.get('mobile')||'').replace(/\D/g,'').slice(-10),address=String(f.get('address')||'').trim(),memberToken=(()=>{try{return DBEST_MEMBER_LIVE?.getToken?.()||''}catch(_){return''}})(),member=typeof me==='function'?(me()||{}):{},runtime=window.DBEST_RUNTIME_CONFIG||{},supabaseUrl=String(runtime.supabaseUrl||'').replace(/\/$/,''),publishableKey=String(runtime.supabasePublishableKey||'');if(!rows.length)return toast('Your Marketplace offer cart is empty.');if(!memberToken||memberToken.length<20)return toast('Please log in to your DBest Member account first.');if(!supabaseUrl||!publishableKey)return toast('Marketplace checkout is temporarily unavailable.');if(!commerceLocation.lat||!commerceLocation.lng||!commerceLocation.timestamp||Date.now()-commerceLocation.timestamp>300000)return toast('Refresh your live delivery location before checkout.');if(name.length<2||mobile.length<10||address.length<4)return toast('Complete your name, mobile and delivery address.');form.dataset.busy='1';if(button)button.disabled=true;const parentTxId=(crypto.randomUUID?crypto.randomUUID():('DB'+Date.now()+Math.random().toString(16).slice(2))),trackingToken=(crypto.randomUUID?crypto.randomUUID():'')+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);try{const grouped=new Map();for(const item of rows){const key=String(item.vendorId)+'|'+String(item.marketType);if(!grouped.has(key))grouped.set(key,{vendorId:item.vendorId,marketType:item.marketType,items:[]});grouped.get(key).items.push({id:item.sku,sku:item.sku,qty:Number(item.qty)})}const headers={'Content-Type':'application/json','apikey':publishableKey,'x-dbest-member-token':memberToken};const createResponse=await fetch(supabaseUrl+'/functions/v1/marketplace-master-order-live',{method:'POST',cache:'no-store',headers,body:JSON.stringify({action:'create',parentTxId,trackingToken,customerName:name,customerMobile:mobile,customerEmail:String(member.email||''),deliveryAddress:address,dropLat:Number(commerceLocation.lat),dropLng:Number(commerceLocation.lng),paymentMethod:'Online via Razorpay',taxPercent:Number(commerceConfig?.taxPercent||0),groups:[...grouped.values()]})});const order=await createResponse.json().catch(()=>({}));if(!createResponse.ok||!order.ok)throw Error(order.error||'Unable to create Marketplace order');const paymentResponse=await fetch('/api/razorpay/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'marketplace',dbestRef:parentTxId,masterOrderId:order.masterOrderId,section:'Marketplace',sub:'Vendor offer checkout'})});const payment=await paymentResponse.json().catch(()=>({}));if(!paymentResponse.ok||!payment.orderId)throw Error(payment.error||'Unable to start Razorpay payment');await dbestLoadRazorpaySdk();const checkout=new window.Razorpay({key:payment.keyId,amount:payment.amount,currency:payment.currency||'INR',order_id:payment.orderId,name:'DBest Marketplace',description:'Marketplace order '+order.masterOrderId,prefill:{name,mobile,email:String(member.email||'')},notes:{dbest_ref:parentTxId,master_order_id:order.masterOrderId},handler:async function(response){try{const verifyResponse=await fetch('/api/razorpay/verify-payment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({razorpay_order_id:response.razorpay_order_id,razorpay_payment_id:response.razorpay_payment_id,razorpay_signature:response.razorpay_signature,dbestRef:parentTxId,kind:'marketplace'})});const verified=await verifyResponse.json().catch(()=>({}));if(!verifyResponse.ok||verified.verified===false)throw Error(verified.error||'Payment verification is pending. Do not pay again.');dbestOfferCartWrite([]);if(verified.marketplaceOrderRefunded){sectionScreen(`${sectionTopBar('💸 Payment Refunded',order.masterOrderId,'backHome()')}<div class="sectionContent"><div class="notice">The selected stock was no longer available. Razorpay has been asked to refund this payment. Refund reference: <b>${esc(verified.refundId||'')}</b></div></div>`);return}sectionScreen(`${sectionTopBar('✅ Order Placed',order.masterOrderId,'backHome()')}<div class="sectionContent"><div class="notice">Payment verified. Your order has been sent to the selected vendor(s). Order reference: <b>${esc(order.masterOrderId)}</b></div></div>`)}catch(error){toast('Payment reached DBest but verification needs review. Do not pay again. Reference '+order.masterOrderId);console.error(error)}}});checkout.on('payment.failed',()=>toast('Payment was not completed. Your item reservation will expire and stock will return automatically.'));checkout.open()}catch(error){toast(String(error.message||'Unable to start checkout.'));console.error('Vendor offer checkout failed',error)}finally{form.dataset.busy='0';if(button)button.disabled=false}}
+// Public reads use a same-origin relay first; direct access is a bounded fallback.
+async function dbestCatalogueRequest(kind,params){
+ const controller=new AbortController();let settled=false,started=false,failures=0,delay;
+ return new Promise((resolve,reject)=>{
+  const finish=(data,error)=>{if(settled)return;settled=true;clearTimeout(delay);controller.abort();error?reject(error):resolve(data)};
+  const run=(url,options)=>{const local=new AbortController(),abort=()=>local.abort(),timer=setTimeout(abort,8000);
+   controller.signal.addEventListener('abort',abort,{once:true});
+   fetch(url,{...options,cache:'no-store',signal:local.signal}).then(r=>{if(!r.ok)throw Error('catalogue_unavailable');return r.json()})
+    .then(d=>{if(d?.ok!==true||!Array.isArray(d.items))throw Error('invalid_catalogue');finish(d)})
+    .catch(()=>{if(settled)return;failures++;if(!started)direct();else if(failures===2)finish(null,Error('catalogue_unavailable'))})
+    .finally(()=>{clearTimeout(timer);controller.signal.removeEventListener('abort',abort)});
+  };
+  const direct=()=>{if(started||settled)return;started=true;
+   const slug=kind==='master'?'dbest-public-master-catalogue':'dbest-nearby-vendor-catalogue-preview';
+   const query=new URLSearchParams(Object.entries(params).map(([k,v])=>[k,String(v)]));
+   run('https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/'+slug+'?'+query,{});
+  };
+  delay=setTimeout(direct,3000);
+  run('/api/runtime-config?mode=marketplace-catalogue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,...params})});
+ });
+}
+function dbestCatalogueRetry(host,message,retry){
+ host.replaceChildren();const label=document.createElement('span');label.textContent=message;
+ const button=document.createElement('button');button.type='button';button.className='mini';button.textContent='Retry';button.onclick=retry;
+ host.append(label,document.createElement('br'),button);
+}
 function dbestReconcileMasterCards(){const active=new Set(Array.from(document.querySelectorAll('#dbestPublishedVendorOffers [data-master-sku]'),x=>x.dataset.masterSku).filter(Boolean));for(const card of document.querySelectorAll('#dbestSharedMasterItems [data-master-sku]'))card.hidden=active.has(card.dataset.masterSku);}
 async function dbestLoadPublishedVendorOffers(type){
  const category=({grocery:'Grocery & FMCG',restaurant:'Restaurant',medicine:'Medicines (OTC)',electronics:'Electronics'})[type];
@@ -5083,9 +5109,8 @@ async function dbestLoadPublishedVendorOffers(type){
  if(!host){window.DBEST_SAATHI_VENDOR_OFFER_STATE.loading=false;window.DBEST_SAATHI_VENDOR_OFFER_STATE.error='marketplace_not_open';return;}
  try{
   if(commerceLocation.source!=='device'||!Number.isFinite(commerceLocation.lat)||!Number.isFinite(commerceLocation.lng)||!commerceLocation.timestamp||Date.now()-commerceLocation.timestamp>300000){window.DBEST_SAATHI_VENDOR_OFFER_STATE.loading=false;window.DBEST_SAATHI_VENDOR_OFFER_STATE.error='gps_required';host.textContent='Finding nearby vendors using your live location…';return;}
-  const url='https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/dbest-nearby-vendor-catalogue-preview?'+new URLSearchParams({category,lat:String(commerceLocation.lat),lng:String(commerceLocation.lng)});
-  const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Offers unavailable');
-  const data=await r.json();if(!data.ok)throw Error('Offers unavailable');
+  const data=await dbestCatalogueRequest('offers',{category,lat:commerceLocation.lat,lng:commerceLocation.lng});
+  if(!host.isConnected||marketState.type!==type)return;
   const searchTerm=String(marketState?.search||'').trim().toLocaleLowerCase();
   const visibleItems=(Array.isArray(data.items)?data.items:[]).filter(offer=>!searchTerm||[offer.name,offer.vendorName,offer.category,offer.brand,offer.sku].some(value=>String(value||'').toLocaleLowerCase().includes(searchTerm)));
   window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:false,items:visibleItems,error:''};
@@ -5125,7 +5150,7 @@ async function dbestLoadPublishedVendorOffers(type){
   }
   if(!data.items?.length)host.textContent='No eligible sellers within 15 km.';
   dbestReconcileMasterCards();
- }catch(e){window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:false,items:[],error:String(e&&e.message||'offers_unavailable')};host.textContent='Vendor offers temporarily unavailable.'}
+ }catch(e){if(!host.isConnected||marketState.type!==type)return;window.DBEST_SAATHI_VENDOR_OFFER_STATE={type:type,loading:false,items:[],error:'offers_unavailable'};dbestCatalogueRetry(host,'Nearby offers are temporarily unavailable.',()=>dbestLoadPublishedVendorOffers(type))}
 }
 window.DBEST_SAATHI_PREPARE_CHECKOUT=async function(type,requests){
  if(!Array.isArray(requests)||!requests.length)return false;
@@ -5178,9 +5203,8 @@ async function dbestLoadSharedMaster(type,more=false){
  if(feed.loading||feed.done)return;
  feed.loading=true;const requestId=feed.requestId;
  try{
-  const page=feed.page,url="https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/dbest-public-master-catalogue?"+new URLSearchParams({category,page:String(page)});
-  const response=await fetch(url,{cache:"no-store"});if(!response.ok)throw Error("Catalogue unavailable");
-  const result=await response.json();if(requestId!==feed.requestId||feed.type!==type)return;if(!result.ok)throw Error("Catalogue unavailable");
+  const page=feed.page,result=await dbestCatalogueRequest('master',{category,page});
+  if(requestId!==feed.requestId||feed.type!==type||!box.isConnected)return;
   if(!more)box.replaceChildren();
   const searchTerm=String(marketState?.search||'').trim().toLocaleLowerCase();
   const pageItems=(result.items||[]).filter(item=>!searchTerm||[item.name,item.brand,item.variant,item.sku].some(value=>String(value||'').toLocaleLowerCase().includes(searchTerm)));
@@ -5197,7 +5221,10 @@ async function dbestLoadSharedMaster(type,more=false){
   feed.done=items.length===0||items.length<48||(total>0&&feed.page*48>=total);feed.loading=false;
   if(!items.length&&!more)box.textContent="No master products in this category.";
   dbestReconcileMasterCards();dbestWatchMasterFeed(type);
- }catch(e){if(requestId===feed.requestId&&feed.type===type){feed.loading=false;if(!more)box.textContent="Unable to load live master catalogue."}}
+ }catch(e){if(requestId===feed.requestId&&feed.type===type&&box.isConnected){feed.loading=false;
+  if(more){const row=document.createElement('div');row.className='notice';dbestCatalogueRetry(row,'More products could not be loaded.',()=>{row.remove();dbestLoadSharedMaster(type,true)});box.append(row)}
+  else dbestCatalogueRetry(box,'Master catalogue is temporarily unavailable.',()=>dbestLoadSharedMaster(type,false));
+ }}
 }
 function marketProductCard(p){let v=marketVendor(p.vendorId),discount=Number(p.offer||0);return `<div class="productCard"><div class="productImage"><img src="${esc(p.image||"")}" alt="${esc(p.name)}" onerror="this.style.display='none'"></div><div class="productBody"><b>${esc(p.name)}</b><small>${esc(p.unit||"")} • ${esc(p.category||"")}</small><span class="vendorName">${esc(v?.name||"DBest Vendor")}</span>${discount?`<span class="offerTag">${discount}% OFF</span>`:""}${p.rx?`<span class="rxTag">Rx Required</span>`:""}<div class="productPrice"><strong>₹${Number(p.price||0)}</strong>${Number(p.mrp||0)>Number(p.price||0)?`<del>₹${Number(p.mrp)}</del>`:""}</div><small class="${Number(p.stock||0)>0?"stockOk":""}">${Number(p.stock||0)>0?`${Number(p.stock)} available`:"Out of stock"}</small>${marketCart(p.type).some(x=>String(x.id)===String(p.id))?`<div class="qtyControl"><button type="button" aria-label="Remove one ${esc(p.name)}" onclick="return marketCardAction(this)" data-market-action="qty" data-market-type="${esc(p.type)}" data-market-id="${esc(p.id)}" data-market-delta="-1">−</button><b>${marketCart(p.type).find(x=>String(x.id)===String(p.id))?.qty||0}</b><button type="button" aria-label="Add one ${esc(p.name)}" onclick="return marketCardAction(this)" data-market-action="qty" data-market-type="${esc(p.type)}" data-market-id="${esc(p.id)}" data-market-delta="1">+</button></div>`:`<button class="addCartBtn" onclick="return marketCardAction(this)" data-market-action="add" data-market-type="${esc(p.type)}" data-market-id="${esc(p.id)}">+ Add to Cart</button>`}</div></div>`}
 function marketAdd(type,id){let p=marketProduct(id);if(!p||p.type!==type||!catalogueLive(p)||Number(p.stock||0)<=0)return;let cart=marketCart(type),row=cart.find(x=>String(x.id)===String(id));if(row)row.qty=Math.min(Number(p.stock),Number(row.qty||0)+1);else cart.push({id,qty:1});commerceCarts[type]=cart;save();toast(p.name+" added");openMarketplace(type)}
