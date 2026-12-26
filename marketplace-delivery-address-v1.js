@@ -9,8 +9,9 @@ function restore(){const x=saved();if(x){try{apply(x)}catch(_){}}}
 function type(){try{return marketState.type||'grocery'}catch(_){return'grocery'}}
 function refresh(){
  const form=document.getElementById('dbestOfferCheckout');
- if(form){delete form.dataset.quoteTotal;window.DBEST_OFFER_CHECKOUT_RECOVERY?.refreshQuote(form)}
+ let quote=null;if(form){delete form.dataset.quoteTotal;quote=window.DBEST_OFFER_CHECKOUT_RECOVERY?.refreshQuote(form)}
  if(document.getElementById('dbestPublishedVendorOffers'))try{dbestLoadPublishedVendorOffers(type())}catch(_){}
+ return quote;
 }
 function current(){try{return commerceLocation||{}}catch(_){return{}}}
 function label(){return String(current().label||'')}
@@ -145,16 +146,16 @@ function openPin(form,host,useGps){
 }
 
 const autoRequests=new WeakMap();
-function installMatch(form,address,v){
+function installMatch(form,address,v,defer=false){
  const field=form.querySelector('textarea[name="address"]');if(!field||field.value.trim()!==address||!v.proof)return false;
  apply({source:'delivery_address',label:v.label,lat:Number(v.lat),lng:Number(v.lng),addressText:address,precision:v.precision||'address',proof:v.proof,proofExpiresAt:v.expiresAt});
- save(commerceLocation);form.dispatchEvent(new CustomEvent('dbest:address-confirmed'));refresh();return true;
+ save(commerceLocation);form.dispatchEvent(new CustomEvent('dbest:address-confirmed'));if(!defer)void refresh();return true;
 }
-async function autoConfirm(form,force=false){
+async function autoConfirm(form,force=false,defer=false){
  const field=form?.querySelector('textarea[name="address"]');if(!field)return false;
  const q=field.value.trim();let x=current();
- const cached=saved();if(cached?.proof&&cached.addressText===q&&Number(cached.proofExpiresAt)>Date.now()){apply(cached);return true}
- if(x.proof&&x.addressText===q&&Number(x.proofExpiresAt)>Date.now())return true;
+ const cached=saved();if(cached?.proof&&cached.addressText===q&&Number(cached.proofExpiresAt)>Date.now()){apply(cached);if(!defer){form.dispatchEvent(new CustomEvent('dbest:address-confirmed'));void refresh()}return true}
+ if(x.proof&&x.addressText===q&&Number(x.proofExpiresAt)>Date.now()){if(!defer){form.dispatchEvent(new CustomEvent('dbest:address-confirmed'));void refresh()}return true;}
  if(q.length<12||q.length>220||q.split(/\s+/).length<3)return false;
  const old=autoRequests.get(form);
  if(old?.q===q){if(old.promise)return old.promise;if(old.done&&!force)return false}
@@ -164,12 +165,12 @@ async function autoConfirm(form,force=false){
  entry.promise=(async()=>{
   try{
    const googleMatch=await googleAddress(q,token);
-   if(googleMatch){if(!form.isConnected||field.value.trim()!==q)return false;if(current().proof&&current().addressText===q&&Number(current().proofExpiresAt)>Date.now())return true;return installMatch(form,q,googleMatch)}
+   if(googleMatch){if(!form.isConnected||field.value.trim()!==q)return false;if(current().proof&&current().addressText===q&&Number(current().proofExpiresAt)>Date.now())return true;return installMatch(form,q,googleMatch,defer)}
    const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'resolve_delivery_address',address:q}),cache:'no-store'});
    const v=await r.json();if(!r.ok)throw Error(v.error||'address_search_unavailable');
    if(!form.isConnected||field.value.trim()!==q)return false;
    if(current().proof&&current().addressText===q&&Number(current().proofExpiresAt)>Date.now())return true;
-   if(v.proof)return installMatch(form,q,v);
+   if(v.proof)return installMatch(form,q,v,defer);
    entry.done=true;form.dispatchEvent(new CustomEvent('dbest:address-choices',{detail:Array.isArray(v.results)?v.results:[]}));return false;
   }catch(_){if(form.isConnected&&field.value.trim()===q)form.dispatchEvent(new CustomEvent('dbest:address-error'));return false}
   finally{entry.promise=null}
@@ -186,7 +187,8 @@ function mountSavedAddresses(form,field){
  const label=document.createElement('select');label.setAttribute('aria-label','Address label');
  for(const name of ['Home','Work','Other']){const option=document.createElement('option');option.value=name;option.textContent=name;label.append(option)}
  function button(text,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;return b}
- let busy=false,requestId=0;
+ let busy=false,requestId=0,selectionId=0;
+ field.addEventListener('input',()=>{selectionId++});
  const token=()=>window.DBEST_MEMBER_LIVE?.getToken?.()||'';
  async function call(body,session){
   if(!session||!base||!apiKey)throw Error('Sign in to use saved addresses.');
@@ -199,9 +201,28 @@ function mountSavedAddresses(form,field){
   list.replaceChildren();
   for(const row of rows){
    const item=document.createElement('div');item.className='dbestSavedAddressRow';
-   const use=button((row.label||'Other')+' · '+row.address_text,()=>{
-    field.value=row.address_text;field.dispatchEvent(new Event('input',{bubbles:true}));
-    status.textContent='Address selected. Checking delivery location…';void autoConfirm(form,true);
+   const use=button((row.label||'Other')+' · '+row.address_text,async()=>{
+    const t=token();
+    field.value=row.address_text;field.dispatchEvent(new Event('input',{bubbles:true}));const selection=++selectionId;
+    const stillSelected=()=>selection===selectionId&&form.isConnected&&field.value.trim()===row.address_text;
+    status.textContent='Checking saved delivery location…';
+    try{
+     const d=await call({action:'resolve',id:row.id},t);if(!stillSelected())return;
+     let confirmed=false;
+     if(d.address!==row.address_text){status.textContent='This address changed. Reload saved addresses.';return}
+     if(d.location)confirmed=installMatch(form,row.address_text,d.location,true);
+     else {
+      confirmed=await autoConfirm(form,true,true);
+      if(confirmed&&stillSelected()){
+       const x=current();if(x.proof)void call({action:'remember_location',id:row.id,proof:x.proof},t).catch(()=>{});
+      }
+     }
+     if(!stillSelected())return;
+     if(!confirmed){status.textContent='Location needs review. Choose a match or set the delivery pin below.';return}
+     status.textContent='Calculating delivery distance and charges…';
+     const total=await refresh();if(!stillSelected())return;
+     status.textContent=total>0?'Delivery location and charges updated.':'Location checked. Review the delivery calculation below.';
+    }catch(e){if(stillSelected())status.textContent=e.message}
    });use.className='dbestSavedAddressUse';
    const remove=button('Remove',async()=>{
     if(busy||!window.confirm('Remove this saved delivery address?'))return;
@@ -220,7 +241,7 @@ function mountSavedAddresses(form,field){
  const saveButton=button('Save this address',async()=>{
   const address=field.value.trim(),t=token();if(address.length<12){status.textContent='Enter a complete delivery address first.';field.focus();return}
   if(busy)return;busy=true;saveButton.disabled=true;status.textContent='Saving address…';
-  try{await call({action:'save',address,label:label.value},t);await reload(t,'Address saved for future deliveries.')}
+  try{const x=current(),proof=x.addressText===address&&Number(x.proofExpiresAt)>Date.now()?x.proof:'';await call({action:'save',address,label:label.value,proof},t);await reload(t,'Address saved for future deliveries.')}
   catch(e){status.textContent=e.message}finally{busy=false;saveButton.disabled=false}
  });
  actions.append(label,saveButton);box.append(heading,list,actions,status);field.insertAdjacentElement('afterend',box);
