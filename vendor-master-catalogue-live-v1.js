@@ -53,12 +53,58 @@ function install(){
    save.disabled=true;msg.textContent='Saving…';try{const d=await request('POST',null,{sku:x.sku,price:Number(inputs.price.value),mrp:inputs.mrp.value===''?null:Number(inputs.mrp.value),stock:Number(inputs.stock.value)},writeSignal());selected=true;select.textContent='✓ Selected';msg.textContent=d.notice||'Offer saved.'}catch(e){msg.textContent='Could not confirm save. Refresh to check before retrying.'}finally{save.disabled=false}
   });save.disabled=permissions.can_price===false||permissions.can_stock===false;c.append(save,msg);return c;
  }
+
+ // Show the approved master catalogue directly on Vendor Home as well as in Catalogue.
+ function installHome(){
+  const current=document.getElementById('panel-current'),dash=document.getElementById('dash');
+  if(!current||!dash||document.getElementById('dbestVendorMasterHome'))return;
+  const home=el('section',null,'dbestVendorMaster vm-home');home.id='dbestVendorMasterHome';
+  const head=el('div',null,'vm-home-head'),title=el('h3','DBest Master Catalogue');
+  const browse=btn('Browse all products',()=>openCatalogue(''));
+  head.append(title,browse);const hint=el('div','Products available for your approved categories.','vm-muted');
+  const message=el('div','', 'vm-status'),preview=el('div',null,'vm-home-grid');
+  message.setAttribute('role','status');home.append(head,hint,message,preview);
+  current.prepend(home);
+  const style=el('style');style.textContent='.vm-home{margin-bottom:14px!important;background:#fff!important}.vm-home-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.vm-home-head h3{font-size:18px;margin:0}.vm-home-head button{font-size:13px;min-height:36px}.vm-home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.vm-home-product{border:1px solid #dce5f2;border-radius:12px;background:#f8faff;overflow:hidden;min-width:0}.vm-home-product button{width:100%;text-align:left;background:transparent;color:#18304e;border:0;padding:9px;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere}.vm-home-product img{width:100%;height:85px;object-fit:contain;background:#fff;border-radius:7px}.vm-home-product small{color:#52647d}';document.head.append(style);
+  let lastToken='',lastLoad=0,seq=0,controller=null;
+  function openCatalogue(cat){
+   const nav=document.querySelector('[data-bottom-section="catalogue"]');if(!nav)return;
+   nav.click();activate();mode='discover';category=cat||'';filter.value=category;
+   if(cat)load(true);
+   requestAnimationFrame(()=>root.scrollIntoView({behavior:'smooth',block:'start'}));
+  }
+  async function update(force=false){
+   const t=token(),visible=!dash.classList.contains('hidden')&&!current.classList.contains('hidden');
+   if(t!==lastToken){lastToken=t;lastLoad=0;seq++;controller?.abort();preview.replaceChildren();message.replaceChildren()}
+   if(!visible)return;
+   if(!t){message.textContent='Sign in to view your approved catalogue.';return}
+   if(!force&&lastLoad&&Date.now()-lastLoad<60000)return;
+   const n=++seq;controller?.abort();controller=new AbortController();const local=controller;
+   const timer=setTimeout(()=>local.abort(),12000);lastLoad=Date.now();message.textContent='Loading master catalogue…';
+   try{
+    const d=await request('GET',new URLSearchParams({page:'0',catalogueMode:'discover'}),null,local.signal);
+    if(n!==seq||token()!==t||!home.isConnected)return;
+    const rows=Array.isArray(d.items)?d.items:[];preview.replaceChildren();
+    for(const x of rows.slice(0,4)){
+     const card=el('article',null,'vm-home-product'),b=btn('',()=>openCatalogue(x.category));
+     if(x.image_src){const img=el('img');img.src=x.image_src;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();b.append(img)}
+     b.append(el('b',x.product_title||x.sku),el('small',x.category||''));card.append(b);preview.append(card);
+    }
+    message.textContent=rows.length?'Showing '+Math.min(4,rows.length)+' of '+Number(d.total||rows.length)+' approved products.':'No master products are available for your approved categories.';
+   }catch(e){
+    if(n!==seq)return;preview.replaceChildren();lastLoad=0;
+    message.replaceChildren(el('span',/session|eligible|category|login/i.test(e.message)?'Please sign in again or check your vendor approval.':'Master catalogue could not load.'),document.createTextNode(' '),btn('Retry',()=>update(true)));
+   }finally{clearTimeout(timer)}
+  }
+  const observer=new MutationObserver(()=>update());observer.observe(current,{attributes:true,attributeFilter:['class']});observer.observe(dash,{attributes:true,attributeFilter:['class']});
+  document.addEventListener('dbest:dashboard-refresh',()=>update());window.addEventListener('storage',()=>update());void update();
+ }
  function activate(){if(!standalone&&(panel.classList.contains('hidden')||document.getElementById('dash')?.classList.contains('hidden')))return;
   const t=token();if(t!==session){session=t;started=false;sequence++;controller?.abort();grid.replaceChildren();category='';mode='discover';filter.removeAttribute('data-signature')}
   if(!started){if(!t){status.textContent='Sign in to the Vendor portal to browse your approved catalogue.';return}load(true)}
  }
  if(panel)new MutationObserver(activate).observe(panel,{attributes:true,attributeFilter:['class']});
- activate();
+ installHome();activate();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 })();
