@@ -20,7 +20,8 @@ Deno.serve(async(req:Request)=>{
   if(action==="signout"){
    const token=String(req.headers.get("x-vaahak-token")||"").trim();
    if(token){const hash=await sha(token);const {data:s,error:lookup}=await sb.from("vaahak_sessions_live").select("partner_id").eq("token_hash",hash).gt("expires_at",new Date().toISOString()).maybeSingle();if(lookup)throw lookup;
-    if(s){const {error}=await sb.from("vaahak_partners_live").update({available:false,updated_at:new Date().toISOString()}).eq("id",s.partner_id);if(error)throw error}
+    if(s){const {data:p,error:pe}=await sb.from("vaahak_partners_live").select("available,availability_preference").eq("id",s.partner_id).single();if(pe)throw pe;
+    const {error}=await sb.from("vaahak_partners_live").update({availability_preference:p.availability_preference??p.available,available:false,updated_at:new Date().toISOString()}).eq("id",s.partner_id);if(error)throw error}
     const {error}=await sb.from("vaahak_sessions_live").delete().eq("token_hash",hash);if(error)throw error}
    return json({ok:true});
   }
@@ -102,7 +103,11 @@ Deno.serve(async(req:Request)=>{
    let q=sb.from("vaahak_partners_live").select("*");q=isMobile?q.eq("mobile",login.replace(/\D/g,"")):q.eq("id",login.toUpperCase());
    const {data:p}=await q.maybeSingle();if(!p||p.pin_hash!==await sha(pin))return json({error:"invalid_login"},401);
    const token=crypto.randomUUID()+crypto.randomUUID();const {error:sessionError}=await sb.from("vaahak_sessions_live").upsert({token_hash:await sha(token),partner_id:p.id,expires_at:"9999-12-31T23:59:59.000Z",created_at:new Date().toISOString()},{onConflict:"partner_id"});if(sessionError)throw sessionError;
-   const {pin_hash,...safe}=p;return json({ok:true,token,partner:safe});
+   let restored=p;
+   if(p.owner_approval==="Approved"&&!p.operational_hold&&typeof p.availability_preference==="boolean"&&p.available!==p.availability_preference){
+    const {data:updated,error}=await sb.from("vaahak_partners_live").update({available:p.availability_preference,updated_at:new Date().toISOString()}).eq("id",p.id).select("*").single();if(error)throw error;restored=updated;
+   }
+   const {pin_hash,...safe}=restored;return json({ok:true,token,partner:safe});
   }
 
   if(action==="status"){
@@ -136,7 +141,7 @@ Deno.serve(async(req:Request)=>{
    if(requestedAvailable&&p.operational_hold)return json({error:"operational_hold"},409);
    const ownerDeployed=p.owner_assisted_onboarding===true&&p.owner_approval==="Approved"&&!p.operational_hold;
    const available=ownerDeployed&&!requestedAvailable&&b.confirmedOffline!==true?true:requestedAvailable;
-   const {data:updated,error}=await sb.from("vaahak_partners_live").update({available,updated_at:new Date().toISOString()}).eq("id",p.id).select("available").single();
+   const {data:updated,error}=await sb.from("vaahak_partners_live").update({available,availability_preference:requestedAvailable,updated_at:new Date().toISOString()}).eq("id",p.id).select("available").single();
    if(error)throw error;
    return json({ok:true,available:updated.available,ownerDeployed});
   }
@@ -238,8 +243,8 @@ Deno.serve(async(req:Request)=>{
    if(!await ownerEmail())return json({error:"owner_session_invalid"},401);const {data:partners}=await sb.from("vaahak_partners_live").select("id,name,mobile,email,vehicle,vehicle_no,can_ride,can_deliver,owner_approval,agreement_status,available,rating,created_at").order("created_at",{ascending:false});const {data:jobs}=await sb.from("vaahak_jobs_live").select(SAFE_JOB_FIELDS).order("created_at",{ascending:false}).limit(50);return json({ok:true,partners:partners||[],jobs:jobs||[]});
   }
   if(action==="owner_approve"){
-   if(!await ownerEmail())return json({error:"owner_session_invalid"},401);const pid=String(b.partnerId||"");const decision=b.approve?"Approved":"Rejected";const {data:prior,error:pe}=await sb.from("vaahak_partners_live").select("owner_approval,available,operational_hold").eq("id",pid).maybeSingle();if(pe)throw pe;if(!prior)return json({error:"vaahak_not_found"},404);
-   const available=!!b.approve&&!prior.operational_hold?(prior.owner_approval==="Approved"?!!prior.available:true):false;
+   if(!await ownerEmail())return json({error:"owner_session_invalid"},401);const pid=String(b.partnerId||"");const decision=b.approve?"Approved":"Rejected";const {data:prior,error:pe}=await sb.from("vaahak_partners_live").select("owner_approval,available,operational_hold,availability_preference").eq("id",pid).maybeSingle();if(pe)throw pe;if(!prior)return json({error:"vaahak_not_found"},404);
+   const available=!!b.approve&&!prior.operational_hold?(prior.availability_preference??(prior.owner_approval==="Approved"?!!prior.available:true)):false;
    const {error}=await sb.from("vaahak_partners_live").update({owner_approval:decision,agreement_status:b.approve?"Approved for Live Test":"Rejected",available,updated_at:new Date().toISOString()}).eq("id",pid);if(error)throw error;return json({ok:true,status:decision});
   }
   if(action==="owner_reset_pin"){
