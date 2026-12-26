@@ -4693,6 +4693,23 @@ function installHomeConfigClient(){
     &&object(h.config)&&object(h.config.serviceControl)&&object(h.config.serviceControl.__visibilityV2)
     &&object(h.config.serviceControl.__visibilityV2.sections)
     &&Object.values(h.config.serviceControl.__visibilityV2.sections).every(v=>typeof v==="boolean");
+  // Cache only the public Home presentation fields. Expiry is measured from a successful live response.
+  const cacheKey="dbest_home_public_snapshot_v1",ttl=20000;
+  function saveHomeCache(value){
+    try{
+      const m=value.master, data={master:{modules:m.modules,content:m.content,media:m.media,design:m.design},owner:{serviceControl:value.owner.serviceControl}};
+      const raw=JSON.stringify({savedAt:Date.now(),data});
+      if(raw.length<250000)localStorage.setItem(cacheKey,raw);
+    }catch(_){}
+  }
+  window.DBEST_READ_HOME_CACHE=function(){
+    try{
+      const entry=JSON.parse(localStorage.getItem(cacheKey)||"null"),now=Date.now();
+      if(!entry||!Number.isFinite(entry.savedAt)||entry.savedAt>now||now-entry.savedAt>=ttl)return null;
+      if(!valid({ok:true,master:entry.data?.master,config:entry.data?.owner}))return null;
+      return {data:entry.data,expiresAt:entry.savedAt+ttl};
+    }catch(_){return null}
+  };
   function load(){
     if(typeof navigator!=="undefined"&&navigator.onLine===false)return Promise.reject(Error("offline"));
     return new Promise((resolve,reject)=>{
@@ -4729,7 +4746,7 @@ function installHomeConfigClient(){
     if(inFlight)return inFlight;
     record.stage="connecting";record.attempts++;
     inFlight=load().then(value=>{
-      inFlight=null;record.stage="ready";record.lastSuccessAt=Date.now();record.lastFailure=null;return value;
+      inFlight=null;record.stage="ready";record.lastSuccessAt=Date.now();record.lastFailure=null;saveHomeCache(value);return value;
     },error=>{
       inFlight=null;record.stage="retrying";record.lastFailure=error?.message==="offline"?"offline":"settings_unavailable";throw error;
     });
@@ -4741,9 +4758,12 @@ async function syncOwnerMasterConfig(silent=false){
   if(ownerSyncBusy)return; ownerSyncBusy=true;
   let prior=null;
   try{
+    const candidate=window.DBEST_HOME_CACHED;
+    window.DBEST_HOME_CACHED=null;
+    const cached=candidate&&Date.now()<candidate.expiresAt?candidate:null;
     const prefetch=window.DBEST_HOME_PREFETCH;
-    window.DBEST_HOME_PREFETCH=null;
-    const data=prefetch?await prefetch:await window.DBEST_GET_HOME_CONFIG();
+    if(!cached)window.DBEST_HOME_PREFETCH=null;
+    const data=cached?cached.data:(prefetch?await prefetch:await window.DBEST_GET_HOME_CONFIG());
     if(!data)throw Error("settings_unavailable");
     const cfg=data.master,ownerConfig=data.owner;
     const signature=JSON.stringify([cfg,ownerConfig]);
@@ -4758,7 +4778,7 @@ async function syncOwnerMasterConfig(silent=false){
     // Replace stale device visibility with the current public Owner snapshot.
     serviceControl=JSON.parse(JSON.stringify(ownerConfig.serviceControl||{}));
     // Membership plans
-    (cfg.plans||[]).forEach(p=>{if(tiers[p.code]){tiers[p.code].price=Number(p.fee||0);tiers[p.code].validity=p.validity||tiers[p.code].validity;tiers[p.code].enabled=p.enabled!==false;tiers[p.code].paymentRequired=p.payment_required!==false;}});
+    if(!cached)(cfg.plans||[]).forEach(p=>{if(tiers[p.code]){tiers[p.code].price=Number(p.fee||0);tiers[p.code].validity=p.validity||tiers[p.code].validity;tiers[p.code].enabled=p.enabled!==false;tiers[p.code].paymentRequired=p.payment_required!==false;}});
     // Sections / subsections / ordering
     const mods=Array.isArray(cfg.modules)?cfg.modules:[];
     const builtIds=new Set(builtInServices.map(x=>x[0]));
@@ -4781,6 +4801,7 @@ async function syncOwnerMasterConfig(silent=false){
     if(cfg.design&&typeof cfg.design==="object"){Object.assign(masterDesign,cfg.design);applyMasterDesign();}
     // Media
     liveMediaMap={};(cfg.media||[]).forEach(m=>{liveMediaMap[m.section_key||m.media_key]=m;});
+    if(!cached){
     // Membership payment / UPI
     if(cfg.payment&&typeof cfg.payment==="object"){paymentSettings={...paymentSettings,companyName:cfg.payment.companyName||cfg.payment.company_name||paymentSettings.companyName,payeeName:cfg.payment.payeeName||cfg.payment.payee_name||paymentSettings.payeeName,mobile:cfg.payment.mobile||cfg.payment.upi_mobile||paymentSettings.mobile,upiId:cfg.payment.upiId||cfg.payment.upi_id||paymentSettings.upiId,qrImage:cfg.payment.qrImage||cfg.payment.qr_url||paymentSettings.qrImage,instructions:cfg.payment.instructions||paymentSettings.instructions};}
     // Owner payment/deeplink settings
@@ -4826,13 +4847,23 @@ async function syncOwnerMasterConfig(silent=false){
     const def=pr.find(x=>x.beneficiary_type==="member"&&String(x.service).toUpperCase()==="ALL");
     if(def)payout={self:Number(def.direct||0),l1:Number(def.level1||0),l2:Number(def.level2||0),l3:Number(def.level3||0)};
     window.DBEST_LIVE_PAYOUT_RULES=pr;
+    }
     initialOwnerSyncDone=true;
     window.DBEST_HOME_CONFIG_READY=true;
     window.DBEST_HOME_VISIBILITY_EXPIRED=false;
     if(!silent){try{toast("Owner changes synced")}catch(e){}}
     render();
-    dbestLastOwnerConfigSignature=signature;
-    renewHomeVisibility();
+    if(cached){
+      // Never extend a cached snapshot's lifetime. A live response replaces it.
+      dbestLastOwnerConfigSignature=null;
+      homeVisibilityDeadline=cached.expiresAt;
+      if(homeExpiryTimer)clearTimeout(homeExpiryTimer);
+      homeExpiryTimer=setTimeout(expireHomeVisibility,Math.max(0,cached.expiresAt-Date.now())+50);
+      setTimeout(()=>syncOwnerMasterConfig(true),0);
+    }else{
+      dbestLastOwnerConfigSignature=signature;
+      renewHomeVisibility();
+    }
     window.dispatchEvent(new Event("dbest:home-config-ready"));
     dbestRevealHome();
     setTimeout(dbestEnsureHomePresentation,1800);
