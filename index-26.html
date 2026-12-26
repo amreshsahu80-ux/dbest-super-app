@@ -1524,7 +1524,731 @@ html.dbest-home-pending #dbestHomeGate{display:grid;position:fixed;inset:0;z-ind
 .dbh-quick .dbh-quick-label {font-size:clamp(10px,1.5vw,15px);line-height:1.2;flex:0 1 auto!important;overflow-wrap:normal}
 .dbh-quick .dbh-arrow {display:none!important}
 
-</style></head><body><div id="dbestHomeGate" role="status" aria-live="polite"><strong>DBest</strong><span id="dbestHomeGateText">Loading your services…</span><button id="dbestHomeRetry" type="button" hidden>Retry</button></div>
+</style><style>
+.dbest-home-fallback{max-width:1200px;margin:16px auto;padding:16px;background:linear-gradient(120deg,#172d54,#0a1c3e);border-radius:20px;color:white}
+.dbest-home-fallback[hidden]{display:none!important}
+.dbest-home-fallback h2{margin:0 0 12px;font:700 20px system-ui}
+.dbest-home-fallback-row{display:flex;flex-wrap:wrap;gap:8px}
+.dbest-home-fallback button{background:#fff;color:#193457;border:0;border-radius:12px;padding:12px;font:700 14px system-ui;cursor:pointer}
+</style><style id="dbest-home-critical-styles">
+/* Home presentation only. Existing service handlers and views remain authoritative. */
+body:has(> main.w #services) {
+  --home-ink:#17243b;
+  --home-muted:#62718a;
+  --home-line:#e1e8f2;
+  --home-blue:#175cff;
+  background:#f5f7fb!important;
+}
+body:has(> main.w #services) .nav {
+  background:#fff!important;
+  border-bottom:1px solid var(--home-line)!important;
+  box-shadow:0 3px 16px rgba(25,45,80,.045)!important;
+  backdrop-filter:none!important;
+}
+body:has(> main.w #services) .nav .navin {
+  max-width:1280px!important;
+  min-height:68px!important;
+  height:auto!important;
+  padding:8px clamp(14px,3vw,32px)!important;
+  gap:12px!important;
+  align-items:center!important;
+}
+body:has(> main.w #services) .nav .brand {flex:0 0 auto!important}
+body:has(> main.w #services) .nav .dbestTopLogo {
+  width:112px!important;height:43px!important;object-fit:contain!important;
+}
+body:has(> main.w #services) .nav .search {
+  display:block!important;flex:1 1 220px!important;min-width:0!important;
+}
+body:has(> main.w #services) .nav .search input {
+  display:block!important;width:100%!important;height:44px!important;
+  padding:0 15px!important;border:1px solid var(--home-line)!important;
+  border-radius:14px!important;background:#f5f7fb!important;
+  color:var(--home-ink)!important;font-size:16px!important;
+}
+body:has(> main.w #services) .nav .search input:focus {
+  outline:2px solid #8eafff!important;outline-offset:1px!important;background:#fff!important;
+}
+body:has(> main.w #services) .nav select,
+body:has(> main.w #services) .nav #account,
+body:has(> main.w #services) .nav #homeRegister,
+body:has(> main.w #services) .nav #loginHome {
+  border-radius:12px!important;min-height:42px!important;
+}
+body:has(> main.w #services) .nav #account,
+body:has(> main.w #services) .nav #homeRegister {
+  max-width:190px!important;overflow:hidden!important;text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+}
+body:has(> main.w #services) #greetingBar .w,
+body:has(> main.w #services) #memberStrip .w {
+  max-width:1280px!important;padding-inline:clamp(14px,3vw,32px)!important;
+}
+body:has(> main.w #services) #memberStrip .who {
+  overflow-wrap:anywhere!important;min-width:0!important;
+}
+body:has(> main.w #services) > main.w {
+  max-width:1280px!important;padding-inline:clamp(14px,3vw,32px)!important;
+}
+body:has(> main.w #services) > main.w #services .head {
+  margin:20px 0 14px!important;gap:10px!important;align-items:center!important;
+}
+body:has(> main.w #services) > main.w #services .head h2 {
+  color:var(--home-ink)!important;font-size:clamp(22px,3vw,30px)!important;
+  font-weight:750!important;letter-spacing:-.035em!important;line-height:1.15!important;
+}
+body:has(> main.w #services) > main.w #services .head small {
+  color:var(--home-muted)!important;font-size:13px!important;
+}
+body:has(> main.w #services) > main.w #grid {
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  gap:16px!important;align-items:stretch!important;
+}
+body:has(> main.w #services) > main.w #grid.side {
+  grid-template-columns:minmax(0,1fr)!important;
+}
+body:has(> main.w #services) > main.w #grid .tile {
+  min-width:0!important;min-height:0!important;height:auto!important;
+  border:1px solid var(--home-line)!important;border-radius:19px!important;
+  background:#fff!important;color:var(--home-ink)!important;
+  box-shadow:0 4px 14px rgba(24,42,75,.055)!important;
+  transform:none!important;overflow:hidden!important;
+  transition:box-shadow .16s ease,border-color .16s ease!important;
+}
+body:has(> main.w #services) > main.w #grid .tile:hover {
+  border-color:#aac4ff!important;box-shadow:0 7px 20px rgba(24,42,75,.11)!important;
+}
+body:has(> main.w #services) > main.w #grid .tile:focus-visible {
+  outline:3px solid #80a8ff!important;outline-offset:2px!important;
+}
+body:has(> main.w #services) > main.w #grid .tile::before,
+body:has(> main.w #services) > main.w #grid .tile::after {
+  display:none!important;
+}
+body:has(> main.w #services) > main.w #grid .tileIn {
+  display:flex!important;flex-direction:column!important;gap:0!important;
+  height:100%!important;padding:9px!important;
+}
+body:has(> main.w #services) > main.w #grid .tileVisual {
+  width:100%!important;height:auto!important;aspect-ratio:16/9!important;
+  margin:0!important;border:0!important;border-radius:13px!important;
+  background:#e8eef8!important;overflow:hidden!important;
+}
+body:has(> main.w #services) > main.w #grid .tileBody {
+  margin:11px 4px 5px!important;min-width:0!important;
+}
+body:has(> main.w #services) > main.w #grid .tileBody b {
+  color:var(--home-ink)!important;font-size:16px!important;line-height:1.25!important;
+  font-weight:720!important;letter-spacing:-.025em!important;overflow-wrap:anywhere!important;
+}
+body:has(> main.w #services) > main.w #grid.side .tileIn {
+  flex-direction:row!important;align-items:center!important;gap:12px!important;
+}
+body:has(> main.w #services) > main.w #grid.side .tileVisual {
+  width:clamp(94px,20%,190px)!important;flex:0 0 auto!important;
+}
+body:has(> main.w #services) > main.w #grid.side .tileBody {
+  flex:1!important;margin:3px!important;
+}
+@media(max-width:1000px) {
+  body:has(> main.w #services) > main.w #grid:not(.side) {
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important;
+  }
+}
+@media(max-width:700px) {
+  body:has(> main.w #services) .nav .navin {
+    display:grid!important;grid-template-columns:auto minmax(0,1fr) auto!important;
+    gap:8px!important;min-height:0!important;padding-block:8px!important;
+  }
+  body:has(> main.w #services) .nav .brand {grid-column:1!important;grid-row:1!important}
+  body:has(> main.w #services) .nav .dbestTopLogo {width:88px!important;height:35px!important}
+  body:has(> main.w #services) .nav #lang {grid-column:2!important;grid-row:1!important;justify-self:end!important;max-width:100%!important}
+  body:has(> main.w #services) .nav #account,
+  body:has(> main.w #services) .nav #dbestHomeAuthActions {
+    grid-column:3!important;grid-row:1!important;max-width:124px!important;
+  }
+  body:has(> main.w #services) .nav .search {
+    grid-column:1/-1!important;grid-row:2!important;width:100%!important;
+  }
+  body:has(> main.w #services) > main.w #grid:not(.side) {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;
+  }
+  body:has(> main.w #services) > main.w #grid .tileIn {padding:6px!important}
+  body:has(> main.w #services) > main.w #grid .tileVisual {border-radius:11px!important}
+  body:has(> main.w #services) > main.w #grid .tileBody {margin:9px 3px 4px!important}
+  body:has(> main.w #services) > main.w #grid .tileBody b {font-size:14px!important}
+  body:has(> main.w #services) > main.w #services .head {margin:15px 0 10px!important}
+}
+@media(prefers-reduced-motion:reduce) {
+  body:has(> main.w #services) > main.w #grid .tile {transition:none!important}
+}
+
+
+/* Ultra-modern home composition */
+body.dbh-home-ready:has(> main.w #services) > main.w #publicHero {display:none!important}
+body.dbh-home-ready:has(> main.w #services) > main.w {padding-top:18px!important;padding-bottom:22px!important}
+.dbh-feature {
+  position:relative;isolation:isolate;overflow:hidden;display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);align-items:center;
+  min-height:282px;border-radius:26px;color:#fff;
+  background:radial-gradient(ellipse at 80% 30%,#3565cf 0%,transparent 54%),linear-gradient(115deg,#101e49 0%,#173d98 60%,#2857c7 100%);
+  box-shadow:0 15px 35px rgba(28,61,143,.19);
+}
+.dbh-feature::before {
+  content:"";position:absolute;inset:0;z-index:-1;opacity:.15;
+  background-image:linear-gradient(#9cbaff 1px,transparent 1px),linear-gradient(90deg,#9cbaff 1px,transparent 1px);
+  background-size:28px 28px;mask-image:linear-gradient(90deg,transparent,#000);
+}
+.dbh-feature-copy {padding:clamp(22px,3.4vw,44px);position:relative;z-index:1;min-width:0}
+.dbh-brand {
+  display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #ffffff38;
+  border-radius:999px;background:#ffffff14;color:#dce8ff;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.12em;
+}
+.dbh-brand::before {content:"";width:7px;height:7px;border-radius:50%;background:#84e8c5;box-shadow:0 0 9px #84e8c580}
+.dbh-feature h1 {
+  color:#fff!important;font:750 clamp(30px,4vw,58px)/1.02 system-ui,sans-serif!important;
+  letter-spacing:-.055em!important;margin:15px 0 10px!important;
+}
+.dbh-desc {color:#d6e2ff!important;font:400 clamp(13px,1.25vw,17px)/1.5 system-ui,sans-serif!important;max-width:430px;margin:0!important}
+.dbh-feature-actions {display:flex;align-items:center;flex-wrap:wrap;gap:15px;margin-top:21px}
+.dbh-cta {
+  border:0;border-radius:13px;background:#fff;color:#173b93;padding:12px 16px;
+  min-height:43px;font:750 14px/1.2 system-ui,sans-serif;cursor:pointer;
+  box-shadow:0 5px 16px #071d5c30;
+}
+.dbh-cta:hover {background:#eaf1ff}
+.dbh-controls {display:flex;align-items:center;gap:6px}
+.dbh-controls button {border:0;cursor:pointer;padding:0;display:grid;place-items:center;color:#fff}
+.dbh-prev,.dbh-next {width:28px;height:30px;border-radius:9px;background:#ffffff20;font:400 23px/1 system-ui,sans-serif}
+.dbh-dot {width:8px;height:8px;border-radius:999px;background:#ffffff58!important}
+.dbh-dot[aria-current=true] {width:20px;background:#fff!important}
+.dbh-art {position:relative;min-width:0;align-self:stretch;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.dbh-art img {display:block;width:100%;max-height:335px;object-fit:contain;filter:drop-shadow(0 10px 12px #091b5440)}
+.dbh-feature[data-slide="1"] {background:radial-gradient(ellipse at 80% 30%,#168a9b,transparent 55%),linear-gradient(115deg,#10364c,#116c86 65%,#299799)}
+.dbh-feature[data-slide="2"] {background:radial-gradient(ellipse at 80% 30%,#6965d4,transparent 55%),linear-gradient(115deg,#211d53,#433ba4 65%,#6855c8)}
+.dbh-quick {margin:22px 0 8px}
+.dbh-quick h2 {font:750 18px/1.2 system-ui,sans-serif!important;letter-spacing:-.025em;color:#17243b;margin:0 0 11px!important}
+.dbh-quick-row {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.dbh-quick-row button {
+  display:flex;align-items:center;gap:10px;text-align:left;min-width:0;
+  background:#fff;border:1px solid #e0e7f1;border-radius:16px;padding:10px;
+  color:#192a46;cursor:pointer;box-shadow:0 3px 12px rgba(25,45,80,.035);
+}
+.dbh-quick-row button:hover {border-color:#9bb8ff;box-shadow:0 5px 16px rgba(25,65,150,.09)}
+.dbh-icon {
+  display:grid;place-items:center;flex:0 0 auto;width:43px;height:43px;
+  border-radius:13px;background:#eaf0ff;color:#285ce0;
+}
+.dbh-icon svg {width:23px;height:23px;display:block}
+.dbh-car,.dbh-vahan {background:#e9efff;color:#285ce0}
+.dbh-store {background:#e4f6ef;color:#16825c}
+.dbh-insurance {background:#edeaff;color:#6450c6}
+.dbh-flights,.dbh-travel,.dbh-rail {background:#e2f3ff;color:#1675b5}
+.dbh-govt,.dbh-loans,.dbh-mf {background:#fff0db;color:#a26513}
+.dbh-repair,.dbh-jobs,.dbh-wallet {background:#e6f3f4;color:#217780}
+.dbh-friends,.dbh-join,.dbh-other {background:#f7e9f8;color:#9752a5}
+.dbh-quick-label {font:700 14px/1.25 system-ui,sans-serif;overflow-wrap:anywhere;flex:1}
+.dbh-arrow {font-size:15px;color:#7184a1;margin-left:auto}
+.dbh-home-ready:has(> main.w #services) > main.w #services .head {margin-top:24px!important}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tile {
+  border-radius:17px!important;box-shadow:0 3px 12px rgba(25,45,80,.04)!important;
+}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn {
+  flex-direction:row!important;align-items:center!important;gap:10px!important;
+  padding:13px!important;min-height:68px!important;
+}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tileVisual {display:none!important}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody {margin:0!important;flex:1!important;min-width:0!important}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody b {font-size:15px!important;line-height:1.25!important}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody small {
+  display:block!important;font-size:11px!important;line-height:1.3!important;color:#61718a!important;
+  margin-top:4px!important;white-space:normal!important;
+}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tileCta {display:none!important}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .dbh-icon {width:39px;height:39px;border-radius:12px}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .dbh-icon svg {width:21px;height:21px}
+.dbh-home-ready:has(> main.w #services) > main.w #grid.side .tileBody {margin:0!important}
+.dbh-home-ready:has(> main.w #services) > main.w:has(#q) .dbh-feature {visibility:visible}
+body.dbh-home-ready:has(#q:not(:placeholder-shown)) > main.w .dbh-feature,
+body.dbh-home-ready:has(#q:not(:placeholder-shown)) > main.w .dbh-quick {display:none!important}
+.dbh-feature [hidden],.dbh-quick[hidden],.dbh-quick [hidden] {display:none!important}
+.dbh-feature button:focus-visible,.dbh-quick button:focus-visible {outline:3px solid #80a8ff;outline-offset:3px}
+@media(min-width:1001px) {
+  .dbh-home-ready:has(> main.w #services) > main.w #grid:not(.side) .tileIn::after {content:"›";color:#8b9ab0;font-size:20px}
+}
+@media(max-width:1000px) {
+  .dbh-feature {min-height:235px}
+  .dbh-arrow {display:none}
+}
+@media(max-width:700px) {
+  body.dbh-home-ready:has(> main.w #services) > main.w {padding-top:12px!important}
+  .dbh-feature {display:block;min-height:222px;border-radius:21px}
+  .dbh-feature-copy {width:69%;padding:18px 0 18px 17px}
+  .dbh-feature h1 {font-size:clamp(26px,7vw,39px)!important;margin:12px 0 7px!important}
+  .dbh-brand {font-size:8px;letter-spacing:.08em;padding:5px 7px}
+  .dbh-desc {font-size:12px!important;line-height:1.4!important}
+  .dbh-art {position:absolute;right:-11%;bottom:3%;width:52%;height:75%;z-index:0;pointer-events:none;opacity:.88}
+  .dbh-feature-actions {gap:9px;margin-top:13px}
+  .dbh-cta {font-size:12px;padding:9px 11px;min-height:35px;border-radius:10px}
+  .dbh-controls {gap:5px}
+  .dbh-prev,.dbh-next {width:23px;height:25px;font-size:19px}
+  .dbh-quick {margin:17px 0 5px}
+  .dbh-quick-row {gap:7px}
+  .dbh-quick-row button {flex-direction:column;justify-content:flex-start;text-align:center;gap:6px;padding:9px 3px;border-radius:13px}
+  .dbh-quick-row .dbh-icon {width:35px;height:35px;border-radius:10px}
+  .dbh-quick-row .dbh-icon svg {width:19px;height:19px}
+  .dbh-quick-label {font-size:10px;line-height:1.2;flex:0}
+  .dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn {padding:9px!important;gap:7px!important;align-items:flex-start!important;flex-direction:column!important}
+  .dbh-home-ready:has(> main.w #services) > main.w #grid.side .tileIn {flex-direction:row!important;align-items:center!important}
+  .dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody b {font-size:13px!important}
+  .dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody small {font-size:10px!important}
+  .dbh-home-ready:has(> main.w #services) > main.w #grid .dbh-icon {width:32px;height:32px;border-radius:10px}
+  .dbh-home-ready:has(> main.w #services) > main.w #grid .dbh-icon svg {width:18px;height:18px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .dbh-feature *,.dbh-quick * {scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
+
+/* Premium finish. The city artwork is a 1536px WebP with restrained lighting. */
+body.dbh-home-ready:has(> main.w #services) {
+  background:radial-gradient(ellipse at 50% -10%,#e7efff 0%,transparent 48%),#f4f7fc!important;
+}
+body.dbh-home-ready:has(> main.w #services) .nav {
+  background:linear-gradient(180deg,#fff,#f8faff)!important;
+  box-shadow:0 5px 22px #17356c0c!important;
+}
+body.dbh-home-ready:has(> main.w #services) .nav .search input {
+  background:linear-gradient(180deg,#f0f4fc,#fff)!important;
+  box-shadow:inset 0 1px 3px #253f6e0b,0 1px 0 #fff!important;
+}
+.dbh-feature,.dbh-feature[data-slide="1"],.dbh-feature[data-slide="2"] {
+  min-height:0;grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);
+  border:1px solid #37559d;border-radius:28px;
+  background:radial-gradient(ellipse at 12% 0%,#24477f 0%,transparent 55%),linear-gradient(110deg,#102454 0%,#071645 68%,#061645 100%);
+  box-shadow:0 18px 42px #122c6429,0 3px 9px #19346218,inset 0 1px 0 #ffffff40;
+}
+.dbh-feature::before {
+  opacity:1;mask-image:none;background:linear-gradient(160deg,#ffffff16 0%,transparent 33%);
+  pointer-events:none;
+}
+.dbh-feature-copy {padding:clamp(24px,3.5vw,48px);z-index:2}
+.dbh-brand {
+  background:linear-gradient(180deg,#ffffff26,#ffffff0c);border:1px solid #ffffff32;
+  box-shadow:inset 0 1px 0 #ffffff2b,0 3px 9px #00000016;
+  color:#e7efff;letter-spacing:.11em;
+}
+.dbh-feature h1 {
+  font-size:clamp(34px,3.8vw,55px)!important;letter-spacing:-.055em!important;
+  text-shadow:0 2px 16px #8cb7ff22;
+}
+.dbh-desc {color:#cfddfa!important}
+.dbh-art {
+  position:relative;align-self:stretch;min-height:clamp(240px,27vw,380px);
+  background:#061645;overflow:hidden;isolation:isolate;
+}
+.dbh-art img {
+  width:100%;height:100%;max-height:none;object-fit:contain;object-position:center;
+  filter:none;mask-image:linear-gradient(90deg,transparent 0%,#000 12%,#000 100%);
+}
+.dbh-art::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(145deg,#10245436,transparent 30%);
+}
+.dbh-cta {
+  background:linear-gradient(180deg,#fff,#e5efff);color:#163b83;
+  border:1px solid #ffffffb5;box-shadow:0 6px 18px #010d3c55,inset 0 1px 0 #fff;
+}
+.dbh-cta:hover {background:linear-gradient(180deg,#fff,#c9ddff)}
+.dbh-prev,.dbh-next {background:linear-gradient(180deg,#ffffff2b,#ffffff10);border:1px solid #ffffff22!important}
+.dbh-quick-row button,
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile {
+  background:linear-gradient(155deg,#fff 0%,#fff 42%,#f0f5ff 100%)!important;
+  border:1px solid #dce5f4!important;
+  box-shadow:0 5px 15px #1f3e7510,inset 0 1px 0 #fff,inset 0 -1px 0 #dce8fa!important;
+}
+.dbh-quick-row button:hover,
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile:hover {
+  border-color:#a4bdf4!important;box-shadow:0 8px 21px #2448871b,inset 0 1px 0 #fff!important;
+}
+.dbh-icon {
+  position:relative;border:1px solid #ffffffb8;
+  background-image:linear-gradient(155deg,#ffffff9c 0%,#ffffff16 48%,#243c6b12 100%);
+  box-shadow:inset 0 1px 0 #ffffffd9,0 3px 7px #1f43751a;
+}
+.dbh-icon svg {filter:drop-shadow(0 1px 0 #ffffffb0)}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody b {color:#172743!important}
+.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody small {color:#526581!important}
+@media(max-width:700px) {
+  .dbh-feature,.dbh-feature[data-slide="1"],.dbh-feature[data-slide="2"] {
+    display:flex;flex-direction:column;align-items:stretch;border-radius:22px;
+  }
+  .dbh-feature-copy {width:100%;padding:19px 19px 0}
+  .dbh-feature h1 {font-size:clamp(28px,7.8vw,39px)!important;margin:10px 0 6px!important}
+  .dbh-brand {font-size:9px;padding:5px 8px}
+  .dbh-desc {font-size:13px!important;max-width:440px}
+  .dbh-feature-actions {margin-top:12px;gap:14px}
+  .dbh-art {
+    position:relative;right:auto;bottom:auto;width:100%;height:clamp(130px,39vw,230px);
+    min-height:0;opacity:1;margin-top:3px;
+  }
+  .dbh-art img {mask-image:linear-gradient(180deg,transparent 0%,#000 10%,#000 100%)}
+  .dbh-art::after {background:linear-gradient(180deg,#10245470,transparent 25%)}
+  .dbh-cta {min-height:38px}
+  .dbh-quick-row button {box-shadow:0 3px 10px #1f3e7510,inset 0 1px 0 #fff!important}
+}
+@media(prefers-contrast:more) {
+  .dbh-feature {border:2px solid #fff}
+  .dbh-quick-row button,body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile {border-color:#7185a9!important}
+}
+
+/* Blend the artwork into the feature background. */
+.dbh-art {background:transparent}
+@media(min-width:701px){.dbh-art img {mask-image:linear-gradient(90deg,transparent 0%,#000 23%,#000 100%)}}
+
+/* Immersive 3D home surfaces */
+body.dbh-home-ready:has(> main.w #services) {
+  background:radial-gradient(ellipse at 6% 16%,#e2eeff 0%,transparent 35%),
+             radial-gradient(ellipse at 95% 47%,#e3f6ff 0%,transparent 37%),
+             radial-gradient(ellipse at 45% 95%,#edf0ff 0%,transparent 42%),#f5f8fe!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w {padding-bottom:36px!important}
+.dbh-quick-row button,
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile {
+  --tint:83 135 238;--accent:37 91 202;
+  position:relative;isolation:isolate;overflow:hidden!important;
+  background:radial-gradient(ellipse at 95% 0%,rgb(var(--tint)/.22),transparent 58%),
+             linear-gradient(145deg,#fff 3%,#f9fbff 51%,rgb(var(--tint)/.13) 100%)!important;
+  border:1px solid rgb(var(--tint)/.25)!important;
+  box-shadow:0 7px 20px rgb(36 70 124/.075),inset 0 1px 0 #fff,inset 0 -1px 0 rgb(var(--tint)/.12)!important;
+}
+.dbh-quick-row button:has(.dbh-car),#grid .tile:has(.dbh-car) {--tint:91 145 255;--accent:34 85 205}
+.dbh-quick-row button:has(.dbh-store),#grid .tile:has(.dbh-store) {--tint:53 187 148;--accent:16 121 92}
+.dbh-quick-row button:has(.dbh-insurance),#grid .tile:has(.dbh-insurance) {--tint:147 116 242;--accent:94 69 186}
+.dbh-quick-row button:has(.dbh-flights),#grid .tile:has(.dbh-flights),
+#grid .tile:has(.dbh-travel),#grid .tile:has(.dbh-rail) {--tint:53 169 235;--accent:16 108 174}
+#grid .tile:has(.dbh-govt),#grid .tile:has(.dbh-loans),#grid .tile:has(.dbh-mf) {--tint:234 172 76;--accent:145 88 13}
+#grid .tile:has(.dbh-repair),#grid .tile:has(.dbh-jobs),#grid .tile:has(.dbh-wallet) {--tint:58 171 181;--accent:21 110 122}
+#grid .tile:has(.dbh-friends),#grid .tile:has(.dbh-join),#grid .tile:has(.dbh-other) {--tint:178 130 225;--accent:115 66 171}
+#grid .tile:has(.dbh-vahan) {--tint:103 145 239;--accent:40 83 182}
+.dbh-quick-row button::before,
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile::before {
+  content:""!important;display:block!important;position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(125deg,#ffffff75 0%,transparent 37%);pointer-events:none;opacity:1!important;
+}
+.dbh-icon {
+  border:0!important;background:transparent!important;box-shadow:none!important;
+  display:block!important;overflow:visible;flex:0 0 auto!important;
+}
+.dbh-icon img {
+  display:block;width:100%;height:100%;object-fit:contain;
+  filter:drop-shadow(0 5px 5px #284e8730)!important;
+}
+.dbh-quick {margin:22px 0 10px}
+.dbh-quick h2 {font-size:20px!important;letter-spacing:-.035em}
+.dbh-quick-row {gap:12px}
+.dbh-quick-row button {min-height:78px;padding:7px 12px 7px 8px;border-radius:20px;gap:8px}
+.dbh-quick-row .dbh-icon {width:62px!important;height:62px!important}
+.dbh-quick-label {font-size:15px;letter-spacing:-.025em}
+.dbh-quick-row button:hover,#grid .tile:hover {
+  border-color:rgb(var(--tint)/.65)!important;
+  box-shadow:0 10px 25px rgb(var(--tint)/.18),inset 0 1px 0 #fff!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid {
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid.side {
+  grid-template-columns:minmax(0,1fr)!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile {
+  border-radius:22px!important;min-height:146px!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn {
+  position:relative!important;display:flex!important;flex-direction:row!important;
+  align-items:center!important;min-height:146px!important;height:100%!important;
+  padding:18px 135px 18px 17px!important;gap:0!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn::after {
+  content:none!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn .dbh-icon {
+  position:absolute!important;right:5px;top:50%;transform:translateY(-50%);
+  width:128px!important;height:128px!important;z-index:1;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody {
+  position:relative;z-index:2;flex:1!important;margin:0!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody b {
+  font-size:18px!important;font-weight:750!important;line-height:1.18!important;
+  letter-spacing:-.035em!important;color:#182b49!important;
+}
+body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody small {
+  display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;margin-top:7px!important;color:#526782!important;
+  font-size:12px!important;line-height:1.4!important;
+}
+@media(min-width:1200px) {
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn {padding-right:153px!important}
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn .dbh-icon {
+    width:144px!important;height:144px!important;right:7px;
+  }
+}
+@media(min-width:701px) and (max-width:1050px) {
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid.side {grid-template-columns:1fr!important}
+}
+@media(max-width:700px) {
+  .dbh-quick-row {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .dbh-quick-row button {
+    min-height:62px;flex-direction:row!important;text-align:left!important;
+    align-items:center!important;justify-content:flex-start!important;
+    padding:5px 7px;gap:4px;border-radius:15px;
+  }
+  .dbh-quick-row .dbh-icon {width:50px!important;height:50px!important}
+  .dbh-quick-label {font-size:12px;flex:1!important}
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid {gap:9px!important}
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid .tile {
+    min-height:0!important;border-radius:17px!important;
+  }
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn {
+    flex-direction:column!important;align-items:flex-start!important;
+    justify-content:flex-start!important;min-height:0!important;padding:8px 10px 12px!important;
+  }
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileIn .dbh-icon {
+    position:relative!important;right:auto;top:auto;transform:none;
+    align-self:center;width:clamp(88px,29vw,140px)!important;height:clamp(88px,29vw,140px)!important;
+  }
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody {flex:1!important}
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody b {font-size:15px!important}
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid .tileBody small {font-size:11px!important;margin-top:4px!important}
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid.side .tileIn {
+    flex-direction:row!important;align-items:center!important;gap:8px!important;
+  }
+  body.dbh-home-ready:has(> main.w #services) > main.w #grid.side .tileIn .dbh-icon {
+    width:65px!important;height:65px!important;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .dbh-icon img {transition:none!important}
+}
+
+/* Place and service carousel controls */
+.dbh-controls {gap:5px!important}
+.dbh-controls .dbh-pause {
+  width:29px;height:30px;border-radius:9px;background:linear-gradient(180deg,#ffffff2b,#ffffff10);
+  border:1px solid #ffffff22;color:#fff;font:700 13px/1 system-ui,sans-serif;
+}
+.dbh-controls .dbh-dot {position:relative;width:13px;height:26px;border-radius:0;background:transparent!important}
+.dbh-controls .dbh-dot::after {content:"";width:7px;height:7px;background:#ffffff63;border-radius:999px}
+.dbh-controls .dbh-dot[aria-current=true] {width:19px}
+.dbh-controls .dbh-dot[aria-current=true]::after {width:17px;background:#fff}
+.dbh-controls .dbh-dot[hidden] {display:none!important}
+.dbh-art img {mask-image:linear-gradient(90deg,transparent 0%,#000 23%,#000 100%)}
+@media(max-width:700px) {
+ .dbh-controls .dbh-pause {width:25px;height:25px}
+ .dbh-controls .dbh-dot {width:10px}
+ .dbh-controls .dbh-dot[aria-current=true] {width:16px}
+ .dbh-controls {gap:3px!important}
+ .dbh-feature-actions {gap:10px!important}
+ .dbh-art img {mask-image:linear-gradient(180deg,transparent 0%,#000 10%,#000 100%)}
+}
+
+/* Premium Home feature stamp */
+.dbh-feature-badges {
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin-bottom:2px;
+}
+.dbh-deals-stamp {
+  display:inline-flex;align-items:center;gap:6px;position:relative;isolation:isolate;overflow:hidden;
+  min-height:29px;padding:4px 10px 4px 7px;border:1px solid #f6d58b;border-radius:9px;
+  background:linear-gradient(155deg,#fff1b9 0%,#f3ca70 36%,#d9a645 72%,#f3cc76 100%);
+  color:#50330b;font:800 11px/1.2 system-ui,sans-serif;letter-spacing:.01em;
+  box-shadow:inset 0 1px 0 #fff7d7,inset 0 -1px 0 #9b681f88,0 3px 10px #030f3c55;
+  white-space:nowrap;
+}
+.dbh-deals-stamp::after {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(120deg,transparent 18%,#ffffff65 38%,transparent 60%);
+}
+.dbh-deals-stamp svg {width:17px;height:17px;flex:none;color:#694511}
+@media(max-width:700px) {
+ .dbh-feature-badges {gap:6px}
+ .dbh-deals-stamp {min-height:24px;padding:3px 7px 3px 5px;font-size:9px;border-radius:7px}
+ .dbh-deals-stamp svg {width:14px;height:14px}
+}
+
+.dbn-panel{margin:16px 0 20px;position:relative;z-index:1}
+.dbn-entry{display:flex;align-items:center;gap:13px;width:100%;text-align:left;padding:14px 16px;border:1px solid #dce5f4;border-radius:19px;background:linear-gradient(120deg,#fff 20%,#edf4ff 100%);color:#182c4b;box-shadow:0 5px 18px #243d6b0c;cursor:pointer}
+.dbn-icon{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:14px;color:#245bea;background:#e2ebff}
+.dbn-icon svg{width:23px;height:23px}
+.dbn-label{display:grid;gap:3px;flex:1;min-width:0}.dbn-label strong{font-size:16px;font-weight:800}.dbn-label small{font-size:12px;color:#536681}
+.dbn-count{border-radius:99px;background:#2359ea;color:white;padding:4px 9px;font-size:12px;font-weight:800}.dbn-arrow{font-size:25px;color:#54719e}
+.dbn-panel [hidden],.dbn-dialog [hidden]{display:none!important}
+.dbn-dialog{border:1px solid #dbe5f5;border-radius:22px;background:#fff;color:#182c4b;width:min(480px,calc(100vw - 28px));max-height:82dvh;padding:20px;box-shadow:0 24px 70px #14284a40;overflow:auto;font-family:system-ui,sans-serif}
+.dbn-dialog::backdrop{background:#10203c70;backdrop-filter:blur(3px)}
+.dbn-head,.dbn-item-top,.dbn-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}.dbn-head h2{font-size:21px;margin:0}.dbn-close{width:34px;height:34px;border:0;border-radius:50%;background:#edf2fa;color:#243b60;font-size:23px;cursor:pointer}
+.dbn-all,.dbn-link,.dbn-action{border:0;background:none;color:#2457d6;font-weight:700;cursor:pointer;font-size:13px;padding:8px 0}.dbn-all{margin-top:8px}.dbn-action{background:#2457d6;color:white;padding:9px 15px;border-radius:10px}
+.dbn-item{padding:13px 10px;border-bottom:1px solid #e6ecf5}.dbn-unread{background:#f0f5ff;border-radius:12px}.dbn-item-top{align-items:baseline}.dbn-item-top time{color:#60718b;font-size:11px;white-space:nowrap}.dbn-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.45;margin:6px 0}.dbn-controls{justify-content:flex-start}.dbn-empty{color:#526680;font-size:14px;padding:14px 0}.dbn-entry:focus-visible,.dbn-dialog button:focus-visible{outline:3px solid #7095ff;outline-offset:2px}
+</style>
+<script id="dbest-runtime-bootstrap">
+window.DBEST_RUNTIME_CONFIG = Object.freeze({
+  supabaseUrl: "https://ydedmotbacnllkijzmvp.supabase.co",
+  supabasePublishableKey: "sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox",
+  mapplsStaticKey: "yukntloynujcqkanhyuzmvnksznhvwvndcdg",
+  googleMapsApiKey: "",
+  integrationBranch: "backend-integration"
+});
+
+(function(){
+  const V='20261210-hide-vaahak-push-banner-v1';
+
+  const applyRuntimeSecrets=()=>{
+    const sec=window.DBEST_RUNTIME_SECRETS||{};
+    const googleMapsApiKey=String(sec.googleMapsApiKey||'').trim();
+    window.DBEST_RUNTIME_CONFIG=Object.freeze(Object.assign({},window.DBEST_RUNTIME_CONFIG||{}, {googleMapsApiKey}));
+  };
+  const loadRuntimeSecrets=()=>new Promise(resolve=>{
+    let finished=false;
+    const finish=()=>{if(finished)return;finished=true;try{applyRuntimeSecrets()}catch(_){}resolve(window.DBEST_RUNTIME_CONFIG)};
+    const existing=document.querySelector('script[data-dbest-runtime-secrets]');
+    if(existing){if(existing.dataset.loaded==='1')return finish();existing.addEventListener('load',finish,{once:true});existing.addEventListener('error',finish,{once:true});setTimeout(finish,1200);return}
+    const s=document.createElement('script');s.src='/api/runtime-config?v='+encodeURIComponent(V);s.async=true;s.setAttribute('data-dbest-runtime-secrets','1');s.onload=()=>{s.dataset.loaded='1';finish()};s.onerror=finish;(document.head||document.documentElement).appendChild(s);setTimeout(finish,1600)
+  });
+  const googleConfigured=()=>String(window.DBEST_RUNTIME_CONFIG?.googleMapsApiKey||'').trim().length>0;
+
+  const installLogoClarity=()=>{
+    if(document.getElementById('dbestLogoClarityStyle')) return;
+    const s=document.createElement('style');s.id='dbestLogoClarityStyle';s.textContent=`
+      img[src*="dbest-logo.png"],.dbestTopLogo,.dbestFinalLogo{image-rendering:auto!important;object-fit:contain!important;opacity:1!important;filter:contrast(1.08) saturate(1.08) drop-shadow(0 3px 7px rgba(21,72,165,.16))!important;transform:none!important}
+      .brand{background:#fff!important;border:1px solid #e1e8f3!important;border-radius:16px!important;padding:3px 9px!important;box-shadow:0 5px 14px rgba(22,51,99,.08)!important;overflow:visible!important}
+      .dbestTopLogo{width:225px!important;height:70px!important;max-width:none!important;display:block!important;object-position:left center!important}
+      .dbestFinalLogoBox{min-height:66px!important;min-width:220px!important;padding:3px 10px!important;border:1px solid #d7e0ef!important;border-radius:14px!important;background:#fff!important;box-shadow:0 6px 16px rgba(16,44,94,.12)!important;overflow:visible!important}
+      .dbestFinalLogo{width:210px!important;height:58px!important;max-height:58px!important;display:block!important;object-position:left center!important}
+      @media(max-width:700px){.brand{padding:2px 7px!important;border-radius:13px!important}.dbestTopLogo{width:168px!important;height:54px!important}.dbestFinalLogoBox{min-width:160px!important;min-height:54px!important;padding:2px 7px!important}.dbestFinalLogo{width:154px!important;height:48px!important;max-height:48px!important}}
+      @media print{.dbestFinalLogoBox{box-shadow:none!important;border:1px solid #d7e0ef!important}.dbestFinalLogo{filter:contrast(1.08) saturate(1.08)!important}}
+    `;document.head.appendChild(s)
+  };
+  installLogoClarity();
+
+  const installVaahakMarketplacePaymentGuard=()=>{
+    if(!/\/vaahak(?:\.html)?\/?$/i.test(location.pathname)||window.__DBEST_VAAHAK_MKT_PAYMENT_GUARD)return;
+    window.__DBEST_VAAHAK_MKT_PAYMENT_GUARD=true;
+    const enforce=()=>{
+      const host=document.getElementById('jobs');
+      if(!host)return;
+      const text=String(host.textContent||'');
+      if(!/Marketplace Delivery/i.test(text))return;
+      const box=host.querySelector('.paymentBox');
+      if(!box)return;
+      const tripStarted=/Trip Started|Out for Delivery|Delivery in Progress|Picked Up/i.test(text);
+      const verified=/RAZORPAY VERIFIED|Payment Verified|payment has been verified|PREPAID/i.test(text);
+      if(verified){
+        box.innerHTML='<div class="paymentHead"><b>💳 Marketplace Payment</b><span class="paymentPill paid">RAZORPAY VERIFIED</span></div><div class="muted">Customer payment has been verified by DBest through Razorpay.</div><div class="gps" style="margin-top:10px">Complete delivery only after the Customer confirms receipt.</div><button type="button" class="btn wide" id="dbestRuntimeMarketplaceComplete" style="margin-top:12px">✅ Complete Delivery</button>';
+        const btn=document.getElementById('dbestRuntimeMarketplaceComplete');
+        if(btn)btn.onclick=()=>{try{if(typeof completeJob==='function'&&typeof currentJob!=='undefined'&&currentJob?.id)return completeJob(currentJob.id);if(typeof window.completeJob==='function')return window.completeJob(window.currentJob?.id)}catch(e){console.warn('DBest Marketplace complete action',e)}};
+        return;
+      }
+      box.innerHTML=tripStarted
+        ? '<div class="paymentHead"><b>💳 Marketplace Payment</b><span class="paymentPill">PENDING</span></div><div class="muted">Waiting for the Customer to pay through Razorpay in the DBest order screen. Cash / UPI / Other confirmation is disabled for Marketplace orders.</div><div class="gps" style="margin-top:10px">This status refreshes automatically after successful payment.</div>'
+        : '<div class="paymentHead"><b>💳 Marketplace Payment</b><span class="paymentPill">RAZORPAY</span></div><div class="muted">Customer payment is collected through Razorpay after delivery starts. Cash / UPI / Other confirmation is disabled for Marketplace orders.</div>';
+    };
+    const start=()=>{enforce();new MutationObserver(()=>enforce()).observe(document.documentElement,{childList:true,subtree:true,characterData:true});setInterval(enforce,400)};
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+  };
+  installVaahakMarketplacePaymentGuard();
+
+  const loadScript=(src,attr)=>{
+    const load=()=>{if(document.querySelector('script['+attr+']'))return;const s=document.createElement('script');s.src=src;s.async=true;s.setAttribute(attr,'1');(document.body||document.documentElement).appendChild(s)};
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',load,{once:true});else load()
+  };
+  const loadScriptAsync=(src,attr)=>new Promise((resolve,reject)=>{
+    const existing=document.querySelector('script['+attr+']');
+    if(existing){if(existing.dataset.loaded==='1')return resolve();existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return}
+    const s=document.createElement('script');s.src=src;s.async=true;s.setAttribute(attr,'1');s.onload=()=>{s.dataset.loaded='1';resolve()};s.onerror=reject;(document.body||document.documentElement).appendChild(s)
+  });
+
+  if(/\/vaahak(?:\.html)?\/?$/i.test(location.pathname)){
+    loadScript('/vaahak-registration-photo.js?v='+V,'data-dbest-vaahak-registration-photo');
+    loadScript('/vaahak-completed-dashboard-final.js?v='+V,'data-dbest-completed-final');
+    loadScript('/vaahak-nearest-dispatch.js?v='+V,'data-dbest-nearest-dispatch');
+    loadScript('/vaahak-marketplace-sync-ui.js?v='+V,'data-dbest-marketplace-sync-ui');
+    loadScript('/vaahak-agreement-dashboard-entry.js?v='+V,'data-dbest-vaahak-agreement-dashboard-entry');
+    loadScript('/vaahak-visual-profile-ui.js?v='+V,'data-dbest-vaahak-visual-profile');
+  }
+  if(/\/vendor(?:\.html)?\/?$/i.test(location.pathname)){
+    loadScript('/vendor-clean-catalog-tools.js?v='+V,'data-dbest-vendor-clean-catalog-tools');
+    loadScript('/vendor-pin-reset-ui-v1.js?v='+V,'data-dbest-vendor-pin-reset-ui-v1');
+    loadScript('/vendor-delivery-pin-ui-v1.js?v='+V,'data-dbest-vendor-handover-ui-v1');
+  }
+  if(/\/owner-live-onboarding\.html\/?$/i.test(location.pathname))loadScript('/owner-review-files-v1.js?v='+V,'data-dbest-owner-review-files-v1');
+
+  const loadFinalLayers=async()=>{
+    installLogoClarity();
+    loadScript('/owner-control-live.js?v='+V,'data-dbest-owner-control-live');
+    loadScript('/owner-payout-percentage-matrix.js?v='+V,'data-dbest-owner-payout-percentage-matrix');
+    loadScript('/payout-subsection-labels.js?v='+V,'data-dbest-payout-subsection-labels');
+    loadScript('/payout-engine-v2.js?v='+V,'data-dbest-payout-engine-v2-accounting');
+    loadScript('/payout-engine-production-hardening.js?v='+V,'data-dbest-payout-engine-hardening');
+    loadScript('/owner-payout-entry-visible.js?v='+V,'data-dbest-owner-payout-entry-visible');
+    loadScript('/owner-deeplink-all-sections.js?v='+V,'data-dbest-owner-deeplinks-all');
+    loadScript('/transaction-ledger-client-v1.js?v='+V,'data-dbest-transaction-ledger-client');
+    loadScript('/member-private-profile-documents-v1.js?v='+V,'data-dbest-member-private-profile-documents');
+    loadScript('/transaction-capture-universal.js?v='+V,'data-dbest-transaction-universal');
+    loadScript('/transaction-final-cleanup.js?v='+V,'data-dbest-transaction-final-cleanup');
+    loadScript('/transaction-invoice-receipt-v1.js?v='+V,'data-dbest-marketplace-invoice-receipt-v1');
+    loadScript('/owner-section-visibility-control.js?v='+V,'data-dbest-owner-section-visibility');
+    loadScript('/external-success-claims.js?v='+V,'data-dbest-external-success-claims');
+    loadScript('/member-id-card-production-final.js?v='+V,'data-dbest-member-id-card-final');
+    loadScript('/vendor-agreement-email-otp.js?v='+V,'data-dbest-vendor-agreement-email-otp');
+    loadScript('/vaahak-agreement-email-otp.js?v='+V,'data-dbest-vaahak-agreement-email-otp');
+    loadScript('/partner-kyc-owner-signing.js?v='+V,'data-dbest-partner-kyc-owner-signing');
+    loadScript('/partner-kyc-self-service.js?v='+V,'data-dbest-partner-kyc-self-service');
+    loadScript('/owner-partner-kyc-center.js?v='+V,'data-dbest-owner-partner-kyc-center');
+    loadScript('/partner-kyc-owner-display-v2.js?v='+V,'data-dbest-partner-kyc-owner-display-v2');
+    loadScript('/partner-kyc-registration-upload-v2.js?v='+V,'data-dbest-partner-kyc-registration-upload-v2');
+    loadScript('/service-secure-doc-status-fix.js?v='+V,'data-dbest-service-secure-doc-status');
+    loadScript('/vendor-multi-catalog-submit.js?v='+V,'data-dbest-vendor-multi-catalog');
+    loadScript('/vendor-growth-ui.js?v='+V,'data-dbest-vendor-growth-ui');
+    loadScript('/vendor-growth-scope-fix.js?v='+V,'data-dbest-vendor-growth-scope-fix');
+    loadScript('/vendor-catalog-ux-fix.js?v='+V,'data-dbest-vendor-catalog-ux-fix');
+    loadScript('/vendor-image-storage-v2.js?v='+V,'data-dbest-vendor-image-storage-v2');
+    loadScript('/vendor-promotion-ux-fix.js?v='+V,'data-dbest-vendor-promotion-ux-fix');
+    loadScript('/vendor-promotion-store-scope-fix.js?v='+V,'data-dbest-vendor-promotion-store-scope-fix');
+    loadScript('/marketplace-master-cart.js?v='+V,'data-dbest-marketplace-master-cart');
+    loadScript('/marketplace-master-ui-fix.js?v='+V,'data-dbest-marketplace-master-ui-fix');
+    loadScript('/customer-active-vaahak-visual.js?v='+V,'data-dbest-customer-vaahak-visual');
+    loadScript('/ride-live-ui-finalizer.js?v='+V,'data-dbest-ride-live-ui-finalizer-v2');
+    loadScript('/home-jobs-hyperlocal.js?v='+V,'data-dbest-home-jobs-hyperlocal');
+    loadScript('/service-partner-free-account.js?v='+V,'data-dbest-service-partner-free-account');
+    loadScript('/service-partner-standalone-route.js?v='+V,'data-dbest-service-partner-standalone-route');
+    loadScript('/service-partner-job-execution.js?v='+V,'data-dbest-service-partner-job-execution');
+    loadScript('/platform-concise-ui.js?v='+V,'data-dbest-platform-concise-ui');
+
+    if(googleConfigured()&&/\/vendor(?:\.html)?\/?$/i.test(location.pathname)){
+      try{await loadScriptAsync('/vendor-google-location-v1.js?v='+V,'data-dbest-vendor-google-location-v1')}catch(e){console.warn('DBest vendor Google location warning',e)}
+    }
+    if(googleConfigured()&&/\/vaahak(?:\.html)?\/?$/i.test(location.pathname)){
+      try{await loadScriptAsync('/vaahak-google-live-map-v1.js?v='+V,'data-dbest-vaahak-google-map-v1')}catch(e){console.warn('DBest Vaahak Google map warning',e)}
+    }
+  };
+
+  let finalStarted=false;
+  const startFinalLayers=()=>{if(finalStarted)return;finalStarted=true;loadFinalLayers().catch(e=>console.warn('DBest final layer warning',e))};
+  const scheduleFinalLayers=()=>{
+    if('requestIdleCallback' in window)requestIdleCallback(startFinalLayers,{timeout:1000});
+    else setTimeout(startFinalLayers,550)
+  };
+
+  const runtimeReady=loadRuntimeSecrets();
+  window.DBEST_RUNTIME_READY=runtimeReady;
+  runtimeReady.finally(()=>{
+    if(document.readyState==='complete')scheduleFinalLayers();
+    else window.addEventListener('load',scheduleFinalLayers,{once:true})
+  });
+  window.addEventListener('dbest:need-runtime-layers',startFinalLayers);
+})();
+</script>
+</head><body><div id="dbestHomeGate" role="status" aria-live="polite"><strong>DBest</strong><span id="dbestHomeGateText">Loading your services…</span><button id="dbestHomeRetry" type="button" hidden>Retry</button></div>
 <div class="top"><div class="w">📍 Chakradharpur, Jharkhand • <span id="secure">Secure DBest Platform</span></div></div>
 <div id="greetingBar" class="greeting"><div class="w"><span id="greetingText"></span></div></div>
 <div id="memberStrip" class="memberstrip"><div class="w">
@@ -1582,7 +2306,8 @@ function applyServiceControl(){
   });
 }
 function serviceVisible(id){
-  if(!window.DBEST_HOME_CONFIG_READY)return false;
+  if(!window.DBEST_HOME_CONFIG_READY||window.DBEST_HOME_VISIBILITY_EXPIRED)return false;
+  if(!window.DBEST_HOME_PUBLIC_IDS?.has(id))return false;
   return serviceControl[id]?.visible!==false&&serviceControl.__visibilityV2?.sections?.[id]!==false;
 }
 const externalIds=["insurance","flights","mf","loans"];
@@ -3881,56 +4606,155 @@ function dbestRevealHome(){
   document.documentElement.classList.remove("dbest-home-pending");
   document.getElementById("dbestHomeGate")?.remove();
 }
-let homeRetryTimer=null,homeRetryDelay=3000;
+let homeRetryTimer=null,homeRetryDelay=3000,homeExpiryTimer=null,homeVisibilityDeadline=0;
+const HOME_VISIBILITY_TTL=300000;
+function scheduleHomeRetry(){
+  if(homeRetryTimer)return;
+  const delay=Math.round(homeRetryDelay*(1+Math.random()*0.2));
+  homeRetryTimer=setTimeout(()=>{homeRetryTimer=null;syncOwnerMasterConfig(true)},delay);
+  homeRetryDelay=Math.min(homeRetryDelay*2,30000);
+}
 function dbestHomeGateFailure(){
   if(!document.documentElement.classList.contains("dbest-home-pending"))return;
   const label=document.getElementById("dbestHomeGateText"),retry=document.getElementById("dbestHomeRetry");
-  if(label)label.textContent="Connecting to service settings…";
+  if(label)label.textContent=navigator.onLine===false?"Offline. Reconnect to load services.":"Connecting to service settings…";
   if(retry){retry.hidden=false;retry.onclick=()=>{
     if(homeRetryTimer){clearTimeout(homeRetryTimer);homeRetryTimer=null}
-    if(window.DBEST_HOME_CONFIG_READY&&!window.DBEST_HOME_PRESENTATION_READY){location.reload();return}
+    if(window.DBEST_HOME_CONFIG_READY&&!window.DBEST_HOME_PRESENTATION_READY){dbestEnsureHomePresentation();return}
     syncOwnerMasterConfig(true);
   }}
-  if(!window.DBEST_HOME_CONFIG_READY&&!homeRetryTimer){
-    homeRetryTimer=setTimeout(()=>{homeRetryTimer=null;syncOwnerMasterConfig(true)},homeRetryDelay);
-    homeRetryDelay=Math.min(homeRetryDelay*2,30000);
-  }
+  if(!window.DBEST_HOME_CONFIG_READY)scheduleHomeRetry();
 }
-window.addEventListener("online",()=>{if(!window.DBEST_HOME_CONFIG_READY)syncOwnerMasterConfig(true)});
+function dbestHomeFreshnessNotice(show){
+  let el=document.getElementById("dbestHomeReconnect");
+  if(!show){el?.remove();return}
+  if(el)return;
+  const host=document.getElementById("services");if(!host)return;
+  el=document.createElement("div");el.id="dbestHomeReconnect";el.className="notice";el.setAttribute("role","status");
+  const text=document.createElement("span");text.textContent="Service settings are reconnecting. ";el.appendChild(text);
+  const button=document.createElement("button");button.type="button";button.className="mini";button.textContent="Retry";button.onclick=()=>syncOwnerMasterConfig(true);el.appendChild(button);
+  host.insertBefore(el,host.firstChild);
+}
+function dbestEnsureHomePresentation(){
+  if(!window.DBEST_HOME_CONFIG_READY||window.DBEST_HOME_PRESENTATION_READY)return;
+  const host=document.getElementById("services");if(!host||!host.parentNode)return;
+  window.DBEST_HOME_FALLBACK=true;
+  document.querySelectorAll(".dbh-feature,.dbh-quick").forEach(el=>el.remove());
+  let panel=document.getElementById("dbestHomeFallback");
+  if(!panel){panel=document.createElement("section");panel.id="dbestHomeFallback";panel.className="dbest-home-fallback";panel.setAttribute("aria-label","DBest quick access");host.parentNode.insertBefore(panel,host)}
+  function paint(){
+    panel.replaceChildren();
+    const title=document.createElement("h2");title.textContent="Quick access";panel.appendChild(title);
+    const row=document.createElement("div");row.className="dbest-home-fallback-row";panel.appendChild(row);
+    ["car","store","insurance","flights","mf"].filter(serviceVisible).forEach(id=>{
+      const item=services.find(s=>s[0]===id);if(!item)return;
+      const button=document.createElement("button");button.type="button";button.textContent=(item[2]||"")+" "+item[1];button.onclick=()=>{if(serviceVisible(id))openService(id)};row.appendChild(button);
+    });
+    panel.hidden=window.DBEST_HOME_VISIBILITY_EXPIRED===true;
+  }
+  paint();window.addEventListener("dbest:home-config-ready",paint);
+  window.DBEST_HOME_PRESENTATION_READY=true;
+  window.dispatchEvent(new Event("dbest:home-presentation-ready"));
+}
+function expireHomeVisibility(){
+  if(!window.DBEST_HOME_CONFIG_READY||!homeVisibilityDeadline||Date.now()<homeVisibilityDeadline||window.DBEST_HOME_VISIBILITY_EXPIRED)return;
+  window.DBEST_HOME_VISIBILITY_EXPIRED=true;
+  try{render();dbestHomeFreshnessNotice(true);window.dispatchEvent(new Event("dbest:home-config-ready"))}catch(e){console.warn("Home refresh",e)}
+  scheduleHomeRetry();
+}
+function renewHomeVisibility(){
+  const wasExpired=!!window.DBEST_HOME_VISIBILITY_EXPIRED;
+  window.DBEST_HOME_VISIBILITY_EXPIRED=false;
+  homeVisibilityDeadline=Date.now()+HOME_VISIBILITY_TTL;
+  if(homeExpiryTimer)clearTimeout(homeExpiryTimer);
+  homeExpiryTimer=setTimeout(expireHomeVisibility,HOME_VISIBILITY_TTL+50);
+  if(homeRetryTimer){clearTimeout(homeRetryTimer);homeRetryTimer=null}
+  homeRetryDelay=3000;
+  dbestHomeFreshnessNotice(false);
+  return wasExpired;
+}
+function resumeHomeSettings(){
+  expireHomeVisibility();
+  const last=window.DBEST_HOME_DIAGNOSTICS?.lastSuccessAt||0;
+  if(!window.DBEST_HOME_CONFIG_READY||Date.now()-last>30000)syncOwnerMasterConfig(true);
+}
+window.addEventListener("online",resumeHomeSettings);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)resumeHomeSettings()});
 window.addEventListener("dbest:home-presentation-ready",dbestRevealHome);
 
+/* Public startup settings only. A valid Owner snapshot is required before showing services. */
 function installHomeConfigClient(){
   if(window.DBEST_GET_HOME_CONFIG)return;
-  const valid=h=>h?.ok===true&&Array.isArray(h.master?.modules)&&h.config&&typeof h.config==="object";
-  async function request(url,options){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
-    try{
-      const r=await fetch(url,{...options,cache:"no-store",credentials:"omit",signal:controller.signal});
-      if(!r.ok)throw Error("Home settings HTTP "+r.status);
-      const h=await r.json();if(!valid(h))throw Error("Invalid home settings");return {master:h.master,owner:h.config};
-    }finally{clearTimeout(timer)}
+  let inFlight=null;
+  const record=window.DBEST_HOME_DIAGNOSTICS={stage:"idle",attempts:0,lastSuccessAt:0,lastFailure:null};
+  const object=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+  const valid=h=>h?.ok===true&&Array.isArray(h.master?.modules)&&h.master.modules.length>0
+    &&h.master.modules.every(m=>object(m)&&typeof m.module_key==="string"&&/^[a-z0-9_-]+$/i.test(m.module_key)&&typeof m.enabled==="boolean")
+    &&object(h.config)&&object(h.config.serviceControl)&&object(h.config.serviceControl.__visibilityV2)
+    &&object(h.config.serviceControl.__visibilityV2.sections)
+    &&Object.values(h.config.serviceControl.__visibilityV2.sections).every(v=>typeof v==="boolean");
+  function load(){
+    if(typeof navigator!=="undefined"&&navigator.onLine===false)return Promise.reject(Error("offline"));
+    return new Promise((resolve,reject)=>{
+      let finished=false,failures=0,directStarted=false,delay;
+      const controllers=[];
+      function finish(value,error){
+        if(finished)return;finished=true;clearTimeout(delay);
+        controllers.forEach(c=>c.abort());
+        if(error)reject(error);else resolve(value);
+      }
+      function launch(direct){
+        if(finished||(direct&&directStarted))return;
+        if(direct)directStarted=true;
+        const c=new AbortController();controllers.push(c);
+        const timer=setTimeout(()=>c.abort(),6500);
+        const key="sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox";
+        const url=direct?"https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/owner-control-live":"/api/runtime-config?mode=home-config";
+        const options=direct?{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({action:"get_home"})}:{method:"GET"};
+        Promise.resolve().then(()=>fetch(url,{...options,cache:"no-store",credentials:"omit",signal:c.signal}))
+          .then(r=>{if(!r.ok)throw Error("http");return r.json()})
+          .then(h=>{if(!valid(h))throw Error("invalid");finish({master:h.master,owner:h.config})})
+          .catch(()=>{
+            if(finished)return;
+            failures++;
+            if(!direct&&!directStarted){clearTimeout(delay);launch(true)}
+            if(failures===2)finish(null,Error("settings_unavailable"));
+          }).finally(()=>clearTimeout(timer));
+      }
+      delay=setTimeout(()=>launch(true),1200);
+      launch(false);
+    });
   }
-  window.DBEST_GET_HOME_CONFIG=async function(){
-    try{return await request("/api/runtime-config?mode=home-config",{method:"GET"})}
-    catch(_){
-      const key="sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox";
-      return await request("https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/owner-control-live",{
-        method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({action:"get_home"})
-      });
-    }
+  window.DBEST_GET_HOME_CONFIG=function(){
+    if(inFlight)return inFlight;
+    record.stage="connecting";record.attempts++;
+    inFlight=load().then(value=>{
+      inFlight=null;record.stage="ready";record.lastSuccessAt=Date.now();record.lastFailure=null;return value;
+    },error=>{
+      inFlight=null;record.stage="retrying";record.lastFailure=error?.message==="offline"?"offline":"settings_unavailable";throw error;
+    });
+    return inFlight;
   };
 }
 installHomeConfigClient();
 async function syncOwnerMasterConfig(silent=false){
   if(ownerSyncBusy)return; ownerSyncBusy=true;
+  let prior=null;
   try{
-    let data=window.DBEST_HOME_PREFETCH?await window.DBEST_HOME_PREFETCH:null;
+    const prefetch=window.DBEST_HOME_PREFETCH;
     window.DBEST_HOME_PREFETCH=null;
-    if(!data)data=await window.DBEST_GET_HOME_CONFIG();
+    const data=prefetch?await prefetch:await window.DBEST_GET_HOME_CONFIG();
+    if(!data)throw Error("settings_unavailable");
     const cfg=data.master,ownerConfig=data.owner;
     const signature=JSON.stringify([cfg,ownerConfig]);
-    if(signature===dbestLastOwnerConfigSignature&&window.DBEST_HOME_CONFIG_READY){initialOwnerSyncDone=true;return}
+    if(signature===dbestLastOwnerConfigSignature&&window.DBEST_HOME_CONFIG_READY){
+      initialOwnerSyncDone=true;
+      if(renewHomeVisibility()){render();window.dispatchEvent(new Event("dbest:home-config-ready"))}
+      return;
+    }
+    prior={control:serviceControl,services:services.map(s=>s.slice()),custom:customServices,config:liveOwnerConfig,ids:window.DBEST_HOME_PUBLIC_IDS,ready:window.DBEST_HOME_CONFIG_READY,expired:window.DBEST_HOME_VISIBILITY_EXPIRED};
     liveOwnerConfig=cfg||{};
+    window.DBEST_HOME_PUBLIC_IDS=new Set(cfg.modules.filter(m=>!m.parent_key&&m.enabled===true&&m.visibility==="public").map(m=>m.module_key));
     // Replace stale device visibility with the current public Owner snapshot.
     serviceControl=JSON.parse(JSON.stringify(ownerConfig.serviceControl||{}));
     // Membership plans
@@ -3947,7 +4771,7 @@ async function syncOwnerMasterConfig(silent=false){
         serviceControl[m.module_key]={...(serviceControl[m.module_key]||{}),title:m.name,icon:m.icon||undefined,color:m.config?.color||undefined,description:m.config?.description??undefined,subsections:c.length?c:undefined,visible:m.enabled!==false&&m.visibility!=="private"&&m.visibility!=="partner",sortOrder:Number(m.sort_order||999)};
       }
     });
-    customServices=top.filter(m=>!builtIds.has(m.module_key)&&!reserved.has(m.module_key)&&m.visibility!=="private").map(m=>({id:m.module_key,title:m.name,icon:m.icon||"🧩",color:m.config?.color||"#536dfe",description:m.config?.description||"",subsections:(children[m.module_key]||[]).filter(x=>x.enabled!==false).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)).map(x=>x.name)}));
+    customServices=top.filter(m=>!builtIds.has(m.module_key)&&!reserved.has(m.module_key)&&m.enabled===true&&m.visibility==="public").map(m=>({id:m.module_key,title:m.name,icon:m.icon||"🧩",color:m.config?.color||"#536dfe",description:m.config?.description||"",subsections:(children[m.module_key]||[]).filter(x=>x.enabled!==false).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)).map(x=>x.name)}));
     applyServiceControl();
     try{localStorage.setItem("d2_service_control",JSON.stringify(serviceControl))}catch(e){}
     const order=new Map(top.map(m=>[m.module_key,Number(m.sort_order||999)])); services.sort((a,b)=>(order.get(a[0])??9999)-(order.get(b[0])??9999));
@@ -4004,14 +4828,22 @@ async function syncOwnerMasterConfig(silent=false){
     window.DBEST_LIVE_PAYOUT_RULES=pr;
     initialOwnerSyncDone=true;
     window.DBEST_HOME_CONFIG_READY=true;
+    window.DBEST_HOME_VISIBILITY_EXPIRED=false;
     if(!silent){try{toast("Owner changes synced")}catch(e){}}
     render();
     dbestLastOwnerConfigSignature=signature;
+    renewHomeVisibility();
     window.dispatchEvent(new Event("dbest:home-config-ready"));
     dbestRevealHome();
+    setTimeout(dbestEnsureHomePresentation,1800);
   }catch(e){
+    if(prior){
+      serviceControl=prior.control;services.splice(0,services.length,...prior.services);customServices=prior.custom;liveOwnerConfig=prior.config;
+      window.DBEST_HOME_PUBLIC_IDS=prior.ids;window.DBEST_HOME_CONFIG_READY=prior.ready;window.DBEST_HOME_VISIBILITY_EXPIRED=prior.expired;
+    }
     console.warn("DBest Owner sync failed",e);
     if(!window.DBEST_HOME_CONFIG_READY){initialOwnerSyncDone=false;dbestHomeGateFailure()}
+    scheduleHomeRetry();
     if(!silent)try{toast("Owner settings could not be refreshed")}catch(_){}
   }
   finally{ownerSyncBusy=false;}
@@ -4790,7 +5622,7 @@ function ownerVaahakControl(){sectionScreen(`${sectionTopBar("🛵 Vaahak Partne
 <h3>Dispatch Jobs</h3><div class="ownerList">${vaahakJobs.map(j=>`<div class="vaahakJobRow"><div><label>Job</label><b>${esc(j.id)}</b><small>${esc(j.kind)} • ${esc(j.txId)}</small></div><div><label>Route</label><span>${esc(j.pickup)} → ${esc(j.drop)}</span></div><div><label>Status</label><b>${esc(j.status)}</b></div><div><label>Assign Vaahak</label><select onchange="ownerAssignVaahak('${j.id}',this.value)"><option value="">Unassigned</option>${compatibleVaahaks(j.kind).filter(v=>v.ownerApproval==="Approved"&&agreementFullySigned(v.agreement)).map(v=>`<option value="${v.id}" ${j.partnerId===v.id?"selected":""}>${esc(v.name)}</option>`).join("")}</select></div><div><button class="mini" onclick="txDetailsView('${j.txId}')">Transaction</button></div></div>`).join("")||`<div class="notice">No dispatch jobs yet.</div>`}</div></div>`)}
 function saveVaahakAgreementRevenue(e){e.preventDefault();let f=new FormData(e.target);partnerAgreementConfig.vaahak.ridePct=+f.get("ridePct")||0;partnerAgreementConfig.vaahak.deliveryFlat=+f.get("deliveryFlat")||0;partnerAgreementConfig.vaahak.settlement=String(f.get("settlement")||"Weekly");save();ownerVaahakControl()}
 applyServiceControl();applyMasterDesign();syncOwnerMasterConfig(true).finally(()=>{setTimeout(()=>handlePayUReturn(),20)});setInterval(()=>syncOwnerMasterConfig(true),60000);
-setTimeout(()=>{dbestRevealHome();if(window.DBEST_HOME_CONFIG_READY&&!window.DBEST_HOME_PRESENTATION_READY)dbestHomeGateFailure()},15000);
+setTimeout(()=>{dbestEnsureHomePresentation();dbestRevealHome()},15000);
 if(new URLSearchParams(location.search).get("marketplacePreview")==="1")setTimeout(()=>{try{openCommerceHub()}catch(e){console.warn("Marketplace preview route failed",e)}},0);
 </script>
 <script id="dbest-cab-swipe-guard-v1">
@@ -4957,8 +5789,8 @@ function mount(){
  document.body.classList.add('dbh-home-ready');decorate();restartCarousel();
  window.DBEST_HOME_PRESENTATION_READY=true;window.dispatchEvent(new Event('dbest:home-presentation-ready'));
 }
-function start(){if(!window.DBEST_HOME_CONFIG_READY)return;mount();if(!root){var mountObserver=new MutationObserver(function(){mount();if(root)mountObserver.disconnect()});mountObserver.observe(document.documentElement,{childList:true,subtree:true})}}
- window.addEventListener('dbest:home-config-ready',function(){start();if(root){decorate();refresh()}});
+function start(){if(!window.DBEST_HOME_CONFIG_READY||window.DBEST_HOME_FALLBACK)return;mount();if(!root){var mountObserver=new MutationObserver(function(){mount();if(root)mountObserver.disconnect()});mountObserver.observe(document.documentElement,{childList:true,subtree:true})}}
+ window.addEventListener('dbest:home-config-ready',function(){if(window.DBEST_HOME_FALLBACK)return;start();if(root){decorate();refresh()}});
  if(window.DBEST_HOME_CONFIG_READY)start();
  else document.addEventListener('DOMContentLoaded',start,{once:true});
 })();
