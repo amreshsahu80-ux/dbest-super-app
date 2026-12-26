@@ -17,36 +17,98 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261226-home-recovery-v21';
+        const BUILD='20261226-home-hardened-v22';
         // Start the same public configuration requests while the app shell downloads.
+/* Public startup settings only. A valid Owner snapshot is required before showing services. */
 function installHomeConfigClient(){
   if(window.DBEST_GET_HOME_CONFIG)return;
-  const valid=h=>h?.ok===true&&Array.isArray(h.master?.modules)&&h.config&&typeof h.config==="object";
-  async function request(url,options){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
-    try{
-      const r=await fetch(url,{...options,cache:"no-store",credentials:"omit",signal:controller.signal});
-      if(!r.ok)throw Error("Home settings HTTP "+r.status);
-      const h=await r.json();if(!valid(h))throw Error("Invalid home settings");return {master:h.master,owner:h.config};
-    }finally{clearTimeout(timer)}
+  let inFlight=null;
+  const record=window.DBEST_HOME_DIAGNOSTICS={stage:"idle",attempts:0,lastSuccessAt:0,lastFailure:null};
+  const object=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+  const valid=h=>h?.ok===true&&Array.isArray(h.master?.modules)&&h.master.modules.length>0
+    &&h.master.modules.every(m=>object(m)&&typeof m.module_key==="string"&&/^[a-z0-9_-]+$/i.test(m.module_key)&&typeof m.enabled==="boolean")
+    &&object(h.config)&&object(h.config.serviceControl)&&object(h.config.serviceControl.__visibilityV2)
+    &&object(h.config.serviceControl.__visibilityV2.sections)
+    &&Object.values(h.config.serviceControl.__visibilityV2.sections).every(v=>typeof v==="boolean");
+  function load(){
+    if(typeof navigator!=="undefined"&&navigator.onLine===false)return Promise.reject(Error("offline"));
+    return new Promise((resolve,reject)=>{
+      let finished=false,failures=0,directStarted=false,delay;
+      const controllers=[];
+      function finish(value,error){
+        if(finished)return;finished=true;clearTimeout(delay);
+        controllers.forEach(c=>c.abort());
+        if(error)reject(error);else resolve(value);
+      }
+      function launch(direct){
+        if(finished||(direct&&directStarted))return;
+        if(direct)directStarted=true;
+        const c=new AbortController();controllers.push(c);
+        const timer=setTimeout(()=>c.abort(),6500);
+        const key="sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox";
+        const url=direct?"https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/owner-control-live":"/api/runtime-config?mode=home-config";
+        const options=direct?{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({action:"get_home"})}:{method:"GET"};
+        Promise.resolve().then(()=>fetch(url,{...options,cache:"no-store",credentials:"omit",signal:c.signal}))
+          .then(r=>{if(!r.ok)throw Error("http");return r.json()})
+          .then(h=>{if(!valid(h))throw Error("invalid");finish({master:h.master,owner:h.config})})
+          .catch(()=>{
+            if(finished)return;
+            failures++;
+            if(!direct&&!directStarted){clearTimeout(delay);launch(true)}
+            if(failures===2)finish(null,Error("settings_unavailable"));
+          }).finally(()=>clearTimeout(timer));
+      }
+      delay=setTimeout(()=>launch(true),1200);
+      launch(false);
+    });
   }
-  window.DBEST_GET_HOME_CONFIG=async function(){
-    try{return await request("/api/runtime-config?mode=home-config",{method:"GET"})}
-    catch(_){
-      const key="sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox";
-      return await request("https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/owner-control-live",{
-        method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({action:"get_home"})
-      });
-    }
+  window.DBEST_GET_HOME_CONFIG=function(){
+    if(inFlight)return inFlight;
+    record.stage="connecting";record.attempts++;
+    inFlight=load().then(value=>{
+      inFlight=null;record.stage="ready";record.lastSuccessAt=Date.now();record.lastFailure=null;return value;
+    },error=>{
+      inFlight=null;record.stage="retrying";record.lastFailure=error?.message==="offline"?"offline":"settings_unavailable";throw error;
+    });
+    return inFlight;
   };
 }
 installHomeConfigClient();
         window.DBEST_REQUIRE_HOME_PRESENTATION=true;
         window.DBEST_HOME_PREFETCH=window.DBEST_GET_HOME_CONFIG().catch(()=>null);
         
-        const r=await fetch('./index-26.html?v='+BUILD,{cache:'default'});
-        if(!r.ok)throw new Error('Unable to load application');
-        let html=await r.text();
+        async function loadApplicationShell(){
+          let wait=800,wake=null;
+          const boot=document.getElementById("dbestBoot");
+          const onOnline=()=>{if(wake)wake()};
+          window.addEventListener("online",onOnline);
+          try{
+            for(;;){
+              const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);
+              try{
+                const r=await fetch('./index-26.html?v='+BUILD,{cache:'default',signal:controller.signal});
+                if(!r.ok)throw Error("shell unavailable");
+                const html=await r.text();
+                if(!html.includes("<html>")||!html.includes("DBEST_HOME_CONFIG_READY"))throw Error("invalid shell");
+                return html;
+              }catch(_){
+                if(boot){
+                  boot.replaceChildren();
+                  const label=document.createElement("span");label.textContent="Connecting to DBest…";boot.appendChild(label);
+                  const button=document.createElement("button");button.type="button";button.textContent="Retry now";button.onclick=()=>{if(wake)wake()};boot.appendChild(button);
+                }
+              }finally{clearTimeout(timer)}
+              await new Promise(resolve=>{
+                let timer;wake=()=>{clearTimeout(timer);wake=null;resolve()};timer=setTimeout(wake,wait);
+              });
+              wait=Math.min(wait*2,15000);
+            }
+          }finally{window.removeEventListener("online",onOnline)}
+        }
+        let html=await loadApplicationShell();
+        if(Date.now()-window.DBEST_HOME_DIAGNOSTICS.lastSuccessAt>30000){
+          window.DBEST_HOME_PREFETCH=window.DBEST_GET_HOME_CONFIG().catch(()=>null);
+        }
         // Keep edge swipes from chaining into browser back/forward navigation.
         // Horizontal carousels keep their own scrolling behavior.
         html=html.replace('</head>','<style id="dbest-edge-swipe-guard">html,body{overscroll-behavior-x:none}#m,.sectionOverlay,.sectionPage,.sectionContent{overscroll-behavior-x:contain}</style></head>');
@@ -72,7 +134,7 @@ installHomeConfigClient();
         html=html.replace('$("account").textContent=session.role==="visitor"?"👤 "+t.acc:"👤 "+(u?.name||session.role);','var hr=$("homeRegister");if(hr)hr.textContent=session.role==="visitor"?"✨ Register":"👤 "+(u?.name||session.role);var lh=$("loginHome");if(lh)lh.style.display=session.role==="visitor"?"":"none";');
         html=html.replace('x.status="Ride Cancelled";x.cancellationFee=Number(rideConfig.cancellationFee||0);save();txDetailsView(txId);','x.status="Ride Cancelled";x.cancellationFee=Number(rideConfig.cancellationFee||0);if(x.ride){delete x.ride.driver;delete x.ride.otp;x.ride.stage=0}if(x.meta&&x.meta.ride){delete x.meta.ride.driver;delete x.meta.ride.otp;x.meta.ride.stage=0}x.vaahakPartnerId="";x.vaahakJobId="";x.vaahakJobIds=[];try{vaahakJobs=vaahakJobs.filter(function(j){return j.txId!==txId})}catch(e){}save();txDetailsView(txId);');
         const uniform='<style id="dbest-device-uniformity">html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{margin:0;max-width:100%;overflow-x:hidden}*,*:before,*:after{box-sizing:border-box}button,input,select,textarea{font:inherit}.nav .search{display:none!important}.navin{justify-content:space-between!important}.ridePage .driverCard,.ridePage .vaahakStatusList,.ridePage .dispatchPending{display:none!important}.ridePage:not(.dbestLiveRideBound) .tripSteps{display:none!important}.dbestBaseFindingVaahak{margin:10px 0;padding:14px 16px;border:1px solid #dfe7f2;border-radius:18px;background:#fff;font-weight:900;color:#13213a;box-shadow:0 8px 22px rgba(20,50,100,.07)}.ridePage.dbestLiveRideBound .dbestBaseFindingVaahak{display:none!important}@media(max-width:700px){#dbestHomeAuthActions{width:auto;order:initial}#dbestHomeAuthActions .btn{flex:0 0 auto}.navin{flex-wrap:nowrap!important}}@media(max-width:480px){input,select,textarea{font-size:16px}}</style>';
-        html=html.replace('</head>',uniform+'<script src="./runtime-config.js?v='+BUILD+'"><\/script></head>');
+        html=html.replace('</head>',uniform+'</head>');
         const baseExtras=['marketplace-live-search-v1.js','cab-competitive-fares-v1.js','ride-config-live-v1.js','session-compatibility-bridge-v1.js','dbest-final-ui-authority-v1.js','member-live-login-bridge.js','member-dashboard-controller-v1.js','member-private-profile-documents-v1.js','dbest-points-cab-marketplace-v1.js','platform-analytics-v1.js','owner-platform-analytics-v1.js','cab-planned-ui-v2.js','cab-entry-capture-final-v1.js','ride-live-ui-finalizer.js','cab-live-job-handoff-fix-v1.js','app-bootstrap-performance-v1.js','subsection-performance-v1.js','auth-mobile-layout-fix-v1.js','payu-preserve-v1.js','membership-explainer-action-fix-v1.js','global-back-navigation-v1.js','razorpay-integration-v1.js','payment-policy-router-v1.js','razorpay-ecom-trace-v1.js','razorpay-checkout-policy-v1.js','razorpay-paymentpage-fallback-v1.js','demo-member-session-bootstrap.js','external-service-subtype-preserver-v1.js','owner-deeplink-all-sections.js','external-success-transaction-id-v1.js','external-success-type-dropdown-v1.js','platform-footer-legal.js','multilingual-ui-v2.js','language-selector-fix.js','user-showcase-tiles-v1.js','marketplace-single-cart-control-v1.js','marketplace-cart-experience-v1.js','marketplace-bulk-order-entry-v1.js','logged-in-session-hardening-v1.js','ui-modern-polish-v2.js','owner-vendor-profile-review-v1.js','owner-marketplace-category-control-v1.js','customer-marketplace-delivery-pin-ui-v1.js','customer-active-vaahak-visual.js','vaahak-floating-button-hide.js','marketplace-secure-session-v1.js','marketplace-pay-at-delivery-v2.js','marketplace-pay-at-delivery-hardening-v1.js','marketplace-offer-checkout-recovery-v1.js','marketplace-delivery-address-v1.js','customer-marketplace-my-orders.js','dbest-invoice-document-v1.js','transaction-invoice-receipt-v1.js','transaction-invoice-ui-v2.js','dbest-push-client-v1.js?v=registration-consent-v4','dbest-whatsapp-client-v1.js','user-runtime-authority-v1.js','leader-partner-onboarding-v1.js','starter-member-safety-v1.js','home-jobs-hyperlocal.js','service-partner-job-execution.js','dbest-genie-navigation-v2.js','dbest-ai-saathi-live.js','dbest-professional-dialogs-v1.js','member-referral-visible-v3.js'];
         const ownerExtras=['owner-auth-bridge.js','owner-portal-route.js','owner-live-network-bridge.js','showcase-live-admin.js','owner-control-live.js','owner-clean-controls.js','owner-core-fix.js','owner-navigation-fix.js','owner-report-center.js','owner-report-launcher-fix.js','owner-partner-onboarding-fix.js','owner-report-visibility-v2.js','owner-master-excel-download-fix.js','owner-partner-section-visuals-link.js','owner-payout-percentage-matrix.js','owner-payout-entry-visible.js','owner-section-visibility-control.js','owner-deeplink-all-sections.js','owner-vaahak-wallet-v1.js','owner-review-files-v1.js','partner-kyc-owner-display-v2.js','partner-kyc-owner-signing.js','owner-distributor-management-entry-v1.js','owner-tour-cab-v1.js'];
         const extras=baseExtras.filter(src=>!['platform-analytics-v1.js','owner-platform-analytics-v1.js'].includes(src)).concat(/^\/owner\/?$/i.test(location.pathname)?ownerExtras:[]).map(function(src){var version=(src==='partner-alerts-v1.js'||src==='service-partner-job-execution.js')?'20261220-request-10s':src==='cab-entry-capture-final-v1.js'?'20261219-tour-inline-dates-v11':src==='dbest-genie-navigation-v2.js'?'20261219-hindi-intent-v1':src==='dbest-whatsapp-client-v1.js'?'20261217-hidden-settings-v5':BUILD;return '<script defer src="./'+src+'?v='+version+'"><\/script>';}).join('');
@@ -82,7 +144,7 @@ installHomeConfigClient();
         const memberSessionRestore="<script>(function(){var n=0;function reconcile(){var x=null,records=[];try{x=JSON.parse(localStorage.getItem(\"d2_session\")||\"null\");records=JSON.parse(localStorage.getItem(\"d2_users\")||\"[]\")}catch(e){}if(!x||!x.id||!x.role||x.role===\"visitor\"||!localStorage.getItem(\"dbest_member_live_token\"))return;var member=Array.isArray(records)?records.find(function(v){return String(v.id)===String(x.id)}):null;if(!member)return;try{if(typeof session!==\"undefined\"&&(String(session.id)!==String(x.id)||session.role!==x.role))session={role:x.role,id:x.id};if(typeof users!==\"undefined\"&&Array.isArray(users)&&!users.some(function(v){return String(v.id)===String(x.id)}))users.push(member)}catch(e){}var label=document.getElementById(\"homeRegister\"),login=document.getElementById(\"loginHome\");if(label){label.textContent=\"👤 \"+(member.name||\"My Account\");label.onclick=function(){if(typeof account===\"function\")account()}}if(login)login.style.display=\"none\";try{if(n++<3&&typeof render===\"function\")render()}catch(e){}}document.addEventListener(\"DOMContentLoaded\",reconcile);window.addEventListener(\"pageshow\",reconcile);window.addEventListener(\"focus\",reconcile);setTimeout(reconcile,100);setTimeout(reconcile,700);setTimeout(reconcile,2000);})();<\/script>";
         html=html.replace('</body>',extras+bootExtras+authDiagnostic+memberSessionRestore+'</body>');
         // Home-only presentation. Keep existing service, account and checkout handlers.
-        html=html.replace('</head>','<link rel="stylesheet" href="./home-immersive-3d-v5.css?v=20261216-5"><link rel="stylesheet" href="./place-carousel-v6.css?v=20261216-6"><link rel="stylesheet" href="./home-deals-stamp-v7.css?v=20261216-7"><link rel="stylesheet" href="./home-notifications-v14.css?v=20261217-15"></head>');
+
         // Filter the existing service tiles without rebuilding the grid on every keystroke.
         html=html.replace('oninput="window.DBestNativeSaathi?searchServiceTiles():render()"','oninput="searchServiceTiles()"');
         html=html.replace('</head>','<style>.productCard[hidden],.dbestMasterCard[hidden]{display:none!important}</style></head>');
