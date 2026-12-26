@@ -17,7 +17,7 @@
   <script>
     (async function(){
       try{
-        const BUILD='20261226-home-hardened-v22';
+        const BUILD='20261226-home-hardened-v23';
         // Start the same public configuration requests while the app shell downloads.
 /* Public startup settings only. A valid Owner snapshot is required before showing services. */
 function installHomeConfigClient(){
@@ -157,7 +157,7 @@ installHomeConfigClient();
         html=html.replace("<button class=\"marketHubCard\" onclick=\"openMarketplace('medicine')\"><span>💊</span><b>Medicines</b><small>OTC items plus prescription-controlled medicine ordering.</small></button>","<button class=\"marketHubCard\" onclick=\"openMarketplace('medicine')\"><span>💊</span><b>Medicines & More...</b><small>Explore OTC products and prescription-based medicine ordering.</small></button>");
         html=html.replace("Grocery • Restaurants • Digital • Medicines • Electronics","Grocery • Restaurants • Medicines & More... • Electronics");
         html=html.replace("function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines\",electronics:\"Electronics\"}[type]||\"Marketplace\"}","function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines & More...\",electronics:\"Electronics\"}[type]||\"Marketplace\"}");
-        html=html.replace('</body>','<script src="./home-notifications-v14.js?v=20261217-16"><\/script></body>');
+        html=html.replace('</body>','<script src="./home-notifications-v14.js?v=20261226-recovery-v23"><\/script></body>');
         html=html.replace('<html>','<html class="dbest-home-pending">');
         document.open();document.write(html);document.close();
         const loadAnalytics=()=>{const names=['platform-analytics-v1.js','owner-platform-analytics-v1.js'];const next=()=>{const name=names.shift();if(!name)return;const s=document.createElement('script');s.src='./'+name+'?v='+BUILD;s.onload=next;s.onerror=next;document.body.appendChild(s)};next()};
