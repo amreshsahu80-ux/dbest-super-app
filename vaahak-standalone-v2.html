@@ -207,7 +207,7 @@ async function loadStatus(force=false){
   const mi=el('menuIdentity');if(mi)mi.textContent=current.name||'Vaahak Partner';
   if(current.available&&current.owner_approval==='Approved')ensureGps();else stopGps();
   const job=pickOne(Array.isArray(d.jobs)?d.jobs:[]);
-  const sig=jobSignature(job);
+  const sig=job?jobSignature(job):JSON.stringify(['none',!!current.available,current.current_location_updated_at||'']);
   if(sig!==hostJobSig||(!job&&el('jobs')?.querySelector('button'))){renderJob(job);hostJobSig=sig}
   else if(job)currentJob=job;
   window.dispatchEvent(new Event('dbest-vaahak-status'));
