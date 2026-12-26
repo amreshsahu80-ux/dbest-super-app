@@ -175,9 +175,61 @@ async function autoConfirm(form,force=false){
   finally{entry.promise=null}
  })();return entry.promise;
 }
+// Saved addresses belong to the signed-in member. Every selection still requires a fresh delivery check.
+function mountSavedAddresses(form,field){
+ if(!form||!field||form.querySelector('[data-dbest-saved-addresses]'))return;
+ const box=document.createElement('div');box.dataset.dbestSavedAddresses='1';box.className='dbestSavedAddresses';
+ const heading=document.createElement('b');heading.textContent='Saved delivery addresses';
+ const list=document.createElement('div'),actions=document.createElement('div'),status=document.createElement('div');
+ status.setAttribute('role','status');status.className='dbestSavedAddressStatus';
+ actions.className='dbestSavedAddressActions';
+ const label=document.createElement('select');label.setAttribute('aria-label','Address label');
+ for(const name of ['Home','Work','Other']){const option=document.createElement('option');option.value=name;option.textContent=name;label.append(option)}
+ function button(text,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;return b}
+ let busy=false,requestId=0;
+ const token=()=>window.DBEST_MEMBER_LIVE?.getToken?.()||'';
+ async function call(body,session){
+  if(!session||!base||!apiKey)throw Error('Sign in to use saved addresses.');
+  const r=await fetch(base+'/functions/v1/dbest-member-delivery-addresses',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':session},body:JSON.stringify(body),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
+  const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok)throw Error(r.status===401?'Please sign in again to use saved addresses.':'Saved addresses are unavailable. Please retry.');
+  if(token()!==session||!box.isConnected)throw Error('Session changed. Reopen checkout.');
+  return d;
+ }
+ function draw(rows){
+  list.replaceChildren();
+  for(const row of rows){
+   const item=document.createElement('div');item.className='dbestSavedAddressRow';
+   const use=button((row.label||'Other')+' · '+row.address_text,()=>{
+    field.value=row.address_text;field.dispatchEvent(new Event('input',{bubbles:true}));
+    status.textContent='Address selected. Checking delivery location…';void autoConfirm(form,true);
+   });use.className='dbestSavedAddressUse';
+   const remove=button('Remove',async()=>{
+    if(busy||!window.confirm('Remove this saved delivery address?'))return;
+    busy=true;remove.disabled=true;const t=token();
+    try{await call({action:'delete',id:row.id},t);await reload(t,'Address removed.')}
+    catch(e){status.textContent=e.message}finally{busy=false;remove.disabled=false}
+   });remove.className='dbestSavedAddressRemove';
+   item.append(use,remove);list.append(item);
+  }
+ }
+ async function reload(t=token(),message=''){
+  const n=++requestId;status.textContent=message||'Loading saved addresses…';
+  try{const d=await call({action:'list'},t);if(n!==requestId)return;draw(d.addresses||[]);status.textContent=message||((d.addresses||[]).length?'Choose an address to use it.':'No saved addresses yet.');}
+  catch(e){if(n!==requestId)return;list.replaceChildren();status.textContent=e.message;status.append(' ',button('Retry',()=>reload()))}
+ }
+ const saveButton=button('Save this address',async()=>{
+  const address=field.value.trim(),t=token();if(address.length<12){status.textContent='Enter a complete delivery address first.';field.focus();return}
+  if(busy)return;busy=true;saveButton.disabled=true;status.textContent='Saving address…';
+  try{await call({action:'save',address,label:label.value},t);await reload(t,'Address saved for future deliveries.')}
+  catch(e){status.textContent=e.message}finally{busy=false;saveButton.disabled=false}
+ });
+ actions.append(label,saveButton);box.append(heading,list,actions,status);field.insertAdjacentElement('afterend',box);
+ void reload();
+}
 function mountCheckout(host){
  if(!host||host.querySelector('[data-dbest-delivery-picker]'))return;
  const form=host.closest('form'),field=form?.querySelector('textarea[name="address"]');if(!form||!field)return;
+ mountSavedAddresses(form,field);
  const p=document.createElement('div');p.dataset.dbestDeliveryPicker='1';p.className='dbestDeliveryPicker';
  p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Distance is calculated from the delivery address. If the landmark is not found, use your phone location when you are there, or set a pin.</small><div class="dbestAddressActions"><button type="button" data-search>Recalculate address</button><button type="button" data-gps>Use my location</button><button type="button" data-map>Set delivery pin</button></div><div data-results role="status"></div><div data-pin></div>';
  host.appendChild(p);field.maxLength=220;
@@ -218,7 +270,7 @@ function mountCheckout(host){
 function start(){
  if(!document.getElementById('dbestAddressPickerStyle')){
   const st=document.createElement('style');st.id='dbestAddressPickerStyle';st.textContent=
-   '.dbestDeliveryPicker{border:1px solid #dce4f1;border-radius:14px;padding:14px;margin:10px 0;background:#fff;color:#172b48;display:grid;gap:9px}.dbestDeliveryPicker label{display:grid;gap:5px;font-weight:600}.dbestDeliveryPicker input{width:100%!important;min-width:0;height:44px;padding:8px 12px;border:1px solid #cbd6e6;border-radius:10px}.dbestAddressCurrent,.dbestDeliveryPicker small{color:#52647d;font-size:13px;overflow-wrap:anywhere}.dbestAddressActions{display:flex;gap:8px;flex-wrap:wrap}.dbestAddressActions button,.dbestAddressResult{border:1px solid #c9d8ef;background:#eef4ff;color:#174ca5;border-radius:10px;padding:9px 12px;font-weight:650}.dbestAddressResult{display:block;width:100%;text-align:left;margin-top:5px;overflow-wrap:anywhere}#dbestOfferCheckout input[type=radio],#dbestOfferCheckout input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0 8px 0 0!important;vertical-align:middle;accent-color:#1761ff}#dbestOfferCheckout fieldset label{display:flex!important;align-items:center;gap:4px}';
+   '.dbestSavedAddresses{display:grid;gap:8px;margin:10px 0;color:#172b48}.dbestSavedAddressActions,.dbestSavedAddressRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dbestSavedAddresses button,.dbestSavedAddresses select{font:600 14px/1.35 system-ui;border:1px solid #c9d8ef;border-radius:10px;padding:9px 11px;background:#eef4ff;color:#174ca5}.dbestSavedAddressUse{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.dbestSavedAddressStatus{font-size:13px;color:#52647d}.dbestDeliveryPicker{border:1px solid #dce4f1;border-radius:14px;padding:14px;margin:10px 0;background:#fff;color:#172b48;display:grid;gap:9px}.dbestDeliveryPicker label{display:grid;gap:5px;font-weight:600}.dbestDeliveryPicker input{width:100%!important;min-width:0;height:44px;padding:8px 12px;border:1px solid #cbd6e6;border-radius:10px}.dbestAddressCurrent,.dbestDeliveryPicker small{color:#52647d;font-size:13px;overflow-wrap:anywhere}.dbestAddressActions{display:flex;gap:8px;flex-wrap:wrap}.dbestAddressActions button,.dbestAddressResult{border:1px solid #c9d8ef;background:#eef4ff;color:#174ca5;border-radius:10px;padding:9px 12px;font-weight:650}.dbestAddressResult{display:block;width:100%;text-align:left;margin-top:5px;overflow-wrap:anywhere}#dbestOfferCheckout input[type=radio],#dbestOfferCheckout input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0 8px 0 0!important;vertical-align:middle;accent-color:#1761ff}#dbestOfferCheckout fieldset label{display:flex!important;align-items:center;gap:4px}';
   document.head.appendChild(st);
  }
  let queued=false;const scan=()=>{queued=false;mount(document.getElementById('dbestBrowseDeliveryAddress'));mountCheckout(document.getElementById('dbestCheckoutDeliveryAddress'))};
