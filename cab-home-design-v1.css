@@ -17,10 +17,10 @@
 .cab6Page .cab6Wrap:has(.cab6HomeMap) > .cab6EntrySheet{position:relative!important;z-index:2;margin:-9px 0 0!important;padding:15px 15px 0!important;background:white!important;border:0!important;border-radius:23px 23px 0 0!important;box-shadow:none!important;max-width:none!important}
 .cab6Page .cab6EntrySheet:has(.cab6HomeDestination) .cab6EntryHandle{display:block!important;width:34px;height:4px;background:#c8cbd3;border-radius:8px;margin:0 auto 13px}
 .cab6Page .cab6EntrySheet:has(.cab6HomeDestination) :is(.cab6EntryHeading,.cab6Spark,.cab6Title,.cab6Sub,.cab6Tools){display:none!important}
-.cab6Page .cab6EntrySheet .cab6HomeDestination{position:relative!important;display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:0!important;margin:0 0 12px!important;padding:5px 8px 5px 12px!important;border:1px solid #d4dceb!important;border-radius:20px!important;background:#eef2fa!important;box-shadow:none!important;min-height:52px}
+.cab6Page .cab6EntrySheet .cab6HomeDestination{position:relative!important;display:grid!important;grid-template-columns:24px minmax(0,1fr) 38px!important;align-items:center!important;gap:6px 9px!important;margin:0 0 12px!important;padding:10px 12px!important;border:1px solid #d4dceb!important;border-radius:20px!important;background:#eef2fa!important;box-shadow:none!important;min-height:58px;box-sizing:border-box!important}
 .cab6Page .cab6EntrySheet .cab6HomeDestination :is(.cab6EntryLabel,.cab6RouteIcon){display:none!important}
-.cab6HomeSearchIcon{display:grid;place-items:center;flex:none;color:#566781;margin-right:9px}
-.cab6Page .cab6EntrySheet .cab6HomeDestination textarea{flex:1 1 0!important;width:0!important;min-width:0!important;height:34px!important;min-height:34px!important;max-height:34px!important;resize:none!important;padding:4px 0!important;border:0!important;outline:none!important;background:transparent!important;color:#152541!important;font:700 17px/1.4 system-ui,sans-serif!important;box-shadow:none!important}
+.cab6HomeSearchIcon{display:grid;place-items:center;color:#566781;margin:0}
+.cab6Page .cab6EntrySheet .cab6HomeDestination textarea{display:block!important;width:100%!important;min-width:0!important;height:auto;min-height:34px!important;max-height:120px!important;resize:none!important;box-sizing:border-box!important;padding:5px 0!important;border:0!important;outline:none!important;background:transparent!important;color:#152541!important;font:700 17px/1.4 system-ui,sans-serif!important;box-shadow:none!important;overflow-y:auto!important;overflow-wrap:anywhere;white-space:pre-wrap;field-sizing:content}
 .cab6Page .cab6EntrySheet .cab6HomeDestination textarea::placeholder{color:#52617a!important;opacity:1}
 .cab6HomeMic{width:38px;height:38px;border:0;border-radius:13px;background:#075df5;color:white;display:grid;place-items:center;flex:none;cursor:pointer}
 .cab6HomeMic.listening{background:#d63552}
@@ -80,8 +80,8 @@
 .cab6HomeBrand{display:none!important}
 .cab6Page .cab6HomeDestination .cab6HomeSearchIcon{order:0}
 .cab6Page .cab6HomeDestination #cab6D{order:1}
-.cab6Page .cab6HomeDestination .cab6HomeMic{order:2;margin-left:7px}
-.cab6Page .cab6HomeDestination :is(.cab6Suggest,.cab6DestSearchMode){order:3}
+.cab6Page .cab6HomeDestination .cab6HomeMic{order:2;margin:0}
+.cab6Page .cab6HomeDestination :is(.cab6Suggest,.cab6DestSearchMode){order:3;grid-column:1 / -1;min-width:0}
 .cab6HomeMapCanvas{height:clamp(165px,28vw,245px)}
 .cab6LocationPrompt{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;color:#52617a;font:500 13px/1.4 system-ui,sans-serif;padding:10px 0}
 .cab6LocationPrompt button{border:1px solid #b6ccef;border-radius:12px;padding:8px 12px;background:#eef4ff;color:#075df5;font-weight:700;white-space:nowrap}
