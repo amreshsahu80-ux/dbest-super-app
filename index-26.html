@@ -3911,7 +3911,7 @@ function installHomeConfigClient(){
     }finally{clearTimeout(timer)}
   }
   window.DBEST_GET_HOME_CONFIG=async function(){
-    try{return await request("/api/home-config",{method:"GET"})}
+    try{return await request("/api/runtime-config?mode=home-config",{method:"GET"})}
     catch(_){
       const key="sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox";
       return await request("https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/owner-control-live",{
