@@ -235,7 +235,32 @@ async function nearbyHandler(req,res){
  }
 }
 
+// Authenticated vendor catalogue relay. Tokens are forwarded only to the fixed vendor endpoint.
+async function vendorCatalogue(req,res){
+ res.setHeader('Cache-Control','private, no-store, max-age=0');
+ res.setHeader('X-Content-Type-Options','nosniff');
+ if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({error:'method_not_allowed'})}
+ const auth=String(req.headers?.authorization||'');
+ if(!/^Bearer [A-Za-z0-9._~-]{24,512}$/.test(auth))return res.status(401).json({error:'session_required'});
+ const endpoint=SAATHI_SUPABASE_URL+'/functions/v1/dbest-vendor-catalogue-offers';
+ let url=endpoint,body;
+ if(req.method==='GET'){
+  const page=Number(req.query?.page??0),mode=String(req.query?.catalogueMode||'discover'),category=String(req.query?.category||'');
+  if(!Number.isInteger(page)||page<0||page>100||!['mine','discover'].includes(mode)||category.length>80)return res.status(400).json({error:'invalid_request'});
+  const params=new URLSearchParams({page:String(page),mode});if(category)params.set('category',category);url+='?'+params;
+ }else{
+  if(req.headers?.origin){try{if(new URL(req.headers.origin).host!==req.headers.host)return res.status(403).json({error:'origin_denied'})}catch{return res.status(403).json({error:'origin_denied'})}}
+  try{body=typeof req.body==='string'?JSON.parse(req.body):req.body}catch{return res.status(400).json({error:'invalid_json'})}
+  if(!body||Array.isArray(body)||typeof body!=='object'||JSON.stringify(body).length>2048||Object.keys(body).some(k=>!['action','sku','selected','price','mrp','stock'].includes(k))||(body.action!==undefined&&body.action!=='select'))return res.status(400).json({error:'invalid_request'});
+ }
+ try{
+  const upstream=await fetch(url,{method:req.method,headers:{apikey:SAATHI_PUBLISHABLE_KEY,authorization:auth,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000),cache:'no-store'});
+  const data=await upstream.json();return res.status(upstream.status).json(data);
+ }catch{return res.status(503).json({error:'catalogue_temporarily_unavailable'})}
+}
+
 module.exports = async function handler(req, res) {
+  if (req.query && req.query.mode === 'vendor-catalogue') return vendorCatalogue(req,res);
   if (req.query && req.query.mode === 'marketplace-catalogue') return require('../lib/marketplace-catalogue.js')(req,res);
   if (req.query && req.query.mode === 'home-config') return homeConfig(req,res);
   if (req.query && req.query.mode === 'saathi-session') return saathiSessionHandler(req,res);
