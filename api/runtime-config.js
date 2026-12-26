@@ -1,36 +1,33 @@
-// Public, read-only home settings. No user session or credentials are forwarded.
-async function homeConfig(req, res) {
-  res.setHeader("Cache-Control", "no-store, max-age=0");
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
-    return res.status(405).json({ error: "method_not_allowed" });
-  }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5500);
-  try {
-    const key = SAATHI_PUBLISHABLE_KEY;
-    const upstream = await fetch(
-      "https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/owner-control-live",
-      {
-        method: "POST",
-        headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "get_home" }),
-        signal: controller.signal
-      }
-    );
-    if (!upstream.ok) throw new Error("upstream unavailable");
-    const home = await upstream.json();
-    if (!home || home.ok !== true || !Array.isArray(home.master?.modules) || !home.config) {
-      throw new Error("invalid upstream response");
-    }
-    return res.status(200).json({ ok: true, master: home.master, config: home.config });
-  } catch (_) {
-    return res.status(503).json({ error: "home_settings_unavailable" });
-  } finally {
-    clearTimeout(timeout);
-  }
-};
+// Public home settings only. Share concurrent upstream reads without caching snapshots.
+let homeConfigInFlight=null;
+function readPublicHomeConfig(){
+ if(homeConfigInFlight)return homeConfigInFlight;
+ const request=(async()=>{
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5500);
+  try{
+   const upstream=await fetch(SAATHI_SUPABASE_URL+'/functions/v1/owner-control-live',{
+    method:'POST',headers:{apikey:SAATHI_PUBLISHABLE_KEY,Authorization:'Bearer '+SAATHI_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({action:'get_home'}),signal:controller.signal,cache:'no-store'
+   });
+   if(!upstream.ok)throw Error('upstream_unavailable');
+   const home=await upstream.json(),control=home?.config?.serviceControl;
+   const sections=control?.__visibilityV2?.sections;
+   if(home?.ok!==true||!Array.isArray(home.master?.modules)||!home.master.modules.length||
+      !sections||typeof sections!=='object'||Array.isArray(sections))throw Error('invalid_home_settings');
+   return {ok:true,master:home.master,config:home.config};
+  }finally{clearTimeout(timer)}
+ })();
+ homeConfigInFlight=request.then(value=>{homeConfigInFlight=null;return value},error=>{homeConfigInFlight=null;throw error});
+ return homeConfigInFlight;
+}
+async function homeConfig(req,res){
+ res.setHeader('Cache-Control','no-store, max-age=0');
+ res.setHeader('Content-Type','application/json; charset=utf-8');
+ res.setHeader('X-Content-Type-Options','nosniff');
+ if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({error:'method_not_allowed'})}
+ try{return res.status(200).json(await readPublicHomeConfig())}
+ catch(_){res.setHeader('Retry-After','3');return res.status(503).json({error:'home_settings_unavailable'})}
+}
 
 const HOSTS=['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 const SAATHI_SUPABASE_URL='https://ydedmotbacnllkijzmvp.supabase.co';
