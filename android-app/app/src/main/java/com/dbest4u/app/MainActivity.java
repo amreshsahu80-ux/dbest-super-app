@@ -44,6 +44,8 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -72,6 +74,10 @@ public class MainActivity extends ComponentActivity {
     private static final int VOICE_PERMISSION_REQUEST = 1004;
     private static final int VOICE_RESULT_REQUEST = 1005;
     private WebView webView;
+    private FrameLayout rootLayout, webFailurePanel;
+    private String webLoadTarget = "";
+    private int webRetryCount, webNavigationGeneration;
+    private boolean webLoadFailed;
     private static final int NAVY = 0xFF10264B, BLUE = 0xFF1760FF, BG = 0xFFF5F7FC;
     private View partnerHome;
     private LinearLayout partnerHeader;
@@ -113,6 +119,7 @@ public class MainActivity extends ComponentActivity {
         bars.setAppearanceLightNavigationBars(true);
         webView = new WebView(this);
         FrameLayout root = new FrameLayout(this);
+        rootLayout = root;
         root.setBackgroundColor(Color.WHITE);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() |
@@ -147,8 +154,43 @@ public class MainActivity extends ComponentActivity {
         s.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null && isSecureDbest(Uri.parse(url))) {
+                    ++webNavigationGeneration;
+                    if (!url.equals(webLoadTarget)) {
+                        webLoadTarget = url;
+                        webRetryCount = 0;
+                        webLoadFailed = false;
+                        hideWebFailurePanel();
+                    }
+                }
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request.isForMainFrame() && isSecureDbest(request.getUrl())) {
+                    int code = error.getErrorCode();
+                    boolean transientError = code == ERROR_TIMEOUT || code == ERROR_CONNECT ||
+                            code == ERROR_HOST_LOOKUP || code == ERROR_IO || code == ERROR_UNKNOWN;
+                    handleWebLoadFailure(request, transientError);
+                }
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                super.onReceivedHttpError(view, request, response);
+                int status = response.getStatusCode();
+                if (request.isForMainFrame() && isSecureDbest(request.getUrl()) &&
+                        (status == 502 || status == 503 || status == 504)) {
+                    handleWebLoadFailure(request, true);
+                }
+            }
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (webLoadFailed) return;
+                if (url != null && isSecureDbest(Uri.parse(url))) {
+                    ++webNavigationGeneration;
+                    webRetryCount = 0;
+                    hideWebFailurePanel();
+                }
                 if (isPartner() && url != null && "https".equalsIgnoreCase(Uri.parse(url).getScheme()) && isDbest(Uri.parse(url))) {
                     if (clearPartnerHistory && !partnerHomeVisible) {
                         view.clearHistory();
@@ -276,6 +318,83 @@ public class MainActivity extends ComponentActivity {
     }
 
 
+    private void hideWebFailurePanel() {
+        if (webFailurePanel != null && rootLayout != null) {
+            rootLayout.removeView(webFailurePanel);
+            webFailurePanel = null;
+        }
+    }
+
+    private void resetWebFailure() {
+        ++webNavigationGeneration;
+        webLoadFailed = false;
+        webRetryCount = 0;
+        webLoadTarget = "";
+        hideWebFailurePanel();
+    }
+
+    private void retryWebPage(String target) {
+        if (isFinishing() || isDestroyed() || webView == null ||
+                !isSecureDbest(Uri.parse(target))) return;
+        webLoadFailed = false;
+        ++webNavigationGeneration;
+        webView.stopLoading();
+        webView.loadUrl(target);
+    }
+
+    private void handleWebLoadFailure(WebResourceRequest request, boolean transientError) {
+        if (rootLayout == null || isFinishing() || isDestroyed() || (isPartner() && partnerHomeVisible)) return;
+        String target = request.getUrl().toString();
+        boolean safeRetry = "GET".equalsIgnoreCase(request.getMethod());
+        if (!target.equals(webLoadTarget)) {
+            webLoadTarget = target;
+            webRetryCount = 0;
+        }
+        webLoadFailed = true;
+        int generation = ++webNavigationGeneration;
+        hideWebFailurePanel();
+        FrameLayout panel = new FrameLayout(this);
+        panel.setBackgroundColor(BG);
+        panel.setClickable(true);
+        LinearLayout card = column();
+        card.setPadding(dp(22), dp(24), dp(22), dp(24));
+        card.setBackground(bordered(Color.WHITE, 0xFFDCE5F3, 22));
+        card.addView(txt("DBest", 22, NAVY, true));
+        space(card, 10);
+        card.addView(txt("Unable to load this page", 19, NAVY, true));
+        space(card, 8);
+        card.addView(txt("Check your internet connection and try again. Your saved login is kept.", 14, 0xFF52647C, false));
+        space(card, 18);
+        if (safeRetry) {
+            Button retry = button("Retry", Color.WHITE, BLUE);
+            retry.setOnClickListener(v -> { webRetryCount = 0; retryWebPage(target); });
+            card.addView(retry, new LinearLayout.LayoutParams(-1, dp(48)));
+            space(card, 10);
+        }
+        Button back = button(isPartner() ? "Back to Partner Home" : "Back to Home", NAVY, 0xFFE7EDF8);
+        back.setOnClickListener(v -> {
+            resetWebFailure();
+            if (isPartner()) showPartnerHome();
+            else webView.loadUrl(HOME);
+        });
+        card.addView(back, new LinearLayout.LayoutParams(-1, dp(44)));
+        FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        cardParams.setMargins(dp(20), dp(12), dp(20), dp(12));
+        panel.addView(card, cardParams);
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(-1, -1);
+        if (isPartner() && partnerHeader != null && partnerHeader.getVisibility() == View.VISIBLE)
+            panelParams.topMargin = dp(48);
+        webFailurePanel = panel;
+        rootLayout.addView(panel, panelParams);
+        if (safeRetry && transientError && webRetryCount < 2) {
+            long delay = webRetryCount++ == 0 ? 2000L : 5000L;
+            webView.postDelayed(() -> {
+                if (webLoadFailed && generation == webNavigationGeneration && target.equals(webLoadTarget)
+                        && webFailurePanel == panel) retryWebPage(target);
+            }, delay);
+        }
+    }
+
     private boolean isPartner() { return PartnerRequestAlertService.partnerApp(this); }
 
     private boolean isPartnerLanding(Uri uri) {
@@ -310,6 +429,7 @@ public class MainActivity extends ComponentActivity {
         Uri target = Uri.parse(route.startsWith("/") && !route.startsWith("//")
                 ? "https://dbest4u.com" + route : route);
         if (!"https".equalsIgnoreCase(target.getScheme()) || !isDbest(target)) return;
+        resetWebFailure();
         partnerBootstrap = false;
         partnerHomeVisible = false;
         clearPartnerHistory = true;
@@ -326,6 +446,7 @@ public class MainActivity extends ComponentActivity {
 
     private void showPartnerHome() {
         if (!isPartner() || partnerHome == null) return;
+        resetWebFailure();
         partnerHomeVisible = true;
         partnerHome.setVisibility(View.VISIBLE);
         partnerHeader.setVisibility(View.GONE);
@@ -922,6 +1043,8 @@ public class MainActivity extends ComponentActivity {
         super.onPause();
     }
     @Override protected void onDestroy() {
+        ++webNavigationGeneration;
+        hideWebFailurePanel();
         offersHandler.removeCallbacks(advanceOffers);
         if (nativePush != null) nativePush.shutdown();
         if (audioPermissionRequest != null) { audioPermissionRequest.deny(); audioPermissionRequest = null; }
