@@ -1,3 +1,37 @@
+// Public, read-only home settings. No user session or credentials are forwarded.
+async function homeConfig(req, res) {
+  res.setHeader("Cache-Control", "no-store, max-age=0");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "method_not_allowed" });
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5500);
+  try {
+    const key = SAATHI_PUBLISHABLE_KEY;
+    const upstream = await fetch(
+      "https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/owner-control-live",
+      {
+        method: "POST",
+        headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "get_home" }),
+        signal: controller.signal
+      }
+    );
+    if (!upstream.ok) throw new Error("upstream unavailable");
+    const home = await upstream.json();
+    if (!home || home.ok !== true || !Array.isArray(home.master?.modules) || !home.config) {
+      throw new Error("invalid upstream response");
+    }
+    return res.status(200).json({ ok: true, master: home.master, config: home.config });
+  } catch (_) {
+    return res.status(503).json({ error: "home_settings_unavailable" });
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
 const HOSTS=['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 const SAATHI_SUPABASE_URL='https://ydedmotbacnllkijzmvp.supabase.co';
 const SAATHI_PUBLISHABLE_KEY=process.env.DBEST_SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_qWqQExdtL5ddWcK_yLCcNA__-ZUBtox';
@@ -205,6 +239,7 @@ async function nearbyHandler(req,res){
 }
 
 module.exports = async function handler(req, res) {
+  if (req.query && req.query.mode === 'home-config') return homeConfig(req,res);
   if (req.query && req.query.mode === 'saathi-session') return saathiSessionHandler(req,res);
   if (req.query && req.query.mode === 'saathi-assist') return saathiAssistHandler(req,res);
   if (req.query && req.query.mode === 'nearby') return nearbyHandler(req,res);
