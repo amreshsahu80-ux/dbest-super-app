@@ -43,7 +43,10 @@ Deno.serve(async(req:Request)=>{
    const email=emailOf(body.email),code=txt(body.code,12).replace(/\D/g,'');if(!validEmail(email)||!/^\d{6}$/.test(code))return json({error:'invalid_input'},400);
    const v=await verify(email,code,'register');if(!v.ok)return json({error:v.reason},401);const p=v.row.pending_payload||{},mobile=mobileOf(p.mobile),name=txt(p.name,180);let a=await findPartner(email);
    if(!a){const {data:mm}=await sb.from('partner_accounts_live').select('account_id').eq('mobile',mobile).limit(1);if(mm?.length)return json({error:'mobile_already_registered'},409);const row={account_id:accountId(),name,email,mobile,roles:['service_partner'],account_status:'Active',email_verified:true,updated_at:new Date().toISOString()};const {data,error}=await sb.from('partner_accounts_live').insert(row).select('*').maybeSingle();if(error)throw error;a=data}
-   await sb.from('partner_email_otp_live').delete().eq('email',email);const token=await makeSession(a);return json({ok:true,token,account:safeAccount(a)});
+   await sb.from('partner_email_otp_live').delete().eq('email',email);const {data:sp,error:spErr}=await sb.from('service_partner_profiles_live').select('approval_status,active,operational_hold,availability_preference').eq('member_id',a.account_id).maybeSingle();if(spErr)throw spErr;
+   if(sp?.approval_status==='Approved'&&sp.active&&!sp.operational_hold&&typeof sp.availability_preference==='boolean'){
+    const {error}=await sb.from('service_partner_profiles_live').update({availability_status:sp.availability_preference?'Available':'Offline',updated_at:new Date().toISOString()}).eq('member_id',a.account_id);if(error)throw error;
+   } const token=await makeSession(a);return json({ok:true,token,account:safeAccount(a)});
   }
 
   if(action==='login_request'){
@@ -51,7 +54,10 @@ Deno.serve(async(req:Request)=>{
   }
 
   if(action==='login_verify'){
-   const login=txt(body.login,220),code=txt(body.code,12).replace(/\D/g,'');if(!/^\d{6}$/.test(code))return json({error:'invalid_input'},400);const a=await findPartner(login);if(!a||a.account_status!=='Active')return json({error:'partner_account_not_found'},404);const v=await verify(emailOf(a.email),code,'login');if(!v.ok)return json({error:v.reason},401);await sb.from('partner_email_otp_live').delete().eq('email',emailOf(a.email));const token=await makeSession(a);return json({ok:true,token,account:safeAccount(a)});
+   const login=txt(body.login,220),code=txt(body.code,12).replace(/\D/g,'');if(!/^\d{6}$/.test(code))return json({error:'invalid_input'},400);const a=await findPartner(login);if(!a||a.account_status!=='Active')return json({error:'partner_account_not_found'},404);const v=await verify(emailOf(a.email),code,'login');if(!v.ok)return json({error:v.reason},401);await sb.from('partner_email_otp_live').delete().eq('email',emailOf(a.email));const {data:sp,error:spErr}=await sb.from('service_partner_profiles_live').select('approval_status,active,operational_hold,availability_preference').eq('member_id',a.account_id).maybeSingle();if(spErr)throw spErr;
+   if(sp?.approval_status==='Approved'&&sp.active&&!sp.operational_hold&&typeof sp.availability_preference==='boolean'){
+    const {error}=await sb.from('service_partner_profiles_live').update({availability_status:sp.availability_preference?'Available':'Offline',updated_at:new Date().toISOString()}).eq('member_id',a.account_id);if(error)throw error;
+   } const token=await makeSession(a);return json({ok:true,token,account:safeAccount(a)});
   }
 
   if(action==='agreement_status'){
@@ -75,7 +81,8 @@ Deno.serve(async(req:Request)=>{
     const {data:s,error:lookup}=await sb.from('partner_sessions_live').select('account_id').eq('token_hash',hash).gt('expires_at',now).maybeSingle();if(lookup)throw lookup;
     if(s){const {data:other,error:oe}=await sb.from('partner_sessions_live').select('token_hash').eq('account_id',s.account_id).neq('token_hash',hash).gt('expires_at',now).limit(1);if(oe)throw oe;
      const {data:members,error:me}=await sb.from('member_sessions_live').select('token_hash').eq('member_id',s.account_id).gt('expires_at',now).limit(1);if(me)throw me;
-     if(!other?.length&&!members?.length){const {error}=await sb.from('service_partner_profiles_live').update({availability_status:'Offline',updated_at:now}).eq('member_id',s.account_id).eq('availability_status','Available');if(error)throw error}}
+     if(!other?.length&&!members?.length){const {data:sp,error:spErr}=await sb.from('service_partner_profiles_live').select('availability_status,availability_preference').eq('member_id',s.account_id).maybeSingle();if(spErr)throw spErr;
+      if(sp){const {error}=await sb.from('service_partner_profiles_live').update({availability_preference:sp.availability_preference??(sp.availability_status==='Available'),availability_status:'Offline',updated_at:now}).eq('member_id',s.account_id).eq('availability_status','Available');if(error)throw error}}}
     const {error}=await sb.from('partner_sessions_live').delete().eq('token_hash',hash);if(error)throw error}return json({ok:true});
   }
   return json({error:'unknown_action'},400);

@@ -52,7 +52,7 @@ Deno.serve(async(req:Request)=>{
    if(p.approval_status!=='Approved'||!p.active)return json({error:'owner_approval_required'},403);
    if(p.operational_hold)return json({error:'super_admin_operational_hold',reason:p.operational_hold_reason||'Operational review'},403);
    const status=txt(body.status,20)==='Available'?'Available':'Offline', now=new Date().toISOString();
-   const patch:any={availability_status:status,radius_km:Math.max(1,Math.min(100,Number(body.radiusKm||p.radius_km||10))),updated_at:now};
+   const patch:any={availability_status:status,availability_preference:status==='Available',radius_km:Math.max(1,Math.min(100,Number(body.radiusKm||p.radius_km||10))),updated_at:now};
    if(num(body.lat)!=null&&num(body.lng)!=null){patch.lat=num(body.lat);patch.lng=num(body.lng);patch.location_accuracy_m=num(body.accuracy);patch.location_updated_at=now}
    const {data,error}=await sb.from('service_partner_profiles_live').update(patch).eq('member_id',actor.id).select('*').maybeSingle(); if(error)throw error;
    return json({ok:true,partner:data});
@@ -118,7 +118,7 @@ Deno.serve(async(req:Request)=>{
    const approved=approval==='Approved';
    if(approved&&!override&&!prior.agreementPartnerSigned)return json({error:'service_partner_agreement_required'},409);
    if(approved&&!override&&!prior.agreementOwnerSigned)return json({error:'service_partner_owner_signature_required'},409);
-   const now=new Date().toISOString();const availability=approved&&!p.operational_hold?(p.approval_status==='Approved'?p.availability_status:'Available'):'Offline';
+   const now=new Date().toISOString();const availability=approved&&!p.operational_hold?((p.availability_preference??(p.approval_status==='Approved'?p.availability_status==='Available':true))?'Available':'Offline'):'Offline';
    const {data,error}=await sb.from('service_partner_profiles_live').update({approval_status:approved?'Approved':'Rejected',active:approved,availability_status:availability,updated_at:now}).eq('member_id',p.member_id).select('*').maybeSingle(); if(error)throw error;if(approved&&override&&data?.mobile){const m=String(data.mobile||'').replace(/\D/g,'');await sb.from('whatsapp_contact_preferences').upsert({recipient_type:'Service Partner',recipient_id:data.member_id,mobile_e164:m.length===10?'91'+m:m,opted_in:true,opt_in_source:'DBest Owner-assisted onboarding consent',opt_in_at:now,opted_out_at:null,transactional_enabled:true,marketing_enabled:false,updated_at:now},{onConflict:'recipient_type,recipient_id'});}
    if(p.registration_transaction_id){const fullySigned=!!prior.agreementPartnerSigned&&!!prior.agreementOwnerSigned;const meta={...prior,flow:'service_partner_registration',approvalStatus:approved?'Approved':'Rejected',approvedBy:'Owner',approvedByEmail:owner,approvedAt:now,ownerOverride:approved&&override,ownerOverrideReason:override?txt(body.overrideReason||'Owner reviewed registration and applied manual override',500):null,agreementStatus:fullySigned?(override?'Fully Signed / Owner Override Approved':'Fully Signed / Owner Approved'):(override?'Agreement Bypassed by Owner Override':'Not Fully Signed')};await sb.from('transactions').update({payment_status:approved?'Approved':'Rejected',updated_at:now,metadata:meta}).eq('transaction_id',p.registration_transaction_id)}
    return json({ok:true,partner:data,approvedBy:owner,overrideApplied:approved&&override});
