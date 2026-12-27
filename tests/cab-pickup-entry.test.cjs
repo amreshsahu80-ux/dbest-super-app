@@ -33,3 +33,12 @@ test('entry map waits for a real pickup',()=>{
  const map=src.slice(src.indexOf('async function renderEntryMap('),src.indexOf('const CAB_DESTINATION_NEARBY_KM'));
  assert.ok(map.includes('if(!pos)'));assert.ok(map.includes('.setView([pos.lat,pos.lng],14)'));assert.ok(!map.includes('[22.5,80]'));
 });
+
+test('entry shows a loading state and map failures have a retry',()=>{
+ const entry=fs.readFileSync(require('node:path').join(__dirname,'../cab-entry-capture-final-v1.js'),'utf8');
+ assert.ok(entry.includes('Opening Cab Bookings'));
+ assert.ok(entry.includes('Cab component could not load'));
+ assert.ok(src.includes("tiles.on('tileload'"));
+ assert.ok(src.includes("b.textContent='Retry map'"));
+ assert.ok(src.includes("if(hasTile)hideEntryMapStatus(el)"));
+});

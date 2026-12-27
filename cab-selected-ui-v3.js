@@ -558,7 +558,10 @@ async function initSearchProvider(){
 }
 async function initLeaflet(){
  if(window.L)return window.L;if(leafletPromise)return leafletPromise;
- loadCss('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','cab6-leaflet-css');leafletPromise=loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js','cab6-leaflet').then(()=>window.L);return leafletPromise
+ loadCss('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','cab6-leaflet-css');
+ leafletPromise=Promise.race([loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js','cab6-leaflet'),new Promise((_,reject)=>setTimeout(()=>reject(Error('map_load_timeout')),8000))])
+  .then(()=>{if(!window.L)throw Error('map_unavailable');return window.L})
+  .catch(e=>{leafletPromise=null;const tag=$('cab6-leaflet');if(tag&&!window.L)tag.remove();throw e});return leafletPromise
 }
 let cabReverseGoogleStatus='not_checked';
 function cabGoogleStatusMessage(){
@@ -880,33 +883,47 @@ async function useGps(noisy){
    highDone=true;void accept(p);
  },e=>{highDone=true;finishFailure(e)},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 }
+function entryMapStatus(el,message,retry=false){
+ const host=el.parentElement;if(!host)return;
+ let box=host.querySelector('.cab6MapStatus');
+ if(!box){box=document.createElement('div');box.className='cab6MapStatus';box.setAttribute('role','status');host.appendChild(box)}
+ box.replaceChildren();box.style.cssText='position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:42px 12px 8px;text-align:center;background:linear-gradient(140deg,#e9f2ff,#f1f6fa);color:#355578;font:600 13px system-ui';
+ const text=document.createElement('span');text.textContent=message;box.appendChild(text);
+ if(retry){const b=document.createElement('button');b.type='button';b.textContent='Retry map';b.style.cssText='border:1px solid #b8cae1;background:white;color:#184b86;border-radius:14px;padding:4px 12px;font:600 12px system-ui';b.onclick=()=>renderEntryMap();box.appendChild(b)}
+}
+function hideEntryMapStatus(el){const box=el.parentElement?.querySelector('.cab6MapStatus');if(box)box.remove()}
 async function renderEntryMap(){
  const request=++entryMapSeq,el=$('cab6EntryMap');if(!el)return;
- let pos=cabOrigin();
- // Never present a country-wide map as the customer's pickup.
+ const pos=cabOrigin();
  if(!pos){
   if(S.entryMap){try{S.entryMap.remove()}catch(e){}S.entryMap=null}
   el.replaceChildren();
-  const prompt=document.createElement('div');
-  prompt.setAttribute('role','status');
-  prompt.style.cssText='height:100%;display:grid;place-items:center;text-align:center;padding:48px 14px 12px;color:#355578;background:linear-gradient(140deg,#e9f2ff,#f1f6fa);font:600 14px system-ui';
-  prompt.textContent=pickupGpsPending?'Finding your pickup location…':'Choose a pickup location to show the map.';
-  el.appendChild(prompt);return;
+  entryMapStatus(el,pickupGpsPending?'Finding your pickup location…':'Choose a pickup location to show the map.');
+  return;
  }
+ entryMapStatus(el,'Loading pickup map…');
  try{
   const L=await initLeaflet();if(request!==entryMapSeq||!el.isConnected)return;
   if(S.entryMap){try{S.entryMap.remove()}catch(e){}S.entryMap=null}
   el.innerHTML='';
   const map=L.map(el,{zoomControl:false,attributionControl:true,preferCanvas:true,scrollWheelZoom:false}).setView([pos.lat,pos.lng],14);
   S.entryMap=map;
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
-  if(pos){
-   map.panBy([0,-18],{animate:false});
-   const pin=L.divIcon({className:'',html:'<span class="cab6HomePin"></span>',iconSize:[26,26],iconAnchor:[13,25]});
-   L.marker([pos.lat,pos.lng],{icon:pin,interactive:false}).addTo(map);
-  }
+  const tiles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+  let loaded=false,hasTile=false;
+  tiles.on('tileload',()=>{hasTile=true});
+  const timeout=setTimeout(()=>{
+   if(!loaded&&request===entryMapSeq&&el.isConnected)entryMapStatus(el,'Map is temporarily unavailable. Pickup can still be selected.',true);
+  },8000);
+  tiles.on('load',()=>{loaded=true;clearTimeout(timeout);if(request!==entryMapSeq||!el.isConnected)return;if(hasTile)hideEntryMapStatus(el);else entryMapStatus(el,'Map is temporarily unavailable. Pickup can still be selected.',true)});
+  tiles.addTo(map);
+  map.panBy([0,-18],{animate:false});
+  const pin=L.divIcon({className:'',html:'<span class="cab6HomePin"></span>',iconSize:[26,26],iconAnchor:[13,25]});
+  L.marker([pos.lat,pos.lng],{icon:pin,interactive:false}).addTo(map);
   setTimeout(()=>{if(S.entryMap===map)map.invalidateSize()},120);
- }catch(e){console.warn('Cab home map unavailable',e)}
+ }catch(e){
+  if(request===entryMapSeq&&el.isConnected)entryMapStatus(el,'Map is temporarily unavailable. Pickup can still be selected.',true);
+  console.warn('Cab home map unavailable',e)
+ }
 }
 const CAB_DESTINATION_NEARBY_KM=500;
 let cabDestinationSession=null;
