@@ -43,7 +43,7 @@ let pickupGpsSeq=0,pickupUserRevision=0,pickupGpsPending=false,entryMapSeq=0;
 function pickupStatus(message,warn=false){
  const el=document.getElementById('cab6PickupGpsStatus');if(!el)return;
  const live=S.p?.source==='device-gps';
- if(warn){el.textContent=/denied|allow|settings/i.test(message)?'Allow location access or enter pickup manually.':'Location could not be confirmed. Retry or enter pickup.';el.hidden=false;el.style.color='#87551c';return}
+ if(warn){el.textContent=message||'Location could not be confirmed. Retry or enter pickup.';el.hidden=false;el.style.color='#87551c';return}
  const locating=/locating|finding current gps/i.test(message);
  const text=warn&&!live?'Choose pickup or retry location':live?'● Live location':locating?'Finding live location…':'';if(el.textContent!==text)el.textContent=text;
  el.hidden=!el.textContent;
@@ -417,6 +417,8 @@ function open(restore=false){
  const saathiParams=pendingGenie?new URLSearchParams(pendingGenie):new URLSearchParams(location.search);
  const saathiDraft=!restore&&saathiParams.get('saathiFindRides')==='1'?(window.rideDraft||{}):null;
  S.route=null;
+ // A new booking must not inherit a pickup from an earlier trip.
+ if(!restore&&!saathiDraft){S.p=null;S.d=null;S.stops=[];S.pickupNote='';S.destinationScope='nearby';S.tripType='oneway';S.mode='ride';S.schedule='now';S.scheduledAt='';S.rider='self';S.nightHalt=false;}
  // Closing/reopening the Cab screen invalidates old GPS callbacks.
  pickupGpsSeq++;
  screen(`<div class="cab6Search cab6EntrySheet"><div class="cab6Spark">✦</div><h1 class="cab6Title">Enter Your Destination</h1><p class="cab6Sub">Choose pickup, destination and ride preference.</p><div class="cab6EntryHandle"></div><div class="cab6EntryHeading"><b>Book a ride</b></div><div class="cab6RouteInputs"><div class="cab6Field pick"><span class="cab6RouteIcon pickupIcon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></span><label class="cab6EntryLabel" for="cab6P">Pickup</label><textarea id="cab6P" rows="1" autocomplete="off" placeholder="Enter pickup location"></textarea><button type="button" id="cab6EntryLocate" class="cab6LocateButton" aria-label="Use my live location" title="Use my live location"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button><div id="cab6PS" class="cab6Suggest"></div><small id="cab6PickupGpsStatus" role="status" aria-live="polite">Finding live location…</small><div class="cab6PickupNoteRow"><button type="button" id="cab6NoteToggle" aria-expanded="false">＋ Add landmark</button><input type="text" id="cab6PickupNote" maxlength="160" autocomplete="off" placeholder="Building, house number or landmark" aria-label="Additional pickup address details" hidden></div></div><div id="cab6DropWrap" class="cab6Field drop"><span class="cab6RouteIcon destinationIcon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><label class="cab6EntryLabel" for="cab6D">Destination</label><textarea id="cab6D" rows="1" autocomplete="off" placeholder="Where are you going?"></textarea><div id="cab6DS" class="cab6Suggest"></div><div class="cab6DestSearchMode"><span id="cab6DestScopeLabel">Nearby search</span><button type="button" id="cab6DestScope" aria-label="Change destination search area">Search all India</button></div></div></div><div id="cab6Stops" class="cab6Stops"></div><div class="cab6StopBar"><button type="button" id="cab6AddStop" class="cab6AddStop">＋ Add Stop</button></div><div class="cab6TripType"><button type="button" class="on" data-trip="oneway">One Way</button><button type="button" data-trip="roundtrip">2 Way</button><button type="button" data-trip="carpool">Car Pool</button></div><div id="cab6RoundNote" class="cab6RoundNote"><b>Same vehicle for onward + return</b><br>Sedan ₹15/km • SUV ₹18/km • Tolls extra<br><label><input type="checkbox" id="cab6NightHalt"> Night halt: Sedan ₹1,000 / SUV ₹1,500</label></div><div id="cab6PoolBox" class="cab6PoolBox"><div class="cab6PoolNote"><b>Scheduled shared ride</b><br>Request seats on the same route. Co-passenger mobile numbers stay private.</div><div class="cab6PoolGrid"><div class="cab6Field"><select id="cab6PoolSeats"><option value="1">1 Seat</option><option value="2">2 Seats</option><option value="3">3 Seats</option><option value="4">4 Seats</option><option value="5">5 Seats</option></select></div><div class="cab6Field"><select id="cab6PoolVehicle"><option value="Any">Sedan / SUV</option><option value="Sedan">Sedan</option><option value="SUV">SUV</option></select></div></div><div class="cab6Field"><input id="cab6PoolName" placeholder="Passenger name"></div><div class="cab6Field"><input id="cab6PoolMobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div></div><div class="cab6Tools"><button type="button" class="gps" id="cab6Gps">◎ Current location</button><button type="button" id="cab6Swap">⇅</button></div><div class="cab6Quick"><button type="button" id="cab6Tour"><span>🚐</span>Tour Cab</button><button type="button" data-q="schedule"><span>🗓</span>Schedule Later</button><button type="button" data-q="other"><span>👥</span>Book for Someone Else</button></div><div id="cab6Schedule" class="cab6Extra"><div class="cab6Field"><input id="cab6At" type="datetime-local" min="${minLocal()}" max="${maxLocal()}"></div></div><div id="cab6Other" class="cab6Extra"><div class="cab6Field"><input id="cab6Name" placeholder="Rider name"></div><div class="cab6Field"><input id="cab6Mobile" inputmode="numeric" maxlength="10" placeholder="10-digit mobile"></div><div class="cab6Field"><input id="cab6Email" type="email" placeholder="Rider email for invoice"></div></div><div id="cab6Rental" class="cab6Extra"><div class="cab6Field"><select id="cab6RentalPkg"><option value="1|10">1 Hour / 10 km</option><option value="2|20" selected>2 Hours / 20 km</option><option value="4|40">4 Hours / 40 km</option><option value="8|80">8 Hours / 80 km</option><option value="12|120">12 Hours / 120 km</option></select></div></div><button type="button" id="cab6Go" class="cab6Go">Search Rides</button></div><div id="cab6Nearby" class="cab6Nearby"><div class="cab6NearbyHead"><b>Popular near you</b><small>Based on your pickup area</small></div><div id="cab6NearbyRail" class="cab6NearbyRail"><div class="cab6Place loading">Finding nearby places…</div></div></div>`);
@@ -805,7 +807,9 @@ async function useGps(noisy){
  }
  pickupGpsPending=true;
  pickupStatus('Finding current GPS position…');
- navigator.geolocation.getCurrentPosition(async p=>{
+ void renderEntryMap();
+ let bestAccuracy=Infinity,fastDone=false,highDone=false,lastError=null;
+ const accept=async p=>{
    if(request!==pickupGpsSeq||revision!==pickupUserRevision||!input?.isConnected)return;
    pickupGpsPending=false;
    const lat=Number(p.coords.latitude),lng=Number(p.coords.longitude);
@@ -814,12 +818,15 @@ async function useGps(noisy){
      pickupStatus('GPS returned invalid coordinates. Choose pickup manually.',true);
      return;
    }
+   if(Number.isFinite(accuracy)&&accuracy>0&&accuracy>bestAccuracy)return;
+   if(Number.isFinite(accuracy)&&accuracy>0)bestAccuracy=accuracy;
    // Fresh physical coordinates are the source of truth for routing even if
    // reverse geocoding produces a nearby landmark or street.
    const fallback='Current location ('+lat.toFixed(5)+', '+lng.toFixed(5)+')';
    const lowAccuracy=!Number.isFinite(accuracy)||accuracy>100;
    S.p={lat,lng,label:fallback,accuracy,timestamp:p.timestamp||Date.now(),source:'device-gps'};
    input.value=fallback;
+   updateCabHome();
    pickupStatus('GPS located ('+gpsAccuracyText(accuracy)+'). Finding street address…'+(lowAccuracy?' Confirm the pickup pin if needed.':''),
         lowAccuracy);
    loadNearbyPlaces(lat,lng).catch(e=>console.warn('Nearby lookup failed',e));
@@ -838,6 +845,7 @@ async function useGps(noisy){
      if(S.p&&S.p.lat===lat&&S.p.lng===lng&&S.p.source==='device-gps'){
        S.p.label=label;
        if(input.value===fallback||!input.value.trim())input.value=label;
+       updateCabHome();
        pickupStatus('GPS '+gpsAccuracyText(accuracy)+(googleAddress?' · Google road/address':label===fallback?' · '+cabGoogleStatusMessage():' · '+cabGoogleStatusMessage()+' · Approximate address (fallback)')+
          (lowAccuracy?' · Location may be approximate.':' · Address may differ from actual road.'),lowAccuracy||!googleAddress);
      }
@@ -846,8 +854,9 @@ async function useGps(noisy){
      if(request===pickupGpsSeq&&revision===pickupUserRevision)
        pickupStatus('GPS '+gpsAccuracyText(accuracy)+' · Address unavailable. Confirm pickup manually.',true);
    }
- },e=>{
-   if(request!==pickupGpsSeq||revision!==pickupUserRevision)return;
+ };
+ const failed=e=>{
+   if(request!==pickupGpsSeq||revision!==pickupUserRevision||!input?.isConnected)return;
    pickupGpsPending=false;
    const rail=$('cab6NearbyRail');
    if(rail?.querySelector('.cab6Place.loading')){
@@ -856,17 +865,39 @@ async function useGps(noisy){
    }
    const message=pickupLocationError(e);pickupStatus(message,true);
    if(noisy)say(message);
+   renderEntryMap();
    console.warn('DBest pickup GPS unavailable',e?.code);
- },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+ };
+ const finishFailure=e=>{
+   lastError=e||lastError;
+   if(fastDone&&highDone&&bestAccuracy===Infinity)failed(lastError);
+ };
+ // A recent device fix can center the map immediately. A precise fix follows.
+ navigator.geolocation.getCurrentPosition(p=>{
+   fastDone=true;if(!highDone)void accept(p);
+ },e=>{fastDone=true;finishFailure(e)},{enableHighAccuracy:false,timeout:5000,maximumAge:60000});
+ navigator.geolocation.getCurrentPosition(p=>{
+   highDone=true;void accept(p);
+ },e=>{highDone=true;finishFailure(e)},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 }
 async function renderEntryMap(){
  const request=++entryMapSeq,el=$('cab6EntryMap');if(!el)return;
  let pos=cabOrigin();
+ // Never present a country-wide map as the customer's pickup.
+ if(!pos){
+  if(S.entryMap){try{S.entryMap.remove()}catch(e){}S.entryMap=null}
+  el.replaceChildren();
+  const prompt=document.createElement('div');
+  prompt.setAttribute('role','status');
+  prompt.style.cssText='height:100%;display:grid;place-items:center;text-align:center;padding:48px 14px 12px;color:#355578;background:linear-gradient(140deg,#e9f2ff,#f1f6fa);font:600 14px system-ui';
+  prompt.textContent=pickupGpsPending?'Finding your pickup location…':'Choose a pickup location to show the map.';
+  el.appendChild(prompt);return;
+ }
  try{
   const L=await initLeaflet();if(request!==entryMapSeq||!el.isConnected)return;
   if(S.entryMap){try{S.entryMap.remove()}catch(e){}S.entryMap=null}
   el.innerHTML='';
-  const map=L.map(el,{zoomControl:false,attributionControl:true,preferCanvas:true,scrollWheelZoom:false}).setView(pos?[pos.lat,pos.lng]:[22.5,80],pos?14:5);
+  const map=L.map(el,{zoomControl:false,attributionControl:true,preferCanvas:true,scrollWheelZoom:false}).setView([pos.lat,pos.lng],14);
   S.entryMap=map;
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
   if(pos){
