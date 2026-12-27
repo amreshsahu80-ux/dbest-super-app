@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const V='20261227-cab-pickup-map-v7';
+const V='20261227-cab-transition-v8';
 if(window.DBEST_CAB_ENTRY_CAPTURE?.version===V)return;
-const ASSET_V='20261227-cab-pickup-map-v7';
+const ASSET_V='20261227-cab-transition-v8';
 let opening=false,ensurePromise=null;
 
 function preload(src){
@@ -20,9 +20,15 @@ function scheduleWarm(){
   else setTimeout(warm,2500)
 }
 function load(src,attr){return new Promise((resolve,reject)=>{
-  let s=document.querySelector('script['+attr+']');
-  if(s){if(s.dataset.loaded==='1')return resolve();s.addEventListener('load',resolve,{once:true});s.addEventListener('error',reject,{once:true});return}
-  s=document.createElement('script');s.src=src;s.async=true;s.setAttribute(attr,'1');s.onload=()=>{s.dataset.loaded='1';resolve()};s.onerror=reject;(document.body||document.documentElement).appendChild(s)
+  let s=document.querySelector('script['+attr+']'),created=false;
+  if(s?.dataset.loaded==='1')return resolve();
+  if(!s){s=document.createElement('script');s.src=src;s.async=true;s.setAttribute(attr,'1');created=true}
+  let timer;
+  const cleanup=()=>{clearTimeout(timer);s.removeEventListener('load',ok);s.removeEventListener('error',bad)};
+  const ok=()=>{cleanup();s.dataset.loaded='1';resolve()};
+  const bad=()=>{cleanup();s.remove();reject(Error('Cab component could not load'))};
+  s.addEventListener('load',ok,{once:true});s.addEventListener('error',bad,{once:true});timer=setTimeout(bad,10000);
+  if(created)(document.body||document.documentElement).appendChild(s);
 })}
 async function ensureApproved(){
   const ready=window.DBEST_CAB_SELECTED_UI;
@@ -42,8 +48,15 @@ function optimizeImages(){
 }
 async function openApproved(){
   if(opening)return;opening=true;
+  let overlay=null;
+  const loading=setTimeout(()=>{
+    overlay=document.createElement('div');overlay.setAttribute('role','status');overlay.setAttribute('aria-live','polite');
+    overlay.style.cssText='position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#f3f7fc;color:#1b3d69;font:700 16px system-ui';
+    overlay.textContent='Opening Cab Bookings…';document.body.appendChild(overlay);
+  },120);
+  let deadline;
   try{
-    const u=await ensureApproved();
+    const u=await Promise.race([ensureApproved(),new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('Cab loading timed out')),22000)})]);
     if(u&&typeof u.open==='function'){
       window.DBEST_ACTIVE_CAB_VERSION='SELECTED_REALMAP_CARPOOL_V1';
       u.open();requestAnimationFrame(optimizeImages);return
@@ -52,7 +65,7 @@ async function openApproved(){
   }catch(e){
     console.error('DBest Cab entry',e);
     try{typeof toast==='function'?toast('Cab booking could not open. Please retry.'):alert('Cab booking could not open. Please retry.')}catch(_){ }
-  }finally{setTimeout(()=>{opening=false},80)}
+  }finally{clearTimeout(deadline);clearTimeout(loading);overlay?.remove();setTimeout(()=>{opening=false},80)}
 }
 function isCabEntry(el){
   if(!el)return false;const b=el.closest?.('button,a,[role="button"]');if(!b)return false;
