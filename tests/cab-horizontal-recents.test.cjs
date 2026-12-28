@@ -13,5 +13,5 @@ test('Cab saved places use a horizontal rail with selection and favorite control
   assert.match(css,/\.cab6RecentRail\{[^}]*overflow-x:auto/);
 });
 test('Cab entry map has responsive extra space',()=>{
-  assert.match(css,/\.cab6HomeMap \.cab6HomeMapCanvas\{[^}]*height:clamp\(205px,34dvh,340px\)/);
+  assert.match(css,/\.cab6HomeMap\) \.cab6HomeMapCanvas\{[^}]*height:clamp\(205px,34dvh,340px\)/);
 });
