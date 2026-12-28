@@ -38,6 +38,7 @@ function browseStatus(message,retry=false){
 function browseLocation(force=false){
  const host=browseHost();if(!host)return;
  const x=current();
+ if(!force&&x.source==='delivery_address'&&x.proof&&Number(x.proofExpiresAt)>Date.now()){browseStatus('');return}
  if(!force&&x.source==='device'&&Number.isFinite(x.lat)&&Number.isFinite(x.lng)&&Date.now()-Number(x.timestamp||0)<300000){
   browseStatus('');return;
  }
