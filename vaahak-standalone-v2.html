@@ -171,9 +171,9 @@ function renderJob(j){
  currentJob=j||null;hostJobSig='';const host=el('jobs');if(!host)return;
  if(!j){
    host.className='empty';
-   const stamp=Date.parse(current?.current_location_updated_at||''),fresh=Number.isFinite(stamp)&&Date.now()-stamp<180000;
-   host.textContent=!current?.available?'You are offline. Go online to receive nearby requests.':fresh?'You are online. Nearby requests will appear here.':'Online · Location is waiting to sync. Enable device location and allow DBest location access.';
-   if(current?.available&&!fresh){const retry=document.createElement('button');retry.type='button';retry.className='btn soft';retry.textContent='Sync location';retry.style.cssText='display:block;margin:10px auto 0';retry.onclick=async()=>{retry.disabled=true;const ok=await refreshDispatchLocation();if(ok)loadStatus(true);else{retry.disabled=false;note('Location could not sync. Check device permissions and GPS.',false)}};host.appendChild(retry)}
+   const fresh=locationIsFresh(current);
+   host.textContent=!current?.available?'You are offline. Go online to receive nearby requests.':fresh?'You are online. Nearby requests will appear here.':(locationSyncError||'Online · Waiting for location sync.');
+   if(current?.available&&!fresh){const retry=document.createElement('button');retry.type='button';retry.className='btn soft';retry.textContent='Sync location';retry.style.cssText='display:block;margin:10px auto 0';retry.onclick=async()=>{retry.disabled=true;const ok=await refreshDispatchLocation(true);if(ok)loadStatus(true);else{retry.disabled=false;note(locationSyncError||'Location could not sync. Please retry.',false)}};host.appendChild(retry)}
    return
  }
  const assigned=!!(current&&String(j.assigned_partner_id)===String(current.id));const delivery=j.kind==='delivery';
@@ -213,7 +213,43 @@ function loadLeaflet(){
 }
 function renderMap(j){if(typeof L==='undefined'){void loadLeaflet().then(()=>{if(currentJob&&String(currentJob.id)===String(j.id))renderMap(currentJob)}).catch(()=>{const mapHost=el('rideMap');if(mapHost)mapHost.textContent='Map unavailable. Check your connection and reopen the job.'});return}const x=el('rideMap');if(!x)return;const jid=String(j.id||'');if(rideMapInstance&&(rideMapJobId!==jid||rideMapInstance.getContainer()!==x)){try{rideMapInstance.remove()}catch(_){}rideMapInstance=null;pickupMarker=dropMarker=driverMarker=rideRouteLine=null}if(!rideMapInstance){rideMapInstance=L.map(x,{zoomControl:true,scrollWheelZoom:false});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(rideMapInstance);rideMapJobId=jid}const pts=[],routePts=[];if(finite(j.pickup_lat)&&finite(j.pickup_lng)){const p=[Number(j.pickup_lat),Number(j.pickup_lng)];if(pickupMarker)pickupMarker.setLatLng(p);else pickupMarker=L.marker(p).addTo(rideMapInstance).bindPopup('Pickup');pts.push(p);routePts.push(p)}if(finite(j.drop_lat)&&finite(j.drop_lng)){const p=[Number(j.drop_lat),Number(j.drop_lng)];if(dropMarker)dropMarker.setLatLng(p);else dropMarker=L.marker(p).addTo(rideMapInstance).bindPopup('Destination');pts.push(p);routePts.push(p)}if(finite(j.driver_lat)&&finite(j.driver_lng)){const p=[Number(j.driver_lat),Number(j.driver_lng)];if(driverMarker)driverMarker.setLatLng(p);else driverMarker=L.circleMarker(p,{radius:9,color:'#1456d8',fillColor:'#2878ff',fillOpacity:1,weight:3}).addTo(rideMapInstance).bindPopup('Vaahak live location');pts.push(p)}if(rideRouteLine){rideMapInstance.removeLayer(rideRouteLine);rideRouteLine=null}if(routePts.length===2)rideRouteLine=L.polyline(routePts,{color:'#1765ff',weight:5,opacity:.8}).addTo(rideMapInstance);if(pts.length)rideMapInstance.fitBounds(pts,{padding:[24,24],maxZoom:16});else rideMapInstance.setView([22.5,85.8],7);setTimeout(()=>rideMapInstance&&rideMapInstance.invalidateSize(),100)}
 function updateDriverMap(lat,lng){if(!rideMapInstance||!Number.isFinite(Number(lat))||!Number.isFinite(Number(lng)))return;const p=[Number(lat),Number(lng)];if(driverMarker)driverMarker.setLatLng(p);else driverMarker=L.circleMarker(p,{radius:9,color:'#1456d8',fillColor:'#2878ff',fillOpacity:1,weight:3}).addTo(rideMapInstance).bindPopup('Vaahak live location')}
-async function refreshDispatchLocation(){if(!navigator.geolocation)return false;return await new Promise(resolve=>{let done=false;const finish=v=>{if(done)return;done=true;resolve(v)};const to=setTimeout(()=>finish(false),4500);navigator.geolocation.getCurrentPosition(async p=>{clearTimeout(to);try{const r=await fetch(LOC,{method:'POST',cache:'no-store',headers:headers(true),body:JSON.stringify({action:'update_location',lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,heading:p.coords.heading,speed:p.coords.speed})});finish(r.ok)}catch(_){finish(false)}},()=>{clearTimeout(to);finish(false)},{enableHighAccuracy:false,maximumAge:30000,timeout:3500})})}
+let locationSyncFlight=null,locationSyncError='',locationPermissionBlocked=false;
+function locationIsFresh(partner){
+ const stamp=Date.parse(partner?.current_location_updated_at||'');
+ return Number.isFinite(stamp)&&Date.now()-stamp<180000;
+}
+async function refreshDispatchLocation(manual=false){
+ if(manual)locationPermissionBlocked=false;
+ if(locationSyncFlight)return locationSyncFlight;
+ if(locationPermissionBlocked)return false;
+ const session=token();
+ const flight=(async()=>{
+  if(!navigator.geolocation){locationSyncError='Location is unavailable on this device.';return false}
+  let p;
+  try{
+   p=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject({code:3}),16000);
+    navigator.geolocation.getCurrentPosition(pos=>{clearTimeout(timer);resolve(pos)},err=>{clearTimeout(timer);reject(err)},
+     {enableHighAccuracy:false,maximumAge:30000,timeout:12000});
+   });
+  }catch(e){
+   if(e.code===1){locationPermissionBlocked=true;locationSyncError='Allow DBest location access in device settings, then tap Sync location.'}
+   else if(e.code===3)locationSyncError='Location took too long. Check device location and tap Sync location.';
+   else locationSyncError='Device location is unavailable. Turn on location and retry.';
+   return false;
+  }
+  if(!session||token()!==session)return false;
+  try{
+   await endpoint(LOC,'update_location',{lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,heading:p.coords.heading,speed:p.coords.speed},true,null,10000);
+   locationSyncError='';return true;
+  }catch(e){
+   locationSyncError=e.status===401?'Session needs reconnecting. Sign in again.':'Location could not reach DBest. Check your connection and retry.';
+   return false;
+  }
+ })();
+ locationSyncFlight=flight;
+ try{return await flight}finally{if(locationSyncFlight===flight)locationSyncFlight=null}
+}
 function ensureGps(){
  if(gpsWatch!=null||!navigator.geolocation)return;
  gpsWatch=navigator.geolocation.watchPosition(async pos=>{
@@ -257,7 +293,7 @@ function paintCurrentJob(job){
   return
  }
  if(dismissed)clearDismissed();
- const sig=job?jobSignature(job):'none';
+ const sig=job?jobSignature(job):JSON.stringify(['none',!!current?.available,locationIsFresh(current),locationSyncError]);
  if(hostJobSig!==sig||host.dataset.jobRendered!=='1'){
   renderJob(job);hostJobSig=sig;host.dataset.jobRendered='1';
  }else if(job)currentJob=job;
@@ -310,7 +346,7 @@ function loadStatus(force=false){
    window.dispatchEvent(new Event('dbest-vaahak-status'));
    if(!job&&current.available&&current.owner_approval==='Approved'){
     const stamp=Date.parse(current.current_location_updated_at||'');
-    if((!Number.isFinite(stamp)||Date.now()-stamp>=180000)&&Date.now()-lastLocationAttempt>=30000){
+    if(!locationPermissionBlocked&&(!Number.isFinite(stamp)||Date.now()-stamp>=180000)&&Date.now()-lastLocationAttempt>=30000){
      lastLocationAttempt=Date.now();void refreshDispatchLocation().catch(e=>console.warn('Location refresh failed',e));
     }
     // Keep a single dispatch request alive across polling cycles on slow networks.
