@@ -63,7 +63,7 @@ body:not(.publicEntry) .shell{padding-bottom:88px}
 <section id="home" class="card hero"><div class="vhVisual"><img src="https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=1200&q=84" alt="DBest Vaahak bike rider"></div><div class="vhCopy"><span class="vhKicker">DBest Partner Network</span><h2>Become a Vaahak</h2><p class="muted">Cab • Bike • Delivery</p><div class="row"><button class="btn" id="goRegister">Register</button><button class="btn soft" id="goLogin">Existing Login</button></div><div class="vhMini"><span>Flexible work</span><span>Live requests</span><span>DBest support</span></div></div></section>
 <section id="register" class="card hidden"><h2>Register as Vaahak</h2><form id="regForm"><div class="grid"><div class="field"><label>Full Name</label><input name="name" required></div><div class="field"><label>Mobile</label><input name="mobile" inputmode="tel" required></div><div class="field"><label>Email</label><input name="email" type="email" required></div><div class="field"><label>Login PIN</label><input name="pin" type="password" inputmode="numeric" minlength="4" maxlength="8" required></div><div class="field"><label>Vehicle Type</label><select name="vehicle"><option>Bike</option><option>Auto</option><option>Car</option><option>SUV</option></select></div><div class="field"><label>Vehicle Number</label><input name="vehicleNo"></div><div class="full row"><label><input type="checkbox" name="ride" checked> Ride jobs</label><label><input type="checkbox" name="delivery" checked> Delivery jobs</label></div><div class="full row"><button class="btn wide" type="submit">Submit Registration</button><button class="btn soft" type="button" id="regBack">Back</button></div></div></form></section>
 <section id="login" class="card hidden"><h2>Vaahak Login</h2><form id="loginForm"><div class="grid"><div class="field"><label>Vaahak ID or Mobile</label><input name="id" required></div><div class="field"><label>PIN</label><input name="pin" type="password" inputmode="numeric" required></div><div class="full row"><button class="btn wide">Open Dashboard</button><button class="btn soft" type="button" id="loginBack">Back</button></div></div></form></section>
-<section id="dash" class="hidden"><div id="dbestVaahakAlertStatus" class="card hidden" role="status"></div><div class="card driverMini"><div class="driverMiniMain"><div class="driverAvatar">🛵</div><div class="driverIdentity"><h2 id="vname">Vaahak</h2><div id="vmeta" class="meta"></div><div class="miniChips"><span id="approvalChip" class="miniChip">Approval</span><span id="workChip" class="miniChip live">Ready</span></div></div><button id="toggleBtn" class="btn compactToggle" disabled>Checking…</button></div><div style="display:none"><b id="approval">—</b><b id="online">—</b></div></div><div class="card jobCard"><div class="jobCardHead"><h3>Current Job</h3><span class="jobHint">Live</span></div><div id="jobs" class="empty">Checking your availability…</div></div><div class="vhBottom" id="vhBottom"><button class="on" type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render('dashboard');document.getElementById('dash')?.scrollIntoView({behavior:'smooth'})"><span>🏠</span>Home</button><button type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render('dashboard');document.getElementById('jobs')?.scrollIntoView({behavior:'smooth'})"><span>📍</span>Jobs</button><button type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render?.('earnings')"><span>₹</span>Earnings</button><button type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render?.('history')"><span>🕘</span>History</button><button type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render?.('profile')"><span>👤</span>Profile</button></div>
+<section id="dash" class="hidden"><div id="dbestVaahakAlertStatus" class="card hidden" role="status"></div><div class="card driverMini"><div class="driverMiniMain"><div class="driverAvatar">🛵</div><div class="driverIdentity"><h2 id="vname">Vaahak</h2><div id="vmeta" class="meta"></div><div class="miniChips"><span id="approvalChip" class="miniChip">Approval</span><span id="workChip" class="miniChip live">Ready</span></div></div><button id="toggleBtn" class="btn compactToggle" disabled>Checking…</button></div><div style="display:none"><b id="approval">—</b><b id="online">—</b></div></div><div class="card jobCard"><div class="jobCardHead"><h3>Current Job</h3><span class="jobHint">Live</span><button type="button" class="btn soft" style="min-height:36px;padding:6px 10px" onclick="refreshCurrentJob()">↻ Refresh</button></div><div id="jobs" class="empty">Checking your availability…</div></div><div class="vhBottom" id="vhBottom"><button class="on" type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render('dashboard');document.getElementById('dash')?.scrollIntoView({behavior:'smooth'})"><span>🏠</span>Home</button><button type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render('dashboard');document.getElementById('jobs')?.scrollIntoView({behavior:'smooth'})"><span>📍</span>Jobs</button><button type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render?.('earnings')"><span>₹</span>Earnings</button><button type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render?.('history')"><span>🕘</span>History</button><button type="button" onclick="window.DBEST_VAAHAK_DASH_TABS?.render?.('profile')"><span>👤</span>Profile</button></div>
 </section>
 </main>
 <div id="menuShade" class="menuShade hidden"></div><aside id="vaahakMenu" class="vaahakMenu" aria-hidden="true"><div class="menuHead"><div><b>DBest Vaahak</b><small id="menuIdentity">Partner Menu</small></div><button id="menuClose" type="button">✕</button></div><nav class="menuList"><button data-menu-view="dashboard">⌂ <span>Dashboard</span></button><button data-menu-view="history">🕘 <span>History</span></button><button data-menu-view="earnings">₹ <span>Earnings & Wallet</span></button><button data-menu-view="profile">👤 <span>Profile</span></button><div class="workTypes" style="margin:10px 0 4px"><div class="workTypesHead"><b>Jobs I Accept</b><small>Tap to enable / disable</small></div><div class="workTypeGrid"><button type="button" class="workTypeBtn on" data-work-type="rides"><span>🚕</span>Rides<span class="workTypeState">ON</span></button><button type="button" class="workTypeBtn on" data-work-type="deliveries"><span>📦</span>Deliveries<span class="workTypeState">ON</span></button><button type="button" class="workTypeBtn on" data-work-type="carpool"><span>🚘</span>Car Pool<span class="workTypeState">ON</span></button></div></div><button id="menuSupport" type="button">❓ <span>Help & Support</span></button><button id="menuLogout" class="menuDanger" type="button">↪ <span>Logout</span></button></nav><div id="menuSupportBox" class="menuSupportBox hidden"><b>DBest Support</b><small>For ride, delivery or account support, contact DBest support from your registered partner account.</small></div></aside><div id="pinModalHost"></div>
@@ -135,6 +135,38 @@ function updateOfferClock(){
  }
 }
 setInterval(updateOfferClock,1000);
+// A dismissed card is local to this partner and device. It never changes the order.
+let dismissedCard=null;
+function dismissedKey(){return current?.id?'dbest_vaahak_dismissed_card_'+String(current.id):''}
+function readDismissed(){
+ const key=dismissedKey();if(!key)return null;
+ try{const v=JSON.parse(localStorage.getItem(key)||'null');if(v)return v}catch(_){}
+ return dismissedCard?.key===key?dismissedCard:null
+}
+function clearDismissed(){
+ const key=dismissedKey();if(key)try{localStorage.removeItem(key)}catch(_){}
+ dismissedCard=null
+}
+function dismissCurrentCard(id){
+ const j=currentJob;if(!j||String(j.id)!==String(id)||!['Accepted','Trip Started'].includes(String(j.status)))return;
+ if(!window.confirm('Hide this stale card on this device? The order remains assigned until it is completed or cancelled through the proper process.'))return;
+ const key=dismissedKey();if(!key)return;
+ dismissedCard={key,id:String(j.id),status:String(j.status)};
+ try{localStorage.setItem(key,JSON.stringify(dismissedCard))}catch(_){}
+ hostJobSig='';paintCurrentJob(j);refreshCurrentJob()
+}
+function restoreCurrentCard(){clearDismissed();hostJobSig='';refreshCurrentJob()}
+function refreshCurrentJob(){void loadStatus(true)}
+function paintDismissedCard(job){
+ const host=el('jobs');if(!host)return;
+ currentJob=null;
+ if(rideMapInstance){try{rideMapInstance.remove()}catch(_){}rideMapInstance=null;rideMapJobId='';pickupMarker=dropMarker=driverMarker=rideRouteLine=null}
+ host.className='empty';
+ const msg=document.createElement('div');msg.textContent='Card hidden on this device. This order is still assigned until its status changes.';
+ const restore=document.createElement('button');restore.type='button';restore.className='btn soft';restore.style.marginTop='10px';restore.textContent='View assigned order';restore.onclick=restoreCurrentCard;
+ const support=document.createElement('a');support.className='btn soft';support.style.cssText='display:block;margin:10px auto 0';support.textContent='Report stuck order';support.href='mailto:support@thebestservices.org.in?subject='+encodeURIComponent('Stuck Vaahak order')+'&body='+encodeURIComponent('Please review assigned order '+String(job.id)+' (status '+String(job.status)+').');
+ host.replaceChildren(msg,restore,support)
+}
 function renderJob(j){
  currentJob=j||null;hostJobSig='';const host=el('jobs');if(!host)return;
  if(!j){
@@ -162,6 +194,9 @@ function renderJob(j){
  else if(assigned&&j.status==='Accepted'&&delivery){const b=document.createElement('button');b.className='btn wide';b.type='button';b.textContent='Check Vendor Handover';b.onclick=()=>checkVendorHandover(j.id);a.appendChild(b)}
  else if(assigned&&j.status==='Accepted'){const b=document.createElement('button');b.className='btn wide';b.type='button';b.textContent='Enter Ride PIN';b.onclick=()=>openRidePin(j.id);a.appendChild(b);const c=document.createElement('button');c.className='btn danger wide';c.type='button';c.textContent='Cancel Ride';c.onclick=()=>cancelJob(j.id);a.appendChild(c)}
  if(assigned&&j.status==='Trip Started'){const payment=document.createElement('div');payment.innerHTML=paymentHtml(j);host.querySelector('.job').appendChild(payment)}
+ if(assigned&&['Accepted','Trip Started'].includes(String(j.status))){
+  const hide=document.createElement('button');hide.type='button';hide.className='btn soft wide';hide.textContent='Hide stale card';hide.onclick=()=>dismissCurrentCard(j.id);a.appendChild(hide)
+ }
 }
 let rideMapInstance=null,rideMapJobId='',pickupMarker=null,dropMarker=null,driverMarker=null,rideRouteLine=null;
 let leafletFlight=null;
@@ -214,6 +249,14 @@ function showStatusRecovery(){
 }
 function paintCurrentJob(job){
  const host=el('jobs');if(!host)return;
+ const dismissed=readDismissed();
+ const hidden=!!(job&&dismissed&&String(job.id)===String(dismissed.id)&&String(job.status)===String(dismissed.status)&&['Accepted','Trip Started'].includes(String(job.status)));
+ if(hidden){
+  const sig='dismissed:'+String(job.id)+':'+String(job.status);
+  if(hostJobSig!==sig||host.dataset.jobRendered!=='1'){paintDismissedCard(job);hostJobSig=sig;host.dataset.jobRendered='1'}
+  return
+ }
+ if(dismissed)clearDismissed();
  const sig=job?jobSignature(job):'none';
  if(hostJobSig!==sig||host.dataset.jobRendered!=='1'){
   renderJob(job);hostJobSig=sig;host.dataset.jobRendered='1';
