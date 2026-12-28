@@ -215,10 +215,17 @@ public class MainActivity extends ComponentActivity {
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                geoOrigin = origin; geoCallback = callback;
-                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                if (!isSecureDbest(Uri.parse(origin))) {
+                    callback.invoke(origin, false, false);
+                    return;
+                }
+                if (hasLocationPermission()) {
                     callback.invoke(origin, true, false);
-                } else {
+                    return;
+                }
+                if (geoCallback != null) geoCallback.invoke(geoOrigin, false, false);
+                geoOrigin = origin; geoCallback = callback;
+                {
                     ActivityCompat.requestPermissions(MainActivity.this,
                         new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_REQUEST);
                 }
@@ -872,6 +879,11 @@ public class MainActivity extends ComponentActivity {
             uri.getPort() == -1 && isDbest(uri);
     }
 
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private boolean acceptsImages(WebChromeClient.FileChooserParams params) {
         String[] types = params.getAcceptTypes();
         if (types == null || types.length == 0) return true;
@@ -969,7 +981,7 @@ public class MainActivity extends ComponentActivity {
                 }
             }
         } else if (requestCode == LOCATION_REQUEST && geoCallback != null) {
-            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            boolean granted = hasLocationPermission();
             geoCallback.invoke(geoOrigin, granted, false);
             geoCallback = null; geoOrigin = null;
         } else if (requestCode == BULK_CAMERA_PERMISSION_REQUEST) {
