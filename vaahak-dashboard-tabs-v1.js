@@ -9,6 +9,28 @@ function token(){try{return localStorage.getItem(TK)||''}catch(_){return''}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function money(v){const n=Number(v||0);return Number.isFinite(n)?'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2}):'₹0'}
 function css(){if(document.getElementById(STYLE_ID))return;const s=document.createElement('style');s.id=STYLE_ID;s.textContent=`
+.dbv-history h3{margin:0 0 10px;font-size:19px;color:#172b49}
+.dbv-history-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.dbv-history-summary>div{background:#f1f6ff;border:1px solid #e1eaf8;border-radius:13px;padding:10px 12px}
+.dbv-history-summary small,.dbv-history-expanded small{display:block;color:#62738a;font-size:11px}
+.dbv-history-summary b{display:block;color:#173e79;font-size:19px;margin-top:2px}
+.dbv-history-card{border:1px solid #e0e8f3;border-radius:15px;background:#fff;overflow:hidden}
+.dbv-history-card summary{display:block;cursor:pointer;padding:12px;list-style:none}
+.dbv-history-card summary::-webkit-details-marker{display:none}
+.dbv-history-card summary:focus-visible{outline:2px solid #1765ff;outline-offset:-3px}
+.dbv-history-head,.dbv-history-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dbv-history-type{font-size:15px;font-weight:800;color:#172b49}
+.dbv-history-earn{font-size:15px;color:#17633f;background:#eaf8ef;border-radius:9px;padding:5px 9px;white-space:nowrap}
+.dbv-history-route{margin:8px 0;display:grid;gap:3px;color:#40536c;font-size:13px}
+.dbv-history-route span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dbv-history-route span:before{content:'●';font-size:9px;color:#2365d5;margin-right:8px}
+.dbv-history-route span+span:before{content:'◆';color:#7a63d8}
+.dbv-history-foot{font-size:11px;color:#63748b}
+.dbv-history-more{font-weight:750;color:#1752b4;white-space:nowrap}
+.dbv-history-card[open] .dbv-history-more{font-size:0}
+.dbv-history-card[open] .dbv-history-more:after{content:'Close ▴';font-size:11px}
+.dbv-history-expanded{padding:10px 12px;border-top:1px solid #e3eaf3;background:#f8faff;display:grid;gap:9px}
+.dbv-history-expanded b{display:block;font-size:13px;color:#263b56;overflow-wrap:anywhere;font-weight:650}
 .dbv-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:12px 0}.dbv-tab{border:1px solid #d8e3f2;background:#fff;color:#35506f;border-radius:12px;padding:10px 6px;font-weight:900;font-size:12px;min-height:42px}.dbv-tab.active{background:#1765ff;color:#fff;border-color:#1765ff}.dbv-panel{background:#fff;border:1px solid #e5ebf3;border-radius:18px;padding:14px;margin:10px 0;box-shadow:0 8px 26px rgba(24,49,91,.05)}.dbv-list{display:grid;gap:9px}.dbv-item{border:1px solid #e3e9f2;border-radius:13px;padding:11px;background:#fafcff}.dbv-item b{display:block}.dbv-meta{font-size:12px;color:#718096;margin-top:3px}.dbv-kpis{display:grid;grid-template-columns:1fr 1fr;gap:9px}.dbv-kpi{border:1px solid #e2e8f2;border-radius:13px;padding:12px;background:#f8fbff}.dbv-kpi small{display:block;color:#718096;font-size:11px}.dbv-kpi b{display:block;font-size:18px;margin-top:3px}.dbv-empty{color:#718096;padding:12px 4px;text-align:center}.dbv-btn{border:0;border-radius:12px;padding:11px 14px;background:#1765ff;color:#fff;font-weight:900;cursor:pointer}.dbv-btn.soft{background:#eef3ff;color:#1652b8}.dbv-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dbv-field label{display:block;font-size:11px;font-weight:850;color:#64748b;margin-bottom:5px}.dbv-field input,.dbv-field select{width:100%;padding:11px;border:1px solid #ccd7e6;border-radius:11px;font-size:15px}.dbv-full{grid-column:1/-1}.dbv-note{padding:10px;border-radius:12px;background:#f5f8fd;color:#53657c;font-size:12px;margin-top:9px}.dbv-good{background:#e9f9ef;color:#17633f}.dbv-bad{background:#fff0ef;color:#9c3535}.dbv-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.dbv-proof{font-size:12px;color:#53657c}.dbv-photo{width:74px;height:74px;border-radius:18px;object-fit:cover;border:1px solid #dce5f1;background:#f4f7fb}@media(max-width:520px){.dbv-tabs{grid-template-columns:repeat(2,1fr)}.dbv-form{grid-template-columns:1fr}.dbv-full{grid-column:auto}}
 `;(document.head||document.documentElement).appendChild(s)}
 async function api(url,action,body={}){const r=await fetch(url,{method:'POST',cache:'no-store',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json','x-vaahak-token':token()},body:JSON.stringify({action,...body})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'request_failed');return d}
@@ -19,7 +41,30 @@ function install(){css();const dash=findDash();if(!dash||document.getElementById
 function loading(){const p=panel();if(p)p.innerHTML='<div class="dbv-panel"><div class="dbv-empty">Loading…</div></div>'}
 function showOnlyPanel(){nativeCards().forEach(x=>x.style.display='none')}
 function showDashboard(){const p=panel();if(p)p.innerHTML='';nativeCards().forEach(x=>x.style.display='')}
-async function renderHistory(){loading();try{const d=await api(URLS.commerce,'history',{limit:100}),jobs=Array.isArray(d.jobs)?d.jobs:[],s=d.summary||{};panel().innerHTML='<div class="dbv-panel"><h3 style="margin:0 0 10px">Completed Jobs</h3><div class="dbv-kpis"><div class="dbv-kpi"><small>Total Completed</small><b>'+Number(s.completed||jobs.length)+'</b></div><div class="dbv-kpi"><small>Partner Earnings</small><b>'+money(s.earnings)+'</b></div><div class="dbv-kpi"><small>Rides</small><b>'+Number(s.rides||0)+'</b></div><div class="dbv-kpi"><small>Deliveries</small><b>'+Number(s.deliveries||0)+'</b></div></div><div style="height:10px"></div>'+(jobs.length?'<div class="dbv-list">'+jobs.map(j=>'<div class="dbv-item"><b>'+(j.kind==='delivery'?'📦 Marketplace Delivery':'🚕 Cab Ride')+' • '+esc(j.id||'')+'</b><div class="dbv-meta">'+esc(j.pickup||'')+(j.dropoff?' → '+esc(j.dropoff):'')+'</div><div class="dbv-meta">Completed: '+esc(j.completed_at?new Date(j.completed_at).toLocaleString('en-IN'):'—')+'</div><div class="dbv-meta">Job value: '+money(j.kind==='delivery'?(j.order_meta?.collectAmount||j.fare):j.fare)+' • Your earning: '+money(j.partner_earning)+'</div></div>').join('')+'</div>':'<div class="dbv-empty">No completed jobs yet.</div>')+'</div>'}catch(e){panel().innerHTML='<div class="dbv-panel dbv-bad">History could not load: '+esc(e.message)+'</div>'}}
+function historyDate(value,full=false){
+ const date=new Date(value||'');if(!Number.isFinite(date.getTime()))return '—';
+ return date.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',...(full?{second:'2-digit'}:{})})
+}
+function historyCard(j){
+ const delivery=j.kind==='delivery',id=String(j.id||''),earning=money(j.partner_earning),value=money(delivery?(j.order_meta?.collectAmount??j.fare):j.fare);
+ const pickup=esc(j.pickup||'—'),drop=esc(j.dropoff||'—');
+ return '<details class="dbv-history-card"><summary>'+
+  '<div class="dbv-history-head"><span class="dbv-history-type">'+(delivery?'📦':'🚕')+' '+(delivery?'Delivery Details':'Ride Details')+'</span><strong class="dbv-history-earn" title="Your earning">'+earning+'</strong></div>'+
+  '<div class="dbv-history-route"><span title="'+pickup+'">'+pickup+'</span><span title="'+drop+'">'+drop+'</span></div>'+
+  '<div class="dbv-history-foot"><span>'+esc(historyDate(j.completed_at))+'</span><span class="dbv-history-more">Details ▾</span></div></summary>'+
+  '<div class="dbv-history-expanded"><div><small>Order ID</small><b>'+esc(id)+'</b></div>'+
+  '<div><small>Pickup</small><b>'+pickup+'</b></div><div><small>Drop</small><b>'+drop+'</b></div>'+
+  '<div><small>Completed</small><b>'+esc(historyDate(j.completed_at,true))+'</b></div>'+
+  '<div><small>Job value</small><b>'+value+'</b></div><div><small>Your earning</small><b>'+earning+'</b></div></div></details>'
+}
+async function renderHistory(){
+ loading();try{
+  const d=await api(URLS.commerce,'history',{limit:100}),jobs=Array.isArray(d.jobs)?d.jobs:[],s=d.summary||{};
+  panel().innerHTML='<div class="dbv-panel dbv-history"><h3>History</h3>'+
+   '<div class="dbv-history-summary"><div><small>Completed</small><b>'+Number(s.completed??jobs.length)+'</b></div><div><small>Your earnings</small><b>'+money(s.earnings)+'</b></div></div>'+
+   '<div class="dbv-list">'+(jobs.length?jobs.map(historyCard).join(''):'<div class="dbv-empty">No completed jobs yet.</div>')+'</div></div>'
+ }catch(e){panel().innerHTML='<div class="dbv-panel dbv-bad">Could not load history. <button class="dbv-btn soft" type="button" data-history-retry>Retry</button></div>';panel().querySelector('[data-history-retry]').onclick=renderHistory}
+}
 async function renderEarnings(){loading();try{const h=await api(URLS.commerce,'history',{limit:100}),jobs=Array.isArray(h.jobs)?h.jobs:[],deliveries=jobs.filter(j=>j.kind==='delivery'),total=deliveries.reduce((n,j)=>n+Number(j.partner_earning||0),0);panel().innerHTML='<div class="dbv-panel"><h3 style="margin:0 0 10px">Delivery Earnings</h3><div class="dbv-kpis"><div class="dbv-kpi"><small>Completed Deliveries</small><b>'+deliveries.length+'</b></div><div class="dbv-kpi"><small>Eligible Delivery Earnings</small><b>'+money(total)+'</b></div></div><div class="dbv-note">Only the delivery charge share eligible to you after a successfully completed Marketplace delivery is shown here.</div><div style="height:10px"></div>'+(deliveries.length?'<div class="dbv-list">'+deliveries.map(j=>'<div class="dbv-item"><b>📦 '+esc(j.id||'')+' • '+money(j.partner_earning||0)+'</b><div class="dbv-meta">Delivery earning eligible to Vaahak</div></div>').join('')+'</div>':'<div class="dbv-empty">No completed delivery earnings yet.</div>')+'</div>'}catch(e){panel().innerHTML='<div class="dbv-panel dbv-bad">Earnings could not load: '+esc(e.message)+'</div>'}}
 function renderRecharge(w){const host=document.getElementById('dbvRechargeHost');if(!host)return;const pay=w.payment||{};host.innerHTML='<div class="dbv-panel" style="margin-top:12px"><h3 style="margin:0 0 8px">Recharge Vaahak Wallet</h3><div class="dbv-note">Pay to DBest UPI <b>'+esc(pay.upiId||'')+'</b> ('+esc(pay.payeeName||'DBest')+'), then submit amount, UTR and proof. Wallet credit happens after Owner verification.</div><div class="dbv-form" style="margin-top:10px"><div class="dbv-field"><label>Amount (₹)</label><input id="dbvRechargeAmount" inputmode="decimal" placeholder="e.g. 500"></div><div class="dbv-field"><label>UTR / Reference</label><input id="dbvRechargeUtr" placeholder="Payment reference"></div><div class="dbv-field dbv-full"><label>Payment Proof (image/PDF)</label><input id="dbvRechargeProof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></div></div><div class="dbv-actions"><button class="dbv-btn" id="dbvSubmitRecharge">Submit Recharge</button></div><div id="dbvRechargeMsg"></div></div>';document.getElementById('dbvSubmitRecharge').onclick=submitRecharge}
 function fileData(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result||''));r.onerror=()=>rej(new Error('proof_read_failed'));r.readAsDataURL(file)})}
