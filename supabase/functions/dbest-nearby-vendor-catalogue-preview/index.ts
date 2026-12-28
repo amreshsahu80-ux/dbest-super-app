@@ -23,14 +23,30 @@ Deno.serve(async req=>{
   if(error)return reply({error:"catalogue_unavailable"},503);
   const rows=page||[];masters.push(...rows);if(rows.length<pageSize)break;
  }
- const skus=(masters||[]).map(x=>x.sku);
+ // Supabase applies a row cap to each response. Batch IDs and page every
+ // relationship so later products and sellers cannot silently disappear.
+ async function readBatches(ids:string[],make:(batch:string[])=>any){
+  const result:any[]=[];let cursor=0;
+  async function worker(){while(cursor<ids.length){
+   const batch=ids.slice(cursor,cursor+100);cursor+=100;
+   for(let from=0;;from+=500){
+    const {data,error}=await make(batch).range(from,from+499);
+    if(error)throw error;const rows=data||[];result.push(...rows);if(rows.length<500)break;
+   }
+  }}
+  await Promise.all(Array.from({length:Math.min(4,Math.ceil(ids.length/100))},worker));return result;
+ }
+ const skus=masters.map(x=>x.sku);
  if(!skus.length)return reply({ok:true,items:[]});
- const {data:links}=await db.from("dbest_uploaded_master_product_links_isolated").select("sku,master_product_id").in("sku",skus);
- const ids=(links||[]).map(x=>x.master_product_id);
- if(!ids.length)return reply({ok:true,items:[]});
- const {data:offers}=await db.from("dbest_vendor_product_offers").select("vendor_id,master_product_id,price_inclusive_gst,mrp,stock,active").in("master_product_id",ids).eq("active",true).gt("stock",0);
- const vendorIds=[...new Set((offers||[]).map(x=>x.vendor_id))];
- const {data:vendors}=vendorIds.length?await db.from("marketplace_vendors_live").select("id,name,active,operational_hold,owner_approval,lat,lng,agreement_status").in("id",vendorIds):{data:[]};
+ let links:any[],offers:any[],vendors:any[];
+ try{
+  links=await readBatches(skus,b=>db.from("dbest_uploaded_master_product_links_isolated").select("sku,master_product_id").in("sku",b).order("sku"));
+  const ids=[...new Set(links.map(x=>String(x.master_product_id)))];
+  if(!ids.length)return reply({ok:true,items:[]});
+  offers=await readBatches(ids,b=>db.from("dbest_vendor_product_offers").select("vendor_id,master_product_id,price_inclusive_gst,mrp,stock,active").in("master_product_id",b).eq("active",true).gt("stock",0).order("master_product_id").order("vendor_id"));
+  const vendorIds=[...new Set(offers.map(x=>String(x.vendor_id)))];
+  vendors=await readBatches(vendorIds,b=>db.from("marketplace_vendors_live").select("id,name,active,operational_hold,owner_approval,lat,lng,agreement_status").in("id",b).order("id"));
+ }catch(_){return reply({error:"catalogue_unavailable"},503)}
  const {data:radiusRow,error:radiusError}=await db.from("app_settings").select("value").eq("key","marketplace_service_radius_km").maybeSingle();
  if(radiusError)return reply({error:"service_radius_unavailable"},503);
  const radiusConfig=radiusRow?.value||{},radiusField:Record<string,string>={"Grocery & FMCG":"grocery_km","Grocery":"grocery_km","FMCG":"grocery_km","Restaurant":"restaurant_km","Medicines (OTC)":"medicine_km","Electronics":"electronics_km","Cosmetics":"other_physical_km"};
@@ -41,6 +57,6 @@ Deno.serve(async req=>{
  const items=(offers||[]).filter(o=>eligible.has(o.vendor_id)).map(o=>{const m=bySku.get(byId.get(o.master_product_id));if(!m)return null;const v=eligible.get(o.vendor_id);if(!v||v.lat==null||v.lng==null)return null;const km=distance(Number(v.lat),Number(v.lng));const radius=radiusKm;if(!Number.isFinite(km)||km>radius)return null;return {distanceKm:Math.round(km*100)/100,radiusKm:radius,sku:m.sku,name:m.product_title,category:m.category,imageUrl:m.image_src,variant:m.variant_pack,vendorId:o.vendor_id,vendorName:eligible.get(o.vendor_id).name,price:Number(o.price_inclusive_gst),mrp:o.mrp===null?null:Number(o.mrp),stock:o.stock,canBuy:false,notice:"Customer checkout integration pending verification"};}).filter(Boolean);
  const groups=new Map<string,any[]>();
  for(const item of items){if(!item||!Number.isFinite(item.price)||item.price<=0)continue;const group=groups.get(item.sku)||[];if(!group.some(x=>x.vendorId===item.vendorId))group.push(item);groups.set(item.sku,group);}
- const ranked=Array.from(groups.values()).flatMap(group=>{const min=Math.min(...group.map(x=>x.price));const score=(x:any)=>0.5*(1-min/x.price)+0.5*x.distanceKm/15;return group.sort((a,b)=>score(a)-score(b)||a.price-b.price||a.distanceKm-b.distanceKm||a.vendorId.localeCompare(b.vendorId)).slice(0,5);});
+ const ranked=Array.from(groups.values()).flatMap(group=>{const min=Math.min(...group.map(x=>x.price));const score=(x:any)=>0.5*(1-min/x.price)+0.5*x.distanceKm/radiusKm;return group.sort((a,b)=>score(a)-score(b)||a.price-b.price||a.distanceKm-b.distanceKm||a.vendorId.localeCompare(b.vendorId)).slice(0,5);});
  return reply({ok:true,items:ranked});
 });
