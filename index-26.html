@@ -5199,7 +5199,7 @@ async function dbestLoadPublishedVendorOffers(type){
    function adjustOfferQty(offer,delta){const payload=offerPayload(offer),rows=dbestOfferCartRead(),key=String(payload.vendorId)+'|'+String(payload.sku)+'|'+String(payload.marketType),line=rows.find(x=>x.key===key);if(line){line.qty=Math.max(0,Math.min(Number(payload.stock)||50,Number(line.qty||0)+delta));dbestOfferCartWrite(rows.filter(x=>Number(x.qty)>0))}else if(delta>0)dbestAddOfferToCart(payload,1);renderOfferControls()}
    addButton.onclick=()=>{const offer=selectedOffer();if(!offer)return;try{dbestAddOfferToCart(offerPayload(offer),1)}catch(_){return}renderOfferControls();};
    renderOfferControls();
-   const sellerPicker=document.createElement('details');sellerPicker.className='dbestSellerPicker';const pickerTitle=document.createElement('summary');pickerTitle.textContent='Change seller · '+offers.length+' nearby';sellerPicker.append(pickerTitle,sellerChoices);sellerChoices.addEventListener('change',()=>{sellerPicker.open=false});
+   const sellerPicker=document.createElement('details');sellerPicker.className='dbestSellerPicker';const pickerTitle=document.createElement('summary');pickerTitle.textContent='More Sellers · '+offers.length+' nearby';sellerPicker.append(pickerTitle,sellerChoices);sellerChoices.addEventListener('change',()=>{sellerPicker.open=false});
    body.append(name,price,sellerLabel,sellerPicker,offerControls);card.append(imageWrap,body);host.append(card);
   }
   if(!host.children.length)host.textContent='No eligible sellers in your delivery area.';
