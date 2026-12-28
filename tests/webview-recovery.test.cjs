@@ -19,4 +19,4 @@ test('recovery preserves login storage and offers a way home', () => {
   assert.match(section,/retryWebPage\(target\)/);
   assert.doesNotMatch(section,/clearCache|clearHistory|removeAllCookies|deleteAllData|removeItem/);
 });
-test('partner release code advances', () => assert.match(gradle,/versionCode \(partnerBuild \? 52 : 41\)/));
+test('partner release code advances', () => assert.match(gradle,/versionCode \(partnerBuild \? 53 : 41\)/));
