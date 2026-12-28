@@ -5,7 +5,9 @@ const path=location.pathname.toLowerCase();
 const role=path.includes('vendor')?'vendor':path.includes('vaahak')?'vaahak':
   (path.includes('servicepartner')||path.includes('service-partner'))?'service':null;
 if(!role)return;
-let ctx=null, interval=null, deadline=null, current='', nodes=[], sequence=0;
+const DURATION_MS=30000;
+let ctx=null,interval=null,nodes=[];
+const pending=new Map();
 let seen=new Set();
 try{seen=new Set(JSON.parse(sessionStorage.getItem('dbest_request_sound_seen_'+role)||'[]'))}catch(_){}
 function unlock(){
@@ -14,11 +16,18 @@ function unlock(){
   }catch(_){}
 }
 document.addEventListener('pointerdown',unlock,{capture:true,passive:true});
-function stop(id){
-  if(id&&current&&id!==current&&!current.includes(String(id)))return;
-  clearInterval(interval);clearTimeout(deadline);interval=null;deadline=null;current='';
+function matches(key,id){return !id||key===id||key.split(':').includes(String(id))||key.includes(String(id))}
+function clearEffects(){
+  clearInterval(interval);interval=null;
   nodes.forEach(o=>{try{o.stop()}catch(_){}});nodes=[];
   try{navigator.vibrate?.(0)}catch(_){}
+}
+function stop(id){
+  for(const [key,timer] of pending){
+    if(matches(key,id)){clearTimeout(timer);pending.delete(key)}
+  }
+  if(!pending.size)clearEffects();
+  window.DBEST_PARTNER_ALERTS?.dismiss?.(id);
 }
 function pulse(){
   try{navigator.vibrate?.(role==='vendor'?[180,120,180]:role==='vaahak'?[350,180,180]:[180,100,180,100,350])}catch(_){}
@@ -35,14 +44,19 @@ function pulse(){
 }
 function start(key){
   key=String(key||'');if(!key||seen.has(key))return;
-  // Android receives data-only FCM and owns the background sound.
-  if(window.DbestNativePartnerAlert)return;
+  // A connected Android receiver owns background sound. If it is disconnected,
+  // keep the foreground alert available while the portal is open.
+  try{const status=JSON.parse(window.DbestNativePartnerAlert?.getPushStatus?.()||'{}');
+    if(status.permission&&status.enabled&&status.bound)return;
+  }catch(_){}
   seen.add(key);try{sessionStorage.setItem('dbest_request_sound_seen_'+role,JSON.stringify([...seen].slice(-200)))}catch(_){}
-  stop();current=key;sequence=0;unlock();pulse();
-  interval=setInterval(pulse,1200);deadline=setTimeout(()=>stop(),10000);
+  const timer=setTimeout(()=>{clearTimeout(timer);pending.delete(key);if(!pending.size)clearEffects()},DURATION_MS);
+  pending.set(key,timer);
+  if(interval===null){unlock();pulse();interval=setInterval(pulse,1200)}
 }
 function decided(id,nativeId){
-  stop(String(id||''));try{window.DbestNativePartnerAlert?.stop(String(nativeId||id||''))}catch(_){}
+  stop(String(id||''));
+  try{window.DbestNativePartnerAlert?.stop(String(nativeId||id||''))}catch(_){}
 }
 window.DBEST_PARTNER_REQUEST_SOUND={start,stop,decided};
 if(!window.DBestPartnerAlerts)window.DBestPartnerAlerts={postMessage:decided};

@@ -18,37 +18,31 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 
-/** One bounded alert for a partner request. The notification remains after the sound stops. */
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Keeps each incoming request audible for its own bounded response window. */
 public final class PartnerRequestAlertService extends Service {
     private static final String CHANNEL = "dbest_partner_requests_v1";
     private static final String START = "com.dbest4u.partner.ALERT";
-    private static final long DURATION_MS = 10_000L;
+    private static final long DURATION_MS = 30_000L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static PartnerRequestAlertService active;
+    private final Map<String, Entry> requests = new LinkedHashMap<>();
     private ToneGenerator tone;
     private Vibrator vibrator;
     private PowerManager.WakeLock wake;
-    private String eventKey = "";
-    private int notificationId, sequence, toneKind;
-    private boolean running;
-    private final Runnable timeout = () -> finishAlert();
-    private final Runnable ring = new Runnable() {
-        @Override public void run() {
-            if (!running) return;
-            try {
-                if (tone != null) {
-                    int[] notes = toneKind == 0
-                        ? new int[]{ToneGenerator.TONE_PROP_BEEP, ToneGenerator.TONE_PROP_BEEP2}
-                        : toneKind == 1
-                        ? new int[]{ToneGenerator.TONE_PROP_ACK, ToneGenerator.TONE_PROP_BEEP}
-                        : new int[]{ToneGenerator.TONE_PROP_BEEP2, ToneGenerator.TONE_PROP_ACK};
-                    tone.startTone(notes[sequence++ % notes.length], 380);
-                }
-            } catch (RuntimeException ignored) {}
-            MAIN.postDelayed(this, 1200L);
+    private int foregroundId, sequence;
+    private boolean ringing;
+    private static final class Entry {
+        final String key;
+        final int id;
+        final Notification notification;
+        Runnable timeout;
+        Entry(String key, int id, Notification notification) {
+            this.key = key; this.id = id; this.notification = notification;
         }
-    };
-
+    }
     static boolean isRequest(String type) {
         return "marketplace_vendor_new_order".equals(type)
             || "vaahak_ride_offer".equals(type)
@@ -65,14 +59,18 @@ public final class PartnerRequestAlertService extends Service {
         else context.startService(i);
     }
     static void stopFor(String id) {
+        if (id == null || id.isEmpty()) return;
         MAIN.post(() -> {
             PartnerRequestAlertService s = active;
-            if (s == null || id == null || id.isEmpty()) return;
-            String[] parts = s.eventKey.split(":");
-            if (id.equals(s.eventKey) || (parts.length > 1 && id.equals(parts[1]))) s.finishAlert();
+            if (s == null) return;
+            for (Entry e : new java.util.ArrayList<>(s.requests.values())) {
+                String[] parts = e.key.split(":");
+                if (id.equals(e.key) || (parts.length > 1 && id.equals(parts[1])))
+                    s.finish(e, true);
+            }
         });
     }
-    private Notification notification(Intent i) {
+    private Notification notification(Intent i, int notificationId) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Partner requests",
@@ -96,18 +94,27 @@ public final class PartnerRequestAlertService extends Service {
         return b.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(i.getStringExtra("title")).setContentText(i.getStringExtra("body"))
             .setStyle(new Notification.BigTextStyle().bigText(i.getStringExtra("body")))
-            .setContentIntent(pi).setAutoCancel(true).build();
+            .setContentIntent(pi).setOngoing(true).setAutoCancel(false).build();
     }
     @Override public int onStartCommand(Intent i, int flags, int startId) {
-        if (i == null || !START.equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
-        stopEffects();
-        eventKey = String.valueOf(i.getStringExtra("key"));
-        String type = i.getStringExtra("type");
-        notificationId = 1000 + (eventKey.hashCode() & 0x3fffffff);
+        if (i == null || !START.equals(i.getAction())) { if (requests.isEmpty()) stopSelf(); return START_NOT_STICKY; }
+        String key = i.getStringExtra("key"), type = i.getStringExtra("type");
+        if (key == null || key.isEmpty() || !isRequest(type)) { if (requests.isEmpty()) stopSelf(); return START_NOT_STICKY; }
+        if (requests.containsKey(key)) return START_NOT_STICKY;
+        int id = 1000 + (key.hashCode() & 0x3fffffff);
+        while (hasId(id)) id++;
         try {
-            Notification n = notification(i);
-            startForeground(notificationId, n);
+            Notification n = notification(i, id);
+            Entry prior = null;
+            for (Entry entry : requests.values()) if (entry.id == foregroundId) prior = entry;
+            startForeground(id, n);
+            foregroundId = id;
+            if (prior != null) try { getSystemService(NotificationManager.class).notify(prior.id, prior.notification); } catch (RuntimeException ignored) {}
             active = this;
+            Entry e = new Entry(key, id, n);
+            requests.put(key, e);
+            e.timeout = () -> finish(e, false);
+            MAIN.postDelayed(e.timeout, DURATION_MS);
             NotificationManager nm = getSystemService(NotificationManager.class);
             boolean allowed = nm.areNotificationsEnabled();
             if (Build.VERSION.SDK_INT >= 26) {
@@ -117,60 +124,95 @@ public final class PartnerRequestAlertService extends Service {
             int filter = nm.getCurrentInterruptionFilter();
             allowed &= filter == NotificationManager.INTERRUPTION_FILTER_ALL ||
                 filter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
-            AudioManager audio = getSystemService(AudioManager.class);
-            if (allowed) {
-                toneKind = "marketplace_vendor_new_order".equals(type) ? 0 :
-                    "vaahak_ride_offer".equals(type) ? 1 : 2;
-                if (audio.getRingerMode() == AudioManager.RINGER_MODE_NORMAL) {
-                    try { tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 65); }
-                    catch (RuntimeException ignored) {}
-                }
-                if (audio.getRingerMode() != AudioManager.RINGER_MODE_SILENT) {
-                    try {
-                        vibrator = (Vibrator)getSystemService(Context.VIBRATOR_SERVICE);
-                        long[] pattern = toneKind == 0 ? new long[]{0,180,120,180,720} :
-                            toneKind == 1 ? new long[]{0,350,180,180,600} :
-                            new long[]{0,180,100,180,100,350,450};
-                        if (vibrator != null && vibrator.hasVibrator()) {
-                            if (Build.VERSION.SDK_INT >= 26)
-                                vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
-                            else vibrator.vibrate(pattern, 0);
-                        }
-                    } catch (RuntimeException ignored) {}
-                }
-                try {
-                    wake = getSystemService(PowerManager.class).newWakeLock(
-                        PowerManager.PARTIAL_WAKE_LOCK, "DBest:PartnerRequest");
-                    wake.acquire(DURATION_MS + 1000L);
-                } catch (RuntimeException ignored) {}
-                running = true; sequence = 0;
-                MAIN.post(ring);
-                MAIN.postDelayed(timeout, DURATION_MS);
-            } else finishAlert();
-        } catch (RuntimeException e) {
-            stopEffects();
-            try { getSystemService(NotificationManager.class).notify(notificationId, notification(i)); }
+            if (allowed && !ringing) startEffects(type);
+            if (ringing) holdWakeLock();
+        } catch (RuntimeException ex) {
+            try { getSystemService(NotificationManager.class).notify(id, Notification.Builder.recoverBuilder(this, notification(i, id)).setOngoing(false).setAutoCancel(true).build()); }
             catch (RuntimeException ignored) {}
-            stopSelf();
+            if (requests.isEmpty()) stopSelf();
         }
         return START_NOT_STICKY;
     }
+    private boolean hasId(int id) {
+        for (Entry e : requests.values()) if (e.id == id) return true;
+        return false;
+    }
+    private final Runnable ring = new Runnable() {
+        @Override public void run() {
+            if (!ringing) return;
+            try { if (tone != null) tone.startTone(
+                sequence++ % 2 == 0 ? ToneGenerator.TONE_PROP_BEEP : ToneGenerator.TONE_PROP_BEEP2, 380); }
+            catch (RuntimeException ignored) {}
+            MAIN.postDelayed(this, 1200L);
+        }
+    };
+    private void startEffects(String type) {
+        AudioManager audio = getSystemService(AudioManager.class);
+        int mode = audio.getRingerMode();
+        if (mode == AudioManager.RINGER_MODE_NORMAL) {
+            try { tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 65); }
+            catch (RuntimeException ignored) {}
+        }
+        if (mode != AudioManager.RINGER_MODE_SILENT) {
+            try {
+                vibrator = (Vibrator)getSystemService(Context.VIBRATOR_SERVICE);
+                long[] pattern = "vaahak_ride_offer".equals(type) ? new long[]{0,350,180,180,600} :
+                    "marketplace_vendor_new_order".equals(type) ? new long[]{0,180,120,180,720} :
+                    new long[]{0,180,100,180,100,350,450};
+                if (vibrator != null && vibrator.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
+                    else vibrator.vibrate(pattern, 0);
+                }
+            } catch (RuntimeException ignored) {}
+        }
+        ringing = true; sequence = 0; MAIN.post(ring);
+    }
+    private void holdWakeLock() {
+        try {
+            if (wake != null && wake.isHeld()) wake.release();
+            wake = getSystemService(PowerManager.class).newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, "DBest:PartnerRequest");
+            wake.acquire(DURATION_MS + 1000L);
+        } catch (RuntimeException ignored) {}
+    }
+    private void finish(Entry e, boolean decided) {
+        if (requests.remove(e.key) == null) return;
+        MAIN.removeCallbacks(e.timeout);
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (foregroundId == e.id) {
+            if (requests.isEmpty()) {
+                if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_DETACH);
+                else stopForeground(false);
+                foregroundId = 0;
+            } else {
+                Entry next = requests.values().iterator().next();
+                startForeground(next.id, next.notification);
+                foregroundId = next.id;
+            }
+        }
+        if (decided) nm.cancel(e.id);
+        else {
+            try {
+                Notification normal = Notification.Builder.recoverBuilder(this, e.notification)
+                    .setOngoing(false).setAutoCancel(true).build();
+                nm.notify(e.id, normal);
+            } catch (RuntimeException ignored) {}
+        }
+        if (requests.isEmpty()) {
+            stopEffects();
+            if (active == this) active = null;
+            stopSelf();
+        }
+    }
     private void stopEffects() {
-        running = false;
-        MAIN.removeCallbacks(ring); MAIN.removeCallbacks(timeout);
+        ringing = false; MAIN.removeCallbacks(ring);
         if (tone != null) { try { tone.stopTone(); tone.release(); } catch (RuntimeException ignored) {} tone = null; }
         if (vibrator != null) { try { vibrator.cancel(); } catch (RuntimeException ignored) {} vibrator = null; }
         if (wake != null) { try { if (wake.isHeld()) wake.release(); } catch (RuntimeException ignored) {} wake = null; }
     }
-    private void finishAlert() {
-        stopEffects();
-        if (active == this) active = null;
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_DETACH);
-        else stopForeground(false);
-        stopSelf();
-    }
     @Override public void onDestroy() {
-        stopEffects();
+        for (Entry e : requests.values()) MAIN.removeCallbacks(e.timeout);
+        requests.clear(); stopEffects();
         if (active == this) active = null;
         super.onDestroy();
     }
