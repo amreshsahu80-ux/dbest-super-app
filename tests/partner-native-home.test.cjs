@@ -21,3 +21,10 @@ test('Partner version increments independently',()=>{
   assert.ok(codes);assert.ok(Number(codes[1])>=51);assert.ok(Number(codes[2])>=41);
   assert.match(gradle,/versionName \(partnerBuild \? '\d+\.\d+\.\d+' : '\d+\.\d+\.\d+'\)/);
 });
+
+test('all three partner story cards are visible in one row',()=>{
+  assert.match(java,/spotlightNames = \{ "Vendor", "Vaahak", "Service Partner" \}/);
+  assert.match(java,/cards\.addView\(card, new LinearLayout\.LayoutParams\(0, -2, 1f\)\)/);
+  assert.match(java,/setImageResource\(spotlightImages\[i\]\)/);
+  assert.match(java,/Illustrative partner journeys/);
+});

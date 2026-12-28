@@ -1150,7 +1150,7 @@ public class MainActivity extends ComponentActivity {
     private FrameLayout offerBanner;
     private TextView offerDots;
     private final int[] spotlightImages = { R.drawable.spot_vendor, R.drawable.spot_vaahak, R.drawable.spot_service };
-    private final String[] spotlightNames = { "Local retailer", "Vaahak partner", "Service professional" };
+    private final String[] spotlightNames = { "Vendor", "Vaahak", "Service Partner" };
     private final String[] spotlightDetails = {
         "A local retailer can join as a Vendor, manage a catalogue and receive orders through the workspace.",
         "A driver can join as a Vaahak and use the workspace to manage eligible rides and deliveries.",
@@ -1168,41 +1168,36 @@ public class MainActivity extends ComponentActivity {
     };
 
     private void addPartnerStories(LinearLayout page) {
-        TextView heading = txt("Partner Success Stories", 18, NAVY, true);
-        page.addView(heading);
+        page.addView(txt("Partner Success Stories", 18, NAVY, true));
         space(page, 3);
         page.addView(txt("Illustrative partner journeys", 12, 0xFF50617A, false));
         space(page, 8);
-        android.widget.HorizontalScrollView scroller = new android.widget.HorizontalScrollView(this);
-        scroller.setHorizontalScrollBarEnabled(false);
         LinearLayout cards = row();
-        int cardWidth = Math.max(140, Math.min(220, (getResources().getConfiguration().screenWidthDp - 42) / 2));
         for (int i = 0; i < spotlightImages.length; i++) {
             final int position = i;
-            FrameLayout card = new FrameLayout(this);
-            card.setBackground(rounded(0xFFE5ECF7, 14));
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(rounded(0xFFEAF0FA, 14));
             card.setClipToOutline(true);
             ImageView photo = new ImageView(this);
             photo.setImageResource(spotlightImages[i]);
             photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
             photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            card.addView(photo, new FrameLayout.LayoutParams(-1, -1));
-            TextView label = txt(spotlightNames[i], 12, Color.WHITE, true);
-            label.setPadding(dp(8), dp(5), dp(8), dp(5));
-            label.setBackground(rounded(0xCC10264B, 10));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-            lp.setMargins(dp(6), 0, dp(6), dp(6));
-            card.addView(label, lp);
+            card.addView(photo, new LinearLayout.LayoutParams(-1, dp(76)));
+            TextView label = txt(spotlightNames[i], 12, NAVY, true);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(dp(2), dp(5), dp(2), dp(5));
+            label.setMinHeight(dp(36));
+            card.addView(label, new LinearLayout.LayoutParams(-1, -2));
             card.setContentDescription("Illustrative story: " + spotlightNames[i]);
             card.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
                     .setTitle(spotlightNames[position])
                     .setMessage("Illustrative journey\n\n" + spotlightDetails[position])
                     .setPositiveButton("Close", null).show());
-            if (i > 0) spaceWidth(cards, 8);
-            cards.addView(card, new LinearLayout.LayoutParams(dp(cardWidth), dp(94)));
+            if (i > 0) spaceWidth(cards, 6);
+            cards.addView(card, new LinearLayout.LayoutParams(0, -2, 1f));
         }
-        scroller.addView(cards);
-        page.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
+        page.addView(cards, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void addPartnerOffers(LinearLayout page) {
