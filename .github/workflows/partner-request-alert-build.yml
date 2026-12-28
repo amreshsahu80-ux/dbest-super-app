@@ -7,11 +7,13 @@ on:
       - 'android-app/**'
       - '*partner*'
       - 'tests/partner-request-alerts.test.cjs'
+      - 'tests/webview-recovery.test.cjs'
       - '.github/workflows/partner-request-alert-build.yml'
   push:
     branches: [main]
     paths:
       - 'android-app/**'
+      - 'tests/webview-recovery.test.cjs'
       - '.github/workflows/partner-request-alert-build.yml'
 
 jobs:
