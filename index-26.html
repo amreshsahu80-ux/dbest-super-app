@@ -5142,7 +5142,7 @@ function dbestCatalogueRetry(host,message,retry){
 }
 function dbestMarketplaceAttachImage(image,source){
  const raw=String(source||'').trim();let url=raw;
- try{const u=new URL(raw,location.origin);if(u.hostname==='ydedmotbacnllkijzmvp.supabase.co'&&u.pathname.startsWith('/storage/v1/object/public/dbest-catalogue-public/'))url='/api/marketplace-image?src='+encodeURIComponent(u.href)}catch(_){}
+ try{const u=new URL(raw,location.origin);if(u.hostname==='ydedmotbacnllkijzmvp.supabase.co'&&u.pathname.startsWith('/storage/v1/object/public/dbest-catalogue-public/'))url='/api/runtime-config?mode=marketplace-image&src='+encodeURIComponent(u.href)}catch(_){}
  image.loading='lazy';image.decoding='async';
  let triedDirect=false;
  image.onerror=()=>{
