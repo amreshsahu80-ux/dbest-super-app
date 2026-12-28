@@ -85,3 +85,42 @@
 .cab6HomeMapCanvas{height:clamp(165px,28vw,245px)}
 .cab6LocationPrompt{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;color:#52617a;font:500 13px/1.4 system-ui,sans-serif;padding:10px 0}
 .cab6LocationPrompt button{border:1px solid #b6ccef;border-radius:12px;padding:8px 12px;background:#eef4ff;color:#075df5;font-weight:700;white-space:nowrap}
+
+/* Compact, scrollable saved places leave more room for the pickup map. */
+.cab6Page:has(.cab6HomeMap) .cab6HomeMapCanvas{
+ height:clamp(205px,34vh,340px)!important;
+ height:clamp(205px,34dvh,340px)!important;
+}
+.cab6Page .cab6EntrySheet .cab6HomeRecents{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+ margin:0!important;padding:5px 0 3px!important;gap:3px!important;
+}
+.cab6Page .cab6HomeRecents .cab6RecentLabel{
+ font:700 12px/1.3 system-ui,sans-serif!important;padding:3px 2px!important;
+}
+.cab6Page .cab6RecentRail{
+ display:flex;align-items:center;gap:7px;overflow-x:auto;
+ overscroll-behavior-x:contain;scroll-snap-type:x proximity;
+ scrollbar-width:thin;padding:2px 2px 5px;
+}
+.cab6Page .cab6RecentRail .cab6HomeRecent{
+ flex:0 0 auto;max-width:min(220px,75vw);min-width:0;
+ border:1px solid #dce5f2!important;border-radius:18px!important;
+ background:#f5f8fe!important;padding:0 2px 0 5px!important;
+ gap:1px;scroll-snap-align:start;
+}
+.cab6Page .cab6RecentRail .cab6RecentSelect{
+ min-height:36px!important;gap:5px!important;padding:3px 2px!important;
+}
+.cab6Page .cab6RecentRail .cab6RecentSelect b{
+ font:650 13px/1.3 system-ui,sans-serif!important;
+}
+.cab6Page .cab6RecentRail .cab6RecentSelect>svg{
+ width:17px!important;height:17px!important;flex:none;
+}
+.cab6Page .cab6RecentRail .cab6Heart{
+ min-width:34px!important;min-height:36px!important;padding:4px!important;
+}
+.cab6Page .cab6RecentRail button:focus-visible{
+ outline:2px solid #075df5;outline-offset:-2px;
+}
