@@ -7,7 +7,7 @@ window.DBEST_RUNTIME_CONFIG = Object.freeze({
 });
 
 (function(){
-  const V='20261210-hide-vaahak-push-banner-v1';
+  const V='20261228-vaahak-ui-recovery-v1';
 
   const applyRuntimeSecrets=()=>{
     const sec=window.DBEST_RUNTIME_SECRETS||{};
@@ -37,32 +37,7 @@ window.DBEST_RUNTIME_CONFIG = Object.freeze({
   };
   installLogoClarity();
 
-  const installVaahakMarketplacePaymentGuard=()=>{
-    if(!/\/vaahak(?:\.html)?\/?$/i.test(location.pathname)||window.__DBEST_VAAHAK_MKT_PAYMENT_GUARD)return;
-    window.__DBEST_VAAHAK_MKT_PAYMENT_GUARD=true;
-    const enforce=()=>{
-      const host=document.getElementById('jobs');
-      if(!host)return;
-      const text=String(host.textContent||'');
-      if(!/Marketplace Delivery/i.test(text))return;
-      const box=host.querySelector('.paymentBox');
-      if(!box)return;
-      const tripStarted=/Trip Started|Out for Delivery|Delivery in Progress|Picked Up/i.test(text);
-      const verified=/RAZORPAY VERIFIED|Payment Verified|payment has been verified|PREPAID/i.test(text);
-      if(verified){
-        box.innerHTML='<div class="paymentHead"><b>💳 Marketplace Payment</b><span class="paymentPill paid">RAZORPAY VERIFIED</span></div><div class="muted">Customer payment has been verified by DBest through Razorpay.</div><div class="gps" style="margin-top:10px">Complete delivery only after the Customer confirms receipt.</div><button type="button" class="btn wide" id="dbestRuntimeMarketplaceComplete" style="margin-top:12px">✅ Complete Delivery</button>';
-        const btn=document.getElementById('dbestRuntimeMarketplaceComplete');
-        if(btn)btn.onclick=()=>{try{if(typeof completeJob==='function'&&typeof currentJob!=='undefined'&&currentJob?.id)return completeJob(currentJob.id);if(typeof window.completeJob==='function')return window.completeJob(window.currentJob?.id)}catch(e){console.warn('DBest Marketplace complete action',e)}};
-        return;
-      }
-      box.innerHTML=tripStarted
-        ? '<div class="paymentHead"><b>💳 Marketplace Payment</b><span class="paymentPill">PENDING</span></div><div class="muted">Waiting for the Customer to pay through Razorpay in the DBest order screen. Cash / UPI / Other confirmation is disabled for Marketplace orders.</div><div class="gps" style="margin-top:10px">This status refreshes automatically after successful payment.</div>'
-        : '<div class="paymentHead"><b>💳 Marketplace Payment</b><span class="paymentPill">RAZORPAY</span></div><div class="muted">Customer payment is collected through Razorpay after delivery starts. Cash / UPI / Other confirmation is disabled for Marketplace orders.</div>';
-    };
-    const start=()=>{enforce();new MutationObserver(()=>enforce()).observe(document.documentElement,{childList:true,subtree:true,characterData:true});setInterval(enforce,400)};
-    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
-  };
-  installVaahakMarketplacePaymentGuard();
+  // The Vaahak marketplace module owns the payment display. Avoid competing DOM writers.
 
   const loadScript=(src,attr)=>{
     const load=()=>{if(document.querySelector('script['+attr+']'))return;const s=document.createElement('script');s.src=src;s.async=true;s.setAttribute(attr,'1');(document.body||document.documentElement).appendChild(s)};
@@ -77,7 +52,6 @@ window.DBEST_RUNTIME_CONFIG = Object.freeze({
   if(/\/vaahak(?:\.html)?\/?$/i.test(location.pathname)){
     loadScript('/vaahak-registration-photo.js?v='+V,'data-dbest-vaahak-registration-photo');
     loadScript('/vaahak-completed-dashboard-final.js?v='+V,'data-dbest-completed-final');
-    loadScript('/vaahak-nearest-dispatch.js?v='+V,'data-dbest-nearest-dispatch');
     loadScript('/vaahak-marketplace-sync-ui.js?v='+V,'data-dbest-marketplace-sync-ui');
     loadScript('/vaahak-agreement-dashboard-entry.js?v='+V,'data-dbest-vaahak-agreement-dashboard-entry');
     loadScript('/vaahak-visual-profile-ui.js?v='+V,'data-dbest-vaahak-visual-profile');
@@ -91,6 +65,9 @@ window.DBEST_RUNTIME_CONFIG = Object.freeze({
 
   const loadFinalLayers=async()=>{
     installLogoClarity();
+    // The standalone Vaahak dashboard loads its own dispatch, wallet and agreement UI.
+    // Global owner and marketplace layers must not rewrite its controls.
+    if(/\/vaahak(?:\.html)?\/?$/i.test(location.pathname))return;
     loadScript('/owner-control-live.js?v='+V,'data-dbest-owner-control-live');
     loadScript('/owner-payout-percentage-matrix.js?v='+V,'data-dbest-owner-payout-percentage-matrix');
     loadScript('/payout-subsection-labels.js?v='+V,'data-dbest-payout-subsection-labels');
