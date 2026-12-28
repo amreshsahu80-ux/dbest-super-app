@@ -276,6 +276,17 @@ body:has(.cab6Page) #dbestServicePartnerQuick,body:has(.cab6Page) .floatingServi
 .cab6Page>.cab6Top.cab6AccessibleNav>button::before,
 .cab6Page>.cab6Top.cab6AccessibleNav>button::after{content:none!important;display:none!important}
 .cab6AccessibleNav button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.cab6HomeRecents{margin:10px 0 0;display:grid;gap:0;min-width:0}
+.cab6RecentLabel{font:700 11px/1.3 system-ui,sans-serif;color:#687890;letter-spacing:.025em;padding:5px 4px 7px}
+.cab6HomeRecent{display:flex!important;align-items:center;min-width:0;border:0!important;border-top:1px solid #e8edf5!important;background:transparent!important;border-radius:0!important;padding:0!important;gap:4px}
+.cab6HomeRecent .cab6RecentSelect{display:flex!important;align-items:center;gap:10px;flex:1;min-width:0;min-height:46px;text-align:left;background:transparent!important;border:0!important;padding:5px 4px!important;color:#182a45;cursor:pointer}
+.cab6RecentSelect>span{display:block;min-width:0;flex:1}
+.cab6RecentSelect b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:750 15px/1.35 system-ui,sans-serif}
+.cab6RecentSelect small{display:none!important}
+.cab6RecentSelect>svg{width:20px;height:20px;flex:none;color:#48638b}
+.cab6HomeRecent .cab6Heart{flex:none;min-width:38px;min-height:38px;border:0!important;border-radius:12px;background:transparent!important;color:#8392a8;display:grid;place-items:center}
+.cab6HomeRecent .cab6Heart.saved{color:#1765ff}
+.cab6HomeRecent .cab6Heart svg{width:18px;height:18px}
 `;document.head.appendChild(x)}
 function header(back){
  const inner=back!=='backHome()';
@@ -375,7 +386,16 @@ function cabFavorites(){try{const a=JSON.parse(localStorage.getItem(CAB_FAVORITE
 function renderCabHomeRecents(){
  const h=$('cab6Recents');if(!h)return;
  const favorites=cabFavorites(),all=[...favorites,...recents()].filter((v,i,a)=>a.findIndex(x=>x.toLowerCase()===v.toLowerCase())===i).slice(0,6);
- h.innerHTML=all.map((v,i)=>'<div class="cab6HomeRecent"><button type="button" class="cab6RecentSelect" data-recent="'+i+'">'+homeIcon('history')+'<span><b>'+esc(v.split(',')[0])+'</b><small>'+esc(v.split(',').slice(1).join(',').trim())+'</small></span></button><button type="button" class="cab6Heart '+(favorites.some(x=>x.toLowerCase()===v.toLowerCase())?'saved':'')+'" data-fav="'+i+'" aria-label="Toggle favorite '+esc(v)+'">'+homeIcon('heart')+'</button></div>').join('');
+ const parts=v=>String(v).split(',').map(x=>x.trim()).filter(Boolean);
+ const shortName=v=>{const p=parts(v);return (/^[A-Z0-9]{4,8}\+[A-Z0-9]{2,3}$/i.test(p[0]||'')&&p[1]?p[1]:p[0])||'Destination'};
+ const names=all.map(shortName);
+ const label=(v,i)=>{
+  const name=names[i],duplicate=names.some((n,j)=>j!==i&&n.toLowerCase()===name.toLowerCase());
+  const p=parts(v),idx=p.indexOf(name),area=duplicate?p.slice(idx+1).find(x=>x.toLowerCase()!==name.toLowerCase()):'';
+  return area?name+' · '+area:name;
+ };
+ h.innerHTML=(all.length?'<div class="cab6RecentLabel">'+(favorites.length?'Saved &amp; recent':'Recent destinations')+'</div>':'')+
+  all.map((v,i)=>'<div class="cab6HomeRecent"><button type="button" class="cab6RecentSelect" data-recent="'+i+'" aria-label="Select '+esc(v)+'">'+homeIcon('history')+'<span><b>'+esc(label(v,i))+'</b></span></button><button type="button" class="cab6Heart '+(favorites.some(x=>x.toLowerCase()===v.toLowerCase())?'saved':'')+'" data-fav="'+i+'" aria-label="Toggle favorite '+esc(v)+'">'+homeIcon('heart')+'</button></div>').join('');
  qa('[data-fav]',h).forEach(b=>b.onclick=()=>{
   const v=all[+b.dataset.fav],f=cabFavorites(),exists=f.some(x=>x.toLowerCase()===v.toLowerCase());
   try{localStorage.setItem(CAB_FAVORITES,JSON.stringify(exists?f.filter(x=>x.toLowerCase()!==v.toLowerCase()):[v,...f].slice(0,20)))}catch(e){}
