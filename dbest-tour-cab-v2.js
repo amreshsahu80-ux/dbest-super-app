@@ -139,7 +139,9 @@
 #dbest-tour[open]{position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fafafa!important}
 #dbest-tour .dt-shell{background:#fafafa;color:#142139}
 #dbest-tour .dt-head{background:#fafafa;flex:none;min-height:64px;border-bottom:1px solid #dfe2e6}
-#dbest-tour .dt-brand{font-size:23px;letter-spacing:-.8px}
+#dbest-tour .dt-seat-range{display:block;font-size:12px;font-weight:550;color:#62728b;margin-top:3px}
+#dbest-tour .dt-head{min-height:46px;padding:4px 10px;border-bottom:0;justify-content:flex-start}
+#dbest-tour .dt-head .dt-icon{top:4px}
 #dbest-tour .dt-head .dt-icon{left:max(10px,calc((100% - 600px)/2));}
 #dbest-tour .dt-body{width:100%;max-width:600px;margin:0 auto;padding:20px 14px 22px}
 #dbest-tour .dt-title{font-size:clamp(26px,7vw,34px);line-height:1.2;margin:0 0 20px;gap:12px}
@@ -233,11 +235,8 @@
     const val=state.fields[k] ?? p?.label ?? '';
     return '<label for="dt-'+k+'">'+label+'</label><div class="dt-row"><input id="dt-'+k+'" data-field="'+k+'" autocomplete="off" placeholder="Search a place or address" value="'+esc(val)+'">'+extra+'</div><div data-results="'+k+'"></div>';
   }
-  function brand() {
-    return '<div class="dt-brand"><svg class="dt-mark" viewBox="0 0 32 28" fill="currentColor" aria-hidden="true"><path d="M2 3h17c8 0 13 4 12 11-1 7-7 11-15 11H4l4-6h9c5 0 8-2 9-6 0-3-2-5-7-5H6z"/><path d="M3 12h13l-4 5H0z"/></svg>DBest Tour Cab</div>';
-  }
   function head() {
-    return '<div class="dt-head"><button type="button" class="dt-icon" data-act="back" aria-label="Back">'+icon('back')+'</button>'+brand()+'</div>';
+    return '<div class="dt-head"><button type="button" class="dt-icon" data-act="back" aria-label="Back">'+icon('back')+'</button></div>';
   }
   function title(text,symbol) {
     return '<h2 class="dt-title">'+icon(symbol)+esc(text)+'</h2>';
@@ -281,9 +280,14 @@
       '<p class="dt-search-hint">Choose a place from the search results.</p>';
   }
   const vehicleOrder=['sedan','ertiga','innova','crysta','traveller','urbania','bus_ac','bus_non_ac'];
+  const minimumSeats={sedan:3,ertiga:5,innova:5,crysta:5,traveller:10,urbania:10,bus_ac:30,bus_non_ac:35};
+  function seatLabel(q) {
+    const max=Number(q.seats)||0, min=Math.min(minimumSeats[q.vehicleKey]||max,max);
+    return (min===max?String(max):min+'–'+max)+' seats';
+  }
   function vehicleCards(items,starting) {
     return items.map(q=>'<button type="button" class="dt-vehicle '+(q.vehicleKey===state.selected?'selected':'')+'" data-act="vehicle" data-key="'+esc(q.vehicleKey)+'" aria-pressed="'+(q.vehicleKey===state.selected)+'">'+carImg(q.vehicleKey)+
-      '<span class="dt-vehicle-name">'+esc(q.label)+'</span><span class="dt-fare">'+(starting?'<small>From / day</small>':'')+'<span class="dt-price">'+money(starting?q.fromDaily:q.total)+'</span></span><span class="dt-radio"></span></button>').join('');
+      '<span class="dt-vehicle-name">'+esc(q.label)+'<small class="dt-seat-range">'+esc(seatLabel(q))+'</small></span><span class="dt-fare">'+(starting?'<small>From / day</small>':'')+'<span class="dt-price">'+money(starting?q.fromDaily:q.total)+'</span></span><span class="dt-radio"></span></button>').join('');
   }
   function vehicleGroups() {
     const groups=[['cars','Cars'],['traveller','Traveller'],['urbania','Urbania'],['bus_ac','AC Bus'],['bus_non_ac','Non-AC Bus']];
@@ -310,7 +314,7 @@
       body=title('Choose your vehicle','car')+
         '<div class="dt-summary">'+icon('pin')+'<span>Tour cab · Starting estimates</span></div>'+
         (state.catalogLoading?'<p class="muted">Loading vehicle rates…</p>':state.catalogError?'<p class="dt-error">'+esc(state.catalogError)+'</p><button type="button" class="dt-link" data-act="catalogRetry">Retry</button>':vehicleCards(items,true)+vehicleGroups()+
-        '<div class="dt-notice">Daily starting estimates include the minimum billed distance and driver allowance. Your trip total is calculated after planning.</div>');
+        '<div class="dt-notice">Minimum 250 km per day. Starting prices include driver allowance. Tolls and permits may be extra.</div>');
       foot='<button type="button" class="dt-primary" data-act="plan" '+(!state.selected?'disabled':'')+'>Continue '+icon('arrow')+'</button>';
     } else if(state.step===1 && state.edit && (state.edit==='pickup'||state.edit==='destination'||state.edit.startsWith('stop'))) {
       body=locationPage(state.edit);
@@ -340,7 +344,7 @@
         '<div class="dt-summary">'+icon('pin')+'<span>'+esc(state.destination.label.split(',')[0])+' tour · '+(selected||state.quotes[0]).days+' day(s) · '+(selected||state.quotes[0]).billKm+' billed km</span></div>'+
         list.map(k=>state.quotes.find(q=>q.vehicleKey===k)).filter(Boolean).map(q=>
           '<button type="button" class="dt-vehicle '+(q.vehicleKey===state.selected?'selected':'')+'" data-act="vehicle" data-key="'+esc(q.vehicleKey)+'" aria-pressed="'+(q.vehicleKey===state.selected)+'">'+carImg(q.vehicleKey)+
-          '<span class="dt-vehicle-name">'+esc(q.label)+'<small style="display:block;color:#62728b;font-weight:500">'+q.seats+' seats</small></span><span class="dt-price">'+money(q.total)+'</span><span class="dt-radio"></span></button>').join('')+
+          '<span class="dt-vehicle-name">'+esc(q.label)+'<small style="display:block;color:#62728b;font-weight:500">'+esc(seatLabel(q))+'</small></span><span class="dt-price">'+money(q.total)+'</span><span class="dt-radio"></span></button>').join('')+
         '<div class="dt-groups" aria-label="Vehicle categories">'+groups.filter(([k])=>k==='cars'||state.quotes.some(q=>q.vehicleKey===k)).map(([k,l])=>'<button type="button" class="'+(group===k?'active':'')+'" data-act="group" data-key="'+k+'">'+l+'</button>').join('')+'</div>'+
         '<div class="dt-notice">Prices are estimates. Tolls, parking and permits may be extra.</div>';
       foot='<button type="button" class="dt-primary" data-act="review" '+(!state.selected?'disabled':'')+'>Continue '+icon('arrow')+'</button>';

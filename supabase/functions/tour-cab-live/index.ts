@@ -49,7 +49,7 @@ async function route(t: ReturnType<typeof itinerary>) {
   return { km: Math.ceil(r.distance / 1000), minutes: Math.ceil(r.duration / 60) };
 }
 function price(t: ReturnType<typeof itinerary>, r: {km:number;minutes:number}, v: any) {
-  const billKm = Math.max(r.km, Number(v.min_km_day) * t.days);
+  const billKm = Math.max(r.km, Math.max(250, Number(v.min_km_day)) * t.days);
   const vehicle = round(billKm * Number(v.rate_per_km));
   const driver = round(t.days * Number(v.driver_day));
   const night = round(Math.max(0,t.days - 1) * Number(v.night_halt));
@@ -90,7 +90,7 @@ Deno.serve(async (req: Request) => {
         const v=body.rate || {};
         if (!["sedan","ertiga","innova","crysta","traveller","urbania","bus_ac","bus_non_ac"].includes(v.vehicle_key) ||
           !Number.isFinite(Number(v.rate_per_km)) || Number(v.rate_per_km)<=0 || Number(v.rate_per_km)>1000 ||
-          !Number.isInteger(Number(v.min_km_day)) || Number(v.min_km_day)<1 || Number(v.min_km_day)>2000 ||
+          !Number.isInteger(Number(v.min_km_day)) || Number(v.min_km_day)<250 || Number(v.min_km_day)>2000 ||
           !Number.isFinite(Number(v.driver_day)) || Number(v.driver_day)<0 || Number(v.driver_day)>50000 ||
           !Number.isFinite(Number(v.night_halt)) || Number(v.night_halt)<0 || Number(v.night_halt)>50000 ||
           typeof v.enabled!=="boolean") return reply({error:"invalid_rate"},400);
@@ -123,8 +123,8 @@ Deno.serve(async (req: Request) => {
         .eq("enabled",true);
       if (error || !rates?.length) throw new Error("rates_unavailable");
       return reply({ok:true,vehicles:rates.map(v=>({
-        vehicleKey:v.vehicle_key,label:v.label,seats:v.seats,minKmDay:v.min_km_day,
-        fromDaily:Math.ceil(round(round(Number(v.min_km_day)*Number(v.rate_per_km))+Number(v.driver_day))/0.95)
+        vehicleKey:v.vehicle_key,label:v.label,seats:v.seats,minKmDay:Math.max(250,Number(v.min_km_day)),
+        fromDaily:Math.ceil(round(round(Math.max(250,Number(v.min_km_day))*Number(v.rate_per_km))+Number(v.driver_day))/0.95)
       }))});
     }
     if (body.action === "estimate") {
