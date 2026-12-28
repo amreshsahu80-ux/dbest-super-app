@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {validSource}=require('../api/marketplace-image.js');
+const {validSource}=require('../lib/marketplace-image.js');
 const base='https://ydedmotbacnllkijzmvp.supabase.co/storage/v1/object/public/dbest-catalogue-public/';
 test('only public catalogue images on the DBest project are accepted',()=>{
  assert.equal(validSource(base+'master/SKU-GROC-0008/photo.jpg'),base+'master/SKU-GROC-0008/photo.jpg');
