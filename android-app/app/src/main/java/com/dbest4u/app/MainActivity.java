@@ -24,6 +24,11 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.ClipData;
+import android.provider.MediaStore;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.IOException;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -39,6 +44,8 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -56,13 +63,21 @@ public class MainActivity extends ComponentActivity {
     private static final String HOME = "com.dbest4u.partner".equals(BuildConfig.APPLICATION_ID)
         ? "https://dbest4u.com/partner" : "https://dbest4u.com/";
     // Bump with each release that must discard a previously saved WebView page or stale Genie scripts.
-    private static final int WEBVIEW_CACHE_SCHEMA = 14;
+    private static final int WEBVIEW_CACHE_SCHEMA = 15;
     private static final int LOCATION_REQUEST = 1001;
     private static final int FILE_REQUEST = 1002;
     private static final int AUDIO_REQUEST = 1003;
+    private static final int FILE_CAMERA_PERMISSION_REQUEST = 1006;
+    private static final int BULK_CAMERA_PERMISSION_REQUEST = 1007, BULK_CAMERA_RESULT = 1008;
+    private String bulkCameraId;
+    private File bulkCameraFile;
     private static final int VOICE_PERMISSION_REQUEST = 1004;
     private static final int VOICE_RESULT_REQUEST = 1005;
     private WebView webView;
+    private FrameLayout rootLayout, webFailurePanel;
+    private String webLoadTarget = "";
+    private int webRetryCount, webNavigationGeneration;
+    private boolean webLoadFailed;
     private static final int NAVY = 0xFF10264B, BLUE = 0xFF1760FF, BG = 0xFFF5F7FC;
     private View partnerHome;
     private Button homeNotificationStatus;
@@ -73,6 +88,10 @@ public class MainActivity extends ComponentActivity {
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
     private PermissionRequest audioPermissionRequest;
+    private String[] pendingMediaResources;
+    private ArrayList<String> pendingMediaPermissions;
+    private Uri cameraOutput;
+    private WebChromeClient.FileChooserParams pendingFileParams;
     private String pendingVoiceLocale = "en-IN";
     private TextToSpeech textToSpeech;
     private boolean textToSpeechReady = false;
@@ -81,6 +100,14 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            bulkCameraId = savedInstanceState.getString("bulkCameraId");
+            String path = savedInstanceState.getString("bulkCameraPath");
+            if (path != null) {
+                File candidate = new File(path);
+                if (new File(getCacheDir(), "camera").equals(candidate.getParentFile())) bulkCameraFile = candidate;
+            }
+        }
         // Android 15+ enforces edge-to-edge for modern targets. Fit the content
         // to the actual system bars, display cutout and keyboard on every device.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -93,6 +120,7 @@ public class MainActivity extends ComponentActivity {
         bars.setAppearanceLightNavigationBars(true);
         webView = new WebView(this);
         FrameLayout root = new FrameLayout(this);
+        rootLayout = root;
         root.setBackgroundColor(Color.WHITE);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() |
@@ -127,8 +155,43 @@ public class MainActivity extends ComponentActivity {
         s.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null && isSecureDbest(Uri.parse(url))) {
+                    ++webNavigationGeneration;
+                    if (!url.equals(webLoadTarget)) {
+                        webLoadTarget = url;
+                        webRetryCount = 0;
+                        webLoadFailed = false;
+                        hideWebFailurePanel();
+                    }
+                }
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request.isForMainFrame() && isSecureDbest(request.getUrl())) {
+                    int code = error.getErrorCode();
+                    boolean transientError = code == ERROR_TIMEOUT || code == ERROR_CONNECT ||
+                            code == ERROR_HOST_LOOKUP || code == ERROR_IO || code == ERROR_UNKNOWN;
+                    handleWebLoadFailure(request, transientError);
+                }
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                super.onReceivedHttpError(view, request, response);
+                int status = response.getStatusCode();
+                if (request.isForMainFrame() && isSecureDbest(request.getUrl()) &&
+                        (status == 502 || status == 503 || status == 504)) {
+                    handleWebLoadFailure(request, true);
+                }
+            }
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (webLoadFailed) return;
+                if (url != null && isSecureDbest(Uri.parse(url))) {
+                    ++webNavigationGeneration;
+                    webRetryCount = 0;
+                    hideWebFailurePanel();
+                }
                 if (isPartner() && url != null && "https".equalsIgnoreCase(Uri.parse(url).getScheme()) && isDbest(Uri.parse(url))) {
                     if (clearPartnerHistory && !partnerHomeVisible) {
                         view.clearHistory();
@@ -153,55 +216,52 @@ public class MainActivity extends ComponentActivity {
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                geoOrigin = origin; geoCallback = callback;
-                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                if (!isSecureDbest(Uri.parse(origin))) {
+                    callback.invoke(origin, false, false);
+                    return;
+                }
+                if (hasLocationPermission()) {
                     callback.invoke(origin, true, false);
-                } else {
+                    return;
+                }
+                if (geoCallback != null) geoCallback.invoke(geoOrigin, false, false);
+                geoOrigin = origin; geoCallback = callback;
+                {
                     ActivityCompat.requestPermissions(MainActivity.this,
                         new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_REQUEST);
                 }
             }
 
             @Override public void onPermissionRequest(PermissionRequest request) {
-                runOnUiThread(() -> {
-                    if (!isDbest(Uri.parse(request.getOrigin().toString()))) {
-                        request.deny();
-                        return;
-                    }
-                    boolean asksForAudio = false;
-                    for (String resource : request.getResources()) {
-                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) asksForAudio = true;
-                    }
-                    if (!asksForAudio || request.getResources().length != 1) {
-                        request.deny();
-                        return;
-                    }
-                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                    } else {
-                        if (audioPermissionRequest != null) audioPermissionRequest.deny();
-                        audioPermissionRequest = request;
-                        ActivityCompat.requestPermissions(MainActivity.this,
-                            new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO_REQUEST);
-                    }
-                });
+                runOnUiThread(() -> handleWebMediaPermission(request));
             }
 
             @Override public void onPermissionRequestCanceled(PermissionRequest request) {
-                if (audioPermissionRequest == request) audioPermissionRequest = null;
+                if (audioPermissionRequest == request) {
+                    audioPermissionRequest = null;
+                    pendingMediaResources = null;
+                    pendingMediaPermissions = null;
+                }
             }
 
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
-                try {
-                    Intent intent = params.createIntent();
-                    startActivityForResult(intent, FILE_REQUEST);
+                pendingFileParams = params;
+                cameraOutput = null;
+                if (!isSecureDbest(Uri.parse(String.valueOf(view.getUrl())))) {
+                    finishFileSelection(null);
                     return true;
-                } catch (ActivityNotFoundException e) {
-                    fileCallback = null;
-                    return false;
                 }
+                if (!acceptsImages(params)) { openFilePicker(); return true; }
+                if (params.isCaptureEnabled()) { requestFileCamera(); return true; }
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Upload photo")
+                    .setItems(new String[]{"Take photo", "Choose file"}, (dialog, which) -> {
+                        if (which == 0) requestFileCamera(); else openFilePicker();
+                    })
+                    .setOnCancelListener(dialog -> finishFileSelection(null)).show();
+                return true;
             }
         });
 
@@ -209,6 +269,7 @@ public class MainActivity extends ComponentActivity {
             webView.addJavascriptInterface(new PartnerAlertBridge(), "DbestNativePartnerAlert");
         }
         webView.addJavascriptInterface(new SaathiNativeBridge(), "DBestNativeSaathi");
+        webView.addJavascriptInterface(new BulkCameraBridge(), "DBestNativeCamera");
         textToSpeech = new TextToSpeech(this, status -> {
             textToSpeechReady = status == TextToSpeech.SUCCESS;
             if (textToSpeechReady) {
@@ -265,6 +326,83 @@ public class MainActivity extends ComponentActivity {
     }
 
 
+    private void hideWebFailurePanel() {
+        if (webFailurePanel != null && rootLayout != null) {
+            rootLayout.removeView(webFailurePanel);
+            webFailurePanel = null;
+        }
+    }
+
+    private void resetWebFailure() {
+        ++webNavigationGeneration;
+        webLoadFailed = false;
+        webRetryCount = 0;
+        webLoadTarget = "";
+        hideWebFailurePanel();
+    }
+
+    private void retryWebPage(String target) {
+        if (isFinishing() || isDestroyed() || webView == null ||
+                !isSecureDbest(Uri.parse(target))) return;
+        webLoadFailed = false;
+        ++webNavigationGeneration;
+        webView.stopLoading();
+        webView.loadUrl(target);
+    }
+
+    private void handleWebLoadFailure(WebResourceRequest request, boolean transientError) {
+        if (rootLayout == null || isFinishing() || isDestroyed() || (isPartner() && partnerHomeVisible)) return;
+        String target = request.getUrl().toString();
+        boolean safeRetry = "GET".equalsIgnoreCase(request.getMethod());
+        if (!target.equals(webLoadTarget)) {
+            webLoadTarget = target;
+            webRetryCount = 0;
+        }
+        webLoadFailed = true;
+        int generation = ++webNavigationGeneration;
+        hideWebFailurePanel();
+        FrameLayout panel = new FrameLayout(this);
+        panel.setBackgroundColor(BG);
+        panel.setClickable(true);
+        LinearLayout card = column();
+        card.setPadding(dp(22), dp(24), dp(22), dp(24));
+        card.setBackground(bordered(Color.WHITE, 0xFFDCE5F3, 22));
+        card.addView(txt("DBest", 22, NAVY, true));
+        space(card, 10);
+        card.addView(txt("Unable to load this page", 19, NAVY, true));
+        space(card, 8);
+        card.addView(txt("Check your internet connection and try again. Your saved login is kept.", 14, 0xFF52647C, false));
+        space(card, 18);
+        if (safeRetry) {
+            Button retry = button("Retry", Color.WHITE, BLUE);
+            retry.setOnClickListener(v -> { webRetryCount = 0; retryWebPage(target); });
+            card.addView(retry, new LinearLayout.LayoutParams(-1, dp(48)));
+            space(card, 10);
+        }
+        Button back = button(isPartner() ? "Back to Partner Home" : "Back to Home", NAVY, 0xFFE7EDF8);
+        back.setOnClickListener(v -> {
+            resetWebFailure();
+            if (isPartner()) showPartnerHome();
+            else webView.loadUrl(HOME);
+        });
+        card.addView(back, new LinearLayout.LayoutParams(-1, dp(44)));
+        FrameLayout.LayoutParams cardParams = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER);
+        cardParams.setMargins(dp(20), dp(12), dp(20), dp(12));
+        panel.addView(card, cardParams);
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(-1, -1);
+        if (isPartner() && partnerHeader != null && partnerHeader.getVisibility() == View.VISIBLE)
+            panelParams.topMargin = dp(48);
+        webFailurePanel = panel;
+        rootLayout.addView(panel, panelParams);
+        if (safeRetry && transientError && webRetryCount < 2) {
+            long delay = webRetryCount++ == 0 ? 2000L : 5000L;
+            webView.postDelayed(() -> {
+                if (webLoadFailed && generation == webNavigationGeneration && target.equals(webLoadTarget)
+                        && webFailurePanel == panel) retryWebPage(target);
+            }, delay);
+        }
+    }
+
     private boolean isPartner() { return PartnerRequestAlertService.partnerApp(this); }
 
     private boolean isPartnerLanding(Uri uri) {
@@ -308,6 +446,7 @@ public class MainActivity extends ComponentActivity {
         Uri target = Uri.parse(route.startsWith("/") && !route.startsWith("//")
                 ? "https://dbest4u.com" + route : route);
         if (!"https".equalsIgnoreCase(target.getScheme()) || !isDbest(target)) return;
+        resetWebFailure();
         partnerBootstrap = false;
         partnerHomeVisible = false;
         clearPartnerHistory = true;
@@ -324,6 +463,7 @@ public class MainActivity extends ComponentActivity {
 
     private void showPartnerHome() {
         if (!isPartner() || partnerHome == null) return;
+        resetWebFailure();
         partnerHomeVisible = true;
         partnerHome.setVisibility(View.VISIBLE);
         partnerHeader.setVisibility(View.GONE);
@@ -460,6 +600,125 @@ public class MainActivity extends ComponentActivity {
         });
     }
 
+    private boolean trustedCameraPage() {
+        return webView != null && isSecureDbest(Uri.parse(String.valueOf(webView.getUrl())));
+    }
+
+    private final class BulkCameraBridge {
+        @JavascriptInterface public void takePhoto(String id) {
+            runOnUiThread(() -> {
+                if (!trustedCameraPage() || id == null || !id.matches("[A-Za-z0-9_-]{1,80}")) return;
+                if (bulkCameraId != null) { sendBulkCameraResult(id, "", true, "camera_busy"); return; }
+                bulkCameraId = id;
+                if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CAMERA)
+                    != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(MainActivity.this,
+                        new String[]{Manifest.permission.CAMERA}, BULK_CAMERA_PERMISSION_REQUEST);
+                } else launchBulkCamera();
+            });
+        }
+        @JavascriptInterface public void openSettings() {
+            runOnUiThread(() -> {
+                if (!trustedCameraPage()) return;
+                try {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+                } catch (ActivityNotFoundException ignored) { }
+            });
+        }
+    }
+
+    private void sendBulkCameraResult(String id, String chunk, boolean done, String error) {
+        if (!trustedCameraPage() || id == null) return;
+        String script = "window.DBEST_BULK_NATIVE_CAMERA_RESULT&&window.DBEST_BULK_NATIVE_CAMERA_RESULT("
+            + JSONObject.quote(id) + "," + JSONObject.quote(chunk) + "," + done + ","
+            + JSONObject.quote(error) + ");";
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void finishBulkCameraError(String error) {
+        String id = bulkCameraId;
+        bulkCameraId = null;
+        if (bulkCameraFile != null) { bulkCameraFile.delete(); bulkCameraFile = null; }
+        sendBulkCameraResult(id, "", true, error);
+    }
+
+    private void launchBulkCamera() {
+        if (bulkCameraId == null || !trustedCameraPage()) { finishBulkCameraError("cancelled"); return; }
+        try {
+            File dir = new File(getCacheDir(), "camera");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("camera_cache_unavailable");
+            bulkCameraFile = File.createTempFile("dbest_bulk_", ".jpg", dir);
+            Uri output = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", bulkCameraFile);
+            Intent capture = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            capture.putExtra(MediaStore.EXTRA_OUTPUT, output);
+            capture.setClipData(ClipData.newRawUri("DBest order photo", output));
+            capture.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(capture, BULK_CAMERA_RESULT);
+        } catch (IOException | ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
+            finishBulkCameraError("camera_unavailable");
+        }
+    }
+
+    private void completeBulkCamera() {
+        final String id = bulkCameraId;
+        final File file = bulkCameraFile;
+        bulkCameraId = null;
+        bulkCameraFile = null;
+        if (id == null || file == null || !file.isFile() || file.length() == 0) {
+            if (file != null) file.delete();
+            sendBulkCameraResult(id, "", true, "capture_failed");
+            return;
+        }
+        new Thread(() -> {
+            String encoded = null;
+            try {
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("invalid_image");
+                int sample = 1;
+                while (Math.max(bounds.outWidth, bounds.outHeight) / sample > 2560) sample *= 2;
+                android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                options.inSampleSize = sample;
+                android.graphics.Bitmap image = android.graphics.BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+                if (image == null) throw new IOException("invalid_image");
+                int orientation = android.media.ExifInterface.ORIENTATION_NORMAL;
+                try {
+                    android.media.ExifInterface exif = new android.media.ExifInterface(file.getAbsolutePath());
+                    orientation = exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL);
+                } catch (IOException ignored) { }
+                android.graphics.Matrix matrix = new android.graphics.Matrix();
+                if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_90) matrix.postRotate(90);
+                else if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_180) matrix.postRotate(180);
+                else if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_270) matrix.postRotate(270);
+                if (!matrix.isIdentity()) {
+                    android.graphics.Bitmap rotated = android.graphics.Bitmap.createBitmap(
+                        image, 0, 0, image.getWidth(), image.getHeight(), matrix, true);
+                    if (rotated != image) image.recycle();
+                    image = rotated;
+                }
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                if (!image.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, bytes))
+                    throw new IOException("encode_failed");
+                image.recycle();
+                if (bytes.size() > 8388608) throw new IOException("image_too_large");
+                encoded = android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP);
+            } catch (Exception | OutOfMemoryError ignored) {
+                encoded = null;
+            } finally { file.delete(); }
+            final String result = encoded;
+            runOnUiThread(() -> {
+                if (result == null) { sendBulkCameraResult(id, "", true, "capture_failed"); return; }
+                for (int offset = 0; offset < result.length(); offset += 48000) {
+                    int end = Math.min(result.length(), offset + 48000);
+                    sendBulkCameraResult(id, result.substring(offset, end), end == result.length(), "");
+                }
+            });
+        }).start();
+    }
+
     private final class SaathiNativeBridge {
         @JavascriptInterface public void startVoice(String language) {
             runOnUiThread(() -> {
@@ -561,6 +820,14 @@ public class MainActivity extends ComponentActivity {
             });
         }
         @android.webkit.JavascriptInterface
+        public void reconnectAlerts() {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page) && nativePush != null)
+                    nativePush.reconnectPartnerAlerts();
+            });
+        }
+        @android.webkit.JavascriptInterface
         public void syncAccount() {
             runOnUiThread(() -> {
                 Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
@@ -619,6 +886,100 @@ public class MainActivity extends ComponentActivity {
         catch (ActivityNotFoundException ignored) { }
     }
 
+    private boolean isSecureDbest(Uri uri) {
+        return uri != null && "https".equalsIgnoreCase(uri.getScheme()) &&
+            uri.getPort() == -1 && isDbest(uri);
+    }
+
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean acceptsImages(WebChromeClient.FileChooserParams params) {
+        String[] types = params.getAcceptTypes();
+        if (types == null || types.length == 0) return true;
+        boolean any = false;
+        for (String group : types) for (String raw : String.valueOf(group).split(",")) {
+            String type = raw.trim().toLowerCase(Locale.ROOT);
+            if (type.isEmpty()) continue;
+            any = true;
+            if (type.equals("*/*") || type.startsWith("image/") ||
+                type.equals(".jpg") || type.equals(".jpeg") || type.equals(".png") ||
+                type.equals(".webp") || type.equals(".heic")) return true;
+        }
+        return !any;
+    }
+
+    private void finishFileSelection(Uri[] result) {
+        ValueCallback<Uri[]> callback = fileCallback;
+        fileCallback = null;
+        pendingFileParams = null;
+        cameraOutput = null;
+        if (callback != null) callback.onReceiveValue(result);
+    }
+
+    private void openFilePicker() {
+        if (fileCallback == null || pendingFileParams == null) return;
+        cameraOutput = null;
+        try {
+            startActivityForResult(pendingFileParams.createIntent(), FILE_REQUEST);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, "No file picker is available.", Toast.LENGTH_LONG).show();
+            finishFileSelection(null);
+        }
+    }
+
+    private void requestFileCamera() {
+        if (fileCallback == null) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, FILE_CAMERA_PERMISSION_REQUEST);
+        } else launchFileCamera();
+    }
+
+    private void launchFileCamera() {
+        if (fileCallback == null) return;
+        try {
+            File dir = new File(getCacheDir(), "camera");
+            if (!dir.exists() && !dir.mkdirs()) throw new IOException("camera_cache_unavailable");
+            File[] old = dir.listFiles();
+            if (old != null) for (File file : old)
+                if (System.currentTimeMillis() - file.lastModified() > 86400000L) file.delete();
+            File image = File.createTempFile("dbest_photo_", ".jpg", dir);
+            cameraOutput = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", image);
+            Intent capture = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            capture.putExtra(MediaStore.EXTRA_OUTPUT, cameraOutput);
+            capture.setClipData(ClipData.newRawUri("DBest photo", cameraOutput));
+            capture.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            startActivityForResult(capture, FILE_REQUEST);
+        } catch (IOException | ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
+            cameraOutput = null;
+            Toast.makeText(this, "Camera unavailable. Choose a file instead.", Toast.LENGTH_LONG).show();
+            openFilePicker();
+        }
+    }
+
+    private void handleWebMediaPermission(PermissionRequest request) {
+        if (!isSecureDbest(Uri.parse(request.getOrigin().toString()))) { request.deny(); return; }
+        ArrayList<String> resources = new ArrayList<>(), permissions = new ArrayList<>();
+        for (String resource : request.getResources()) {
+            String permission;
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) permission = Manifest.permission.RECORD_AUDIO;
+            else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) permission = Manifest.permission.CAMERA;
+            else { request.deny(); return; }
+            resources.add(resource);
+            if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED)
+                permissions.add(permission);
+        }
+        if (resources.isEmpty()) { request.deny(); return; }
+        if (permissions.isEmpty()) { request.grant(resources.toArray(new String[0])); return; }
+        if (audioPermissionRequest != null) audioPermissionRequest.deny();
+        audioPermissionRequest = request;
+        pendingMediaResources = resources.toArray(new String[0]);
+        pendingMediaPermissions = permissions;
+        ActivityCompat.requestPermissions(this, permissions.toArray(new String[0]), AUDIO_REQUEST);
+    }
+
     @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == NativePushController.PERMISSION_REQUEST && nativePush != null) {
@@ -632,19 +993,32 @@ public class MainActivity extends ComponentActivity {
                 }
             }
         } else if (requestCode == LOCATION_REQUEST && geoCallback != null) {
-            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            boolean granted = hasLocationPermission();
             geoCallback.invoke(geoOrigin, granted, false);
             geoCallback = null; geoOrigin = null;
-        } else if (requestCode == AUDIO_REQUEST && audioPermissionRequest != null) {
-            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED
-                && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            PermissionRequest pending = audioPermissionRequest;
-            audioPermissionRequest = null;
-            if (granted && isDbest(Uri.parse(pending.getOrigin().toString()))) {
-                pending.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-            } else {
-                pending.deny();
+        } else if (requestCode == BULK_CAMERA_PERMISSION_REQUEST) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                launchBulkCamera();
+            else finishBulkCameraError("permission_denied");
+        } else if (requestCode == FILE_CAMERA_PERMISSION_REQUEST) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                launchFileCamera();
+            else {
+                Toast.makeText(this, "Camera permission denied. Choose a file instead.", Toast.LENGTH_LONG).show();
+                openFilePicker();
             }
+        } else if (requestCode == AUDIO_REQUEST && audioPermissionRequest != null) {
+            PermissionRequest pending = audioPermissionRequest;
+            String[] resources = pendingMediaResources;
+            ArrayList<String> permissionsNeeded = pendingMediaPermissions;
+            audioPermissionRequest = null;
+            pendingMediaResources = null;
+            pendingMediaPermissions = null;
+            boolean granted = permissionsNeeded != null && resources != null &&
+                isSecureDbest(Uri.parse(pending.getOrigin().toString()));
+            if (granted) for (String permission : permissionsNeeded)
+                if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) granted = false;
+            if (granted) pending.grant(resources); else pending.deny();
         } else if (requestCode == VOICE_PERMISSION_REQUEST) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) launchVoiceInput();
             else deliverVoiceError("microphone_denied");
@@ -653,10 +1027,15 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == FILE_REQUEST && fileCallback != null) {
-            Uri[] result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
-            fileCallback.onReceiveValue(result);
-            fileCallback = null;
+        if (requestCode == BULK_CAMERA_RESULT) {
+            if (resultCode == RESULT_OK) completeBulkCamera();
+            else finishBulkCameraError("cancelled");
+        } else if (requestCode == FILE_REQUEST && fileCallback != null) {
+            Uri[] result;
+            if (cameraOutput != null) {
+                result = resultCode == RESULT_OK ? new Uri[]{cameraOutput} : null;
+            } else result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            finishFileSelection(result);
         } else if (requestCode == VOICE_RESULT_REQUEST) {
             if (resultCode == RESULT_OK && data != null) {
                 ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
@@ -669,6 +1048,8 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onSaveInstanceState(@NonNull Bundle outState) {
+        if (bulkCameraId != null) outState.putString("bulkCameraId", bulkCameraId);
+        if (bulkCameraFile != null) outState.putString("bulkCameraPath", bulkCameraFile.getAbsolutePath());
         webView.saveState(outState);
         super.onSaveInstanceState(outState);
     }
@@ -689,9 +1070,12 @@ public class MainActivity extends ComponentActivity {
         super.onPause();
     }
     @Override protected void onDestroy() {
+        ++webNavigationGeneration;
+        hideWebFailurePanel();
         offersHandler.removeCallbacks(advanceOffers);
         if (nativePush != null) nativePush.shutdown();
         if (audioPermissionRequest != null) { audioPermissionRequest.deny(); audioPermissionRequest = null; }
+        if (fileCallback != null) finishFileSelection(null);
         if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); textToSpeech = null; }
         if (webView != null) webView.destroy();
         super.onDestroy();
@@ -790,7 +1174,7 @@ public class MainActivity extends ComponentActivity {
     private FrameLayout offerBanner;
     private TextView offerDots;
     private final int[] spotlightImages = { R.drawable.spot_vendor, R.drawable.spot_vaahak, R.drawable.spot_service };
-    private final String[] spotlightNames = { "Local retailer", "Vaahak partner", "Service professional" };
+    private final String[] spotlightNames = { "Vendor", "Vaahak", "Service Partner" };
     private final String[] spotlightDetails = {
         "A local retailer can join as a Vendor, manage a catalogue and receive orders through the workspace.",
         "A driver can join as a Vaahak and use the workspace to manage eligible rides and deliveries.",
@@ -808,41 +1192,36 @@ public class MainActivity extends ComponentActivity {
     };
 
     private void addPartnerStories(LinearLayout page) {
-        TextView heading = txt("Partner Success Stories", 18, NAVY, true);
-        page.addView(heading);
+        page.addView(txt("Partner Success Stories", 18, NAVY, true));
         space(page, 3);
         page.addView(txt("Illustrative partner journeys", 12, 0xFF50617A, false));
         space(page, 8);
-        android.widget.HorizontalScrollView scroller = new android.widget.HorizontalScrollView(this);
-        scroller.setHorizontalScrollBarEnabled(false);
         LinearLayout cards = row();
-        int cardWidth = Math.max(140, Math.min(220, (getResources().getConfiguration().screenWidthDp - 42) / 2));
         for (int i = 0; i < spotlightImages.length; i++) {
             final int position = i;
-            FrameLayout card = new FrameLayout(this);
-            card.setBackground(rounded(0xFFE5ECF7, 14));
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(rounded(0xFFEAF0FA, 14));
             card.setClipToOutline(true);
             ImageView photo = new ImageView(this);
             photo.setImageResource(spotlightImages[i]);
             photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
             photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            card.addView(photo, new FrameLayout.LayoutParams(-1, -1));
-            TextView label = txt(spotlightNames[i], 12, Color.WHITE, true);
-            label.setPadding(dp(8), dp(5), dp(8), dp(5));
-            label.setBackground(rounded(0xCC10264B, 10));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-            lp.setMargins(dp(6), 0, dp(6), dp(6));
-            card.addView(label, lp);
+            card.addView(photo, new LinearLayout.LayoutParams(-1, dp(76)));
+            TextView label = txt(spotlightNames[i], 12, NAVY, true);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(dp(2), dp(5), dp(2), dp(5));
+            label.setMinHeight(dp(36));
+            card.addView(label, new LinearLayout.LayoutParams(-1, -2));
             card.setContentDescription("Illustrative story: " + spotlightNames[i]);
             card.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
                     .setTitle(spotlightNames[position])
                     .setMessage("Illustrative journey\n\n" + spotlightDetails[position])
                     .setPositiveButton("Close", null).show());
-            if (i > 0) spaceWidth(cards, 8);
-            cards.addView(card, new LinearLayout.LayoutParams(dp(cardWidth), dp(94)));
+            if (i > 0) spaceWidth(cards, 6);
+            cards.addView(card, new LinearLayout.LayoutParams(0, -2, 1f));
         }
-        scroller.addView(cards);
-        page.addView(scroller, new LinearLayout.LayoutParams(-1, -2));
+        page.addView(cards, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void addPartnerOffers(LinearLayout page) {
