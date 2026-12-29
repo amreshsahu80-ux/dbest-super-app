@@ -26,7 +26,7 @@ async function homeConfig(req,res){
  res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({error:'method_not_allowed'})}
  try{return res.status(200).json(await readPublicHomeConfig())}
- catch(_){res.setHeader('Retry-After','3');return res.status(503).json({error:'home_settings_unavailable'})}
+ catch(e){console.warn('dbest_home_config_unavailable',{kind:e?.name==='AbortError'?'timeout':['upstream_unavailable','invalid_home_settings'].includes(e?.message)?e.message:'upstream_error'});res.setHeader('Retry-After','3');return res.status(503).json({error:'home_settings_unavailable'})}
 }
 
 const HOSTS=['https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
@@ -195,44 +195,53 @@ async function saathiAssistHandler(req,res){
  }catch(e){const status=Number(e?.statusCode||e?.status||0);console.warn('saathi_ai_request_failed',{status:Number.isInteger(status)?status:0,kind:e?.name==='AbortError'?'timeout':'provider_or_sdk'});return res.status(503).json({error:'ai_temporarily_unavailable'})}
 }
 async function nearbyHandler(req,res){
- res.setHeader('Cache-Control','public, s-maxage=120, stale-while-revalidate=300');
- const lat=Number(req.query.lat),lng=Number(req.query.lng);
- if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return res.status(400).json({error:'Invalid pickup coordinates'});
- const q='[out:json][timeout:9];(nwr(around:15000,'+lat+','+lng+')[name][amenity~"hospital|bus_station|marketplace|college|university|place_of_worship"];nwr(around:15000,'+lat+','+lng+')[name][railway=station];nwr(around:15000,'+lat+','+lng+')[name][tourism~"attraction|hotel|museum"];);out center 50;';
- const googleKey=String(process.env.GOOGLE_MAPS_SERVER_KEY||process.env.GOOGLE_MAPS_API_KEY||process.env.GOOGLE_MAPS_BROWSER_KEY||'').trim();
- const googleLookup=async()=>{
-  if(!googleKey)throw Error('Google Places key missing');
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);
-  try{
-   const url='https://maps.googleapis.com/maps/api/place/nearbysearch/json?location='+encodeURIComponent(lat+','+lng)+'&radius=12000&type=point_of_interest&key='+encodeURIComponent(googleKey);
-   const response=await fetch(url,{signal:controller.signal});
-   if(!response.ok)throw Error('Google HTTP '+response.status);
-   const data=await response.json();
-   if(data.status!=='OK')throw Error('Google Places '+String(data.status)+' '+String(data.error_message||''));
-   const seen=new Set();
-   const places=(data.results||[]).map(x=>({name:String(x.name||'').trim(),lat:Number(x.geometry?.location?.lat),lng:Number(x.geometry?.location?.lng)})).filter(x=>{const key=x.name.toLowerCase();if(!key||seen.has(key)||!Number.isFinite(x.lat)||!Number.isFinite(x.lng))return false;seen.add(key);return true}).slice(0,12);
-   if(!places.length)throw Error('Google Places empty');
-   return places;
-  }finally{clearTimeout(timer)}
- };
- const queryHost=async host=>{
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7200);
-  try{
-   const response=await fetch(host,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({data:q}),signal:controller.signal});
-   if(!response.ok)throw Error('HTTP '+response.status);
-   const data=await response.json();const seen=new Set();
-   const places=(data.elements||[]).map(x=>({name:String(x.tags?.name||'').trim(),lat:Number(x.lat??x.center?.lat),lng:Number(x.lon??x.center?.lon)})).filter(x=>{const key=x.name.toLowerCase();if(!key||seen.has(key)||!Number.isFinite(x.lat)||!Number.isFinite(x.lng))return false;seen.add(key);return true}).slice(0,12);
-   if(!places.length)throw Error('Empty response');
-   return places;
-  }finally{clearTimeout(timer)}
- };
- try{
-  const places=await Promise.any([googleLookup(),...HOSTS.map(queryHost)]);
-  return res.status(200).json({places,source:'openstreetmap'});
- }catch(e){
-  console.error('DBest nearby: all providers failed',JSON.stringify((e.errors||[]).map(x=>String(x.message||x))));
-  return res.status(503).json({places:[],error:'Nearby location providers unavailable'});
+ res.setHeader('Cache-Control','private, no-store');
+ if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({error:'method_not_allowed'})}
+ const lat=Number(req.query?.lat),lng=Number(req.query?.lng);
+ if(req.query?.lat==null||req.query?.lng==null||String(req.query.lat).trim()===''||String(req.query.lng).trim()===''||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return res.status(400).json({error:'Invalid pickup coordinates'});
+ const q='[out:json][timeout:4];(nwr(around:15000,'+lat+','+lng+')[name][amenity~"hospital|bus_station|marketplace|college|university|place_of_worship"];nwr(around:15000,'+lat+','+lng+')[name][railway=station];nwr(around:15000,'+lat+','+lng+')[name][tourism~"attraction|hotel|museum"];);out center 50;';
+ const googleKey=String(process.env.GOOGLE_MAPS_SERVER_KEY||process.env.GOOGLE_MAPS_API_KEY||'').trim();
+ const failures=[],cancel=new AbortController();
+ function cleanPlaces(rows){
+  const seen=new Set();
+  return rows.filter(x=>{
+   if(!x.name||!Number.isFinite(x.lat)||!Number.isFinite(x.lng)||Math.abs(x.lat)>90||Math.abs(x.lng)>180)return false;
+   const key=x.name.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;
+  }).slice(0,12);
  }
+ async function googleLookup(){
+  if(!googleKey)throw Error('not_configured');
+  const response=await fetch('https://places.googleapis.com/v1/places:searchNearby',{
+   method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':googleKey,'X-Goog-FieldMask':'places.displayName,places.location'},
+   body:JSON.stringify({maxResultCount:12,locationRestriction:{circle:{center:{latitude:lat,longitude:lng},radius:12000}}}),
+   signal:AbortSignal.any([cancel.signal,AbortSignal.timeout(4500)])
+  });
+  if(!response.ok)throw Error('http_'+response.status);
+  const data=await response.json();
+  const places=cleanPlaces((data.places||[]).map(x=>({name:String(x.displayName?.text||'').trim(),lat:x.location?.latitude,lng:x.location?.longitude})));
+  if(!places.length)throw Error('empty');
+  return {places,source:'google'};
+ }
+ async function osmLookup(){
+  // Try public instances one at a time to avoid multiplying provider load.
+  for(const host of HOSTS.slice(0,2)){
+   try{
+    const response=await fetch(host,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({data:q}),signal:AbortSignal.any([cancel.signal,AbortSignal.timeout(3500)])});
+    if(!response.ok)throw Error('http_'+response.status);
+    const data=await response.json();
+    const places=cleanPlaces((data.elements||[]).map(x=>({name:String(x.tags?.name||'').trim(),lat:x.lat??x.center?.lat,lng:x.lon??x.center?.lon})));
+    if(!places.length)throw Error('empty');
+    return {places,source:'openstreetmap'};
+   }catch(e){failures.push('osm_'+safeFailure(e))}
+  }
+  throw Error('unavailable');
+ }
+ function safeFailure(e){return e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':/^(http_[0-9]{3}|empty|not_configured)$/.test(e?.message||'')?e.message:'provider_error'}
+ const google=googleLookup().catch(e=>{failures.push('google_'+safeFailure(e));throw e});
+ const osm=osmLookup();
+ try{return res.status(200).json(await Promise.any([google,osm]))}
+ catch(_){console.warn('dbest_nearby_unavailable',{failures});return res.status(503).json({places:[],error:'Nearby location providers unavailable'})}
+ finally{cancel.abort()}
 }
 
 // Authenticated vendor catalogue relay. Tokens are forwarded only to the fixed vendor endpoint.
