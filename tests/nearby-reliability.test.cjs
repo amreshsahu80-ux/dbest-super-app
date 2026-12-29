@@ -28,6 +28,11 @@ test('rejects missing or invalid coordinates without contacting providers',async
 });
 test('reports unavailability when all providers fail',async()=>{
  const original=global.fetch;global.fetch=async()=>({ok:false,status:503});
- try{const r=response();await handler(req,r);assert.equal(r.code,503);assert.deepEqual(r.body.places,[])}
+ try{const r=response();await handler({method:'GET',query:{mode:'nearby',lat:'0',lng:'0'}},r);assert.equal(r.code,503);assert.deepEqual(r.body.places,[])}
+ finally{global.fetch=original}
+});
+test('uses bundled stations when all remote providers fail',async()=>{
+ const original=global.fetch;global.fetch=async()=>({ok:false,status:503});
+ try{const r=response();await handler({method:'GET',query:{mode:'nearby',lat:'27.25206',lng:'75.45165'}},r);assert.equal(r.code,200);assert.equal(r.body.source,'rail_directory');assert.ok(r.body.places.some(x=>x.name==='Badhal Railway Station'))}
  finally{global.fetch=original}
 });
