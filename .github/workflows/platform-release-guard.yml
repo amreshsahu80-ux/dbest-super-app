@@ -30,5 +30,13 @@ jobs:
           tests/vendor-master-home.test.cjs
           tests/super-admin-direct-onboarding.test.cjs
           tests/webview-recovery.test.cjs
+          tests/nearby-load-guard.test.cjs
+          tests/ride-terminal-status.test.cjs
+          tests/ride-handoff.test.cjs
+          tests/vaahak-job-flight.test.cjs
+          tests/active-delivery-status.test.cjs
+          tests/marketplace-offer-checkout-recovery.test.cjs
       - name: Exercise concurrent home requests locally
         run: node scripts/reliability/local-load.cjs
+      - name: Run isolated 50-user smoke test
+        run: node scripts/reliability/multi-user-smoke.cjs
