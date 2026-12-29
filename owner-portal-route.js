@@ -16,6 +16,10 @@ function renderOwnerLogin(){
 }
 function installOwnerLogin(){
   const fn=function(){
+    if(OWNER_PATH&&new URLSearchParams(location.search).get('console')==='1'){
+      try{sessionStorage.removeItem('dbest_owner_session_token')}catch(e){}
+      location.replace('/owner');return;
+    }
     if(!OWNER_PATH){location.assign('/owner');return;}
     renderOwnerLogin();
   };
@@ -39,6 +43,7 @@ function boot(){
   installOwnerLogin();
   wrapLoginChoice();
   hidePublicOwnerEntry();
+  if(OWNER_PATH&&new URLSearchParams(location.search).get('console')==='1')return;
   if(OWNER_PATH&&!autoOpened&&typeof sectionScreen==='function'){
     autoOpened=true;
     setTimeout(()=>window.ownerLogin(),30);
