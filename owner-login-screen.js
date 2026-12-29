@@ -1,7 +1,6 @@
 (function(){
 'use strict';
 const root=document.getElementById('dbestOwnerBoot')||document.body;
-const cfg=window.DBEST_RUNTIME_CONFIG||{},base=String(cfg.supabaseUrl||'').replace(/\/$/,''),key=cfg.supabasePublishableKey;
 const style=document.createElement('style');
 style.textContent='*{box-sizing:border-box}body{margin:0;background:#eef3fb;color:#142744;font:16px system-ui,Arial}#dbestOwnerBoot{display:block;min-height:100dvh;padding:0;text-align:left;font:inherit}.ol-head{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;background:linear-gradient(120deg,#10264d,#175cff,#655cff);color:white}.ol-head b{font-size:21px}.ol-head a{color:white;text-decoration:none;border:1px solid #ffffff66;border-radius:12px;padding:9px 13px}.ol-main{max-width:500px;margin:30px auto;padding:0 16px}.ol-card{background:white;border:1px solid #d5dfef;border-radius:20px;padding:22px;box-shadow:0 12px 36px #173a7815}.ol-card h1{font-size:25px;margin:0 0 8px}.ol-card p{line-height:1.5;color:#52647d}.ol-card label{display:block;font-weight:700;margin:18px 0 7px}.ol-card input{width:100%;min-height:48px;padding:12px;border:1px solid #b9c9df;border-radius:12px;font:inherit;background:white;color:#142744}.ol-card button{display:block;width:100%;min-height:48px;margin-top:14px;padding:12px;border:0;border-radius:12px;background:#175cff;color:white;font:700 16px system-ui;cursor:pointer}.ol-card button:disabled{opacity:.65;cursor:wait}.ol-card button.secondary{background:#e8efff;color:#174fae}.ol-status{font-size:14px;min-height:22px;overflow-wrap:anywhere}.ol-status.error{color:#a32020}';
 document.head.appendChild(style);
@@ -10,15 +9,19 @@ root.innerHTML='<header class="ol-head"><b>👑 Project Owner</b><a href="/">Hom
 const card=document.getElementById('ownerLoginCard');
 let email='',busy=false,resendTimer;
 async function request(path,body){
- if(!base||!key)throw Error('configuration_unavailable');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
  try{
-  const r=await fetch(base+'/functions/v1/'+path,{method:'POST',signal:controller.signal,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const action=path==='send-owner-otp'?'send':'verify';
+  const r=await fetch('/api/owner-auth',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...body})});
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'request_failed');return d;
  }finally{clearTimeout(timer)}
 }
 function message(text,error=false){const s=card.querySelector('.ol-status');if(s){s.textContent=text;s.classList.toggle('error',error)}}
-function errorText(e){const m=String(e?.message||'');return m==='owner_not_authorized'?'This email is not authorized for Owner access.':m==='otp_rate_limited'?'Please wait a minute before requesting another code.':m==='invalid_or_expired_otp'||m==='invalid_input'?'Code invalid or expired. Use the newest email or request another code.':m==='configuration_unavailable'?'Login configuration is unavailable. Please retry.':'The request could not finish. Check your connection and try again.'}
+function errorText(e){
+ const m=String(e?.message||'');
+ const errors={owner_not_authorized:'This email is not authorized for Owner access.',otp_rate_limited:'Please wait one minute before requesting another code.',invalid_or_expired_otp:'Code invalid or expired. Use the newest email or request another code.',invalid_input:'Enter the complete six-digit code.',invalid_email:'Enter a valid email address.',email_send_failed:'The email service could not send your code. Please retry shortly.',email_service_unavailable:'The email service is temporarily unavailable. Please retry shortly.',otp_issue_failed:'The code could not be created. Please retry shortly.',upstream_unavailable:'The login service is temporarily unavailable. Please retry.',upstream_request_failed:'The login service rejected the request. Please retry.',origin_rejected:'Open the login directly at dbest4u.com/owner and retry.'};
+ return errors[m]||(e?.name==='AbortError'?'The request timed out. Please retry.':'Could not reach the login service. Please retry.');
+}
 function login(){
  clearInterval(resendTimer);busy=false;
  card.innerHTML='<h1>Owner Access</h1><p>Enter your authorized Owner email to receive a secure 6-digit code.</p><form id="olEmailForm"><label for="olEmail">Owner email</label><input id="olEmail" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required><button type="submit">Send Secure OTP</button><p class="ol-status" role="status" aria-live="polite"></p></form>';
