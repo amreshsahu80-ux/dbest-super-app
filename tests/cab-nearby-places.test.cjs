@@ -29,3 +29,24 @@ test('server fallback renders when browser Places fails',async()=>{
  const x=setup({searchNearby:async()=>{throw Error('denied')}},async()=>({ok:true,json:async()=>({places:[{name:'Railway Station',lat:22.7,lng:85.1}]})}));
  await x.load(22.7,85.1);assert.match(x.rail.innerHTML,/Railway Station/);
 });
+
+test('manually selected pickup refreshes nearby places',async()=>{
+ const fragment=source.slice(source.indexOf('function bindSearch('),source.indexOf('function realisticRoadMinutes('));
+ const input={tagName:'TEXTAREA',value:'',isConnected:true,addEventListener(){}};
+ const button={dataset:{i:'0'}};
+ const box={innerHTML:'',classList:{add(){},remove(){}}};
+ const point={label:'Station',lat:22.7,lng:85.1};
+ const state={};let requested,done;
+ const finished=new Promise(resolve=>done=resolve);
+ const context={S:state,pickupUserRevision:0,pickupGpsSeq:0,pickupGpsPending:false,$:id=>id==='cab6P'?input:id==='cab6PS'?box:null,
+  q:()=>null,qa:()=>[button],resizeCabField(){},syncCabAddresses(){},scheduleCabEstimate(){},
+  pickupStatus(){},searchLocations:async()=>[point],resolvePlace:async p=>p,
+  esc:String,say(){},renderEntryMap(){},loadNearbyPlaces:(lat,lng)=>{requested=[lat,lng];done();return Promise.resolve()},
+  setTimeout:(fn,ms)=>setTimeout(fn,ms===260?0:ms),clearTimeout,Number};
+ vm.createContext(context);vm.runInContext(fragment,context);
+ vm.runInContext("bindSearch('cab6P','cab6PS','p')",context);
+ input.value='Station';input.oninput();
+ await new Promise(resolve=>setTimeout(resolve,10));
+ await button.onclick();await finished;
+ assert.deepEqual(requested,[22.7,85.1]);
+});
