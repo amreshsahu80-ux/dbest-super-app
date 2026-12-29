@@ -65,7 +65,7 @@ const deployKinds=[['member','User / Member'],['vendor','Vendor'],['vaahak','Vaa
 let deployKind='member';
 function showDeploy(){
  const p=$('deployPanel');p.classList.remove('hidden');
- p.innerHTML='<p class="muted">Create and approve an account directly. Review the details before bypassing internal onboarding requirements.</p><div class="tabs">'+deployKinds.map(([k,n])=>'<button type="button" class="'+(k===deployKind?'':'soft')+'" data-kind="'+k+'">'+n+'</button>').join('')+'</div><form id="directForm" class="card"><label>Full name *<input name="name" required></label><label>Mobile *<input name="mobile" inputmode="tel" maxlength="15" required></label><label>Email '+(deployKind==='vaahak'?'(optional)':'*')+'<input name="email" type="email" '+(deployKind==='vaahak'?'':'required')+'></label>'+extras(deployKind)+'<button type="submit">Create and approve</button></form><div id="deployResult" role="status"></div>';
+ p.innerHTML='<p class="muted">Create and approve an account directly. Review the details before bypassing internal onboarding requirements.</p><div class="tabs">'+deployKinds.map(([k,n])=>'<button type="button" class="'+(k===deployKind?'':'soft')+'" data-kind="'+k+'">'+n+'</button>').join('')+'</div><form id="directForm" class="card"><label>Full name *<input name="name" required></label><label>Mobile *<input name="mobile" inputmode="tel" maxlength="15" required></label><label>Email '+'*'+'<input name="email" type="email" '+'required'+'></label>'+extras(deployKind)+'<button type="submit">Create and approve</button></form><div id="deployResult" role="status"></div>';
  p.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{deployKind=b.dataset.kind;showDeploy()});
  $('directForm').onsubmit=submitDirect;
 }
@@ -77,9 +77,6 @@ async function submitDirect(e){
  let created=null;
  try{
   const d=await call('owner-control-deployment',body,'super');created=d.record||{};
-  if(deployKind==='vendor')await call('marketplace-live',{action:'owner_approve_vendor',vendorId:created.id,approve:true},'delegate');
-  if(deployKind==='vaahak')await call('vaahak-live',{action:'owner_approve',partnerId:created.id,approve:true},'delegate');
-  if(deployKind==='service_partner')await call('hyperlocal-service-live',{action:'owner_set_approval',memberId:created.id,approval:'Approved',override:true,overrideReason:'Super Admin direct onboarding'},'delegate');
   $('deployResult').textContent='Account created and approved. ID: '+created.id+(d.temporaryPin?' · Temporary PIN: '+d.temporaryPin:'');
  }catch(err){$('deployResult').textContent=created?'Account created (ID: '+created.id+'), but approval may be incomplete. Open the relevant tab to review. '+err.message:'Creation failed: '+err.message}
  finally{btn.disabled=false}

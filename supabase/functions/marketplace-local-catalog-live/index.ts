@@ -23,7 +23,7 @@ Deno.serve(async(req:Request)=>{
   const marketType=String(b.marketType||'').trim().toLowerCase(),vendorId=String(b.vendorId||'').trim(),hasLoc=finite(b.customerLat)&&finite(b.customerLng),customerLat=Number(b.customerLat),customerLng=Number(b.customerLng);
   const {data:rrow}=await sb.from('app_settings').select('value').eq('key','marketplace_service_radius_km').maybeSingle();
   const cfg:any={...(rrow?.value||{}),restaurant_km:15,grocery_km:10,medicine_km:15,digital_unrestricted:true};
-  let vq=sb.from('marketplace_vendors_live').select('id,name,type,city,lat,lng,profile_meta').eq('owner_approval','Approved').eq('active',true).eq('operational_hold',false).eq('agreement_status','Fully Signed');if(vendorId)vq=vq.eq('id',vendorId);if(marketType)vq=vq.eq('type',marketType);
+  let vq=sb.from('marketplace_vendors_live').select('id,name,type,city,lat,lng,profile_meta').eq('owner_approval','Approved').eq('active',true).eq('operational_hold',false).in('agreement_status',['Fully Signed','Owner Override Approved']);if(vendorId)vq=vq.eq('id',vendorId);if(marketType)vq=vq.eq('type',marketType);
   const {data:allVendors,error:ve}=await vq;if(ve)throw ve;
   if(action==='public_search'){
    const raw=String(b.query||'').normalize('NFKC').slice(0,100);
