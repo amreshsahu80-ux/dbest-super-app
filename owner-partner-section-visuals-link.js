@@ -1,6 +1,7 @@
 (function(){
   'use strict';
-  const VERSION='1.2.0';
+  const VERSION='1.3.0';
+  let ownerWrapped=false,operationsWrapped=false,refreshScheduled=false;
 
   function isOwner(){
     try{return !!(window.session&&window.session.role==='owner')||!!sessionStorage.getItem('dbest_owner_session_token')}catch(e){return false}
@@ -65,7 +66,7 @@
     }
     if(!grid)return;
 
-    let ops=[...grid.querySelectorAll('button')].find(b=>/Approvals\s*&\s*Operations|Owner Operations|\bOperations\b/i.test(b.innerText||''));
+    let ops=[...grid.querySelectorAll('button')].find(b=>/Approvals\s*&\s*Operations|Owner Operations|\bOperations\b/i.test(b.innerText||b.textContent||''));
     if(!ops){
       ops=document.createElement('button');
       ops.className=grid.classList.contains('ownerControlGrid')?'ownerControl':'owner55Action';
@@ -73,10 +74,13 @@
     }
     ops.type='button';
     ops.dataset.ownerOperationsEntry='1';
-    ops.innerHTML='<span>⚙️</span><b>Owner Operations</b><small>Open approvals, integrations, revenue controls, deeplinks and partner-section management.</small>';
+    if(ops.dataset.ownerOperationsRendered!=='1'){
+      ops.innerHTML='<span>⚙️</span><b>Owner Operations</b><small>Open approvals, integrations, revenue controls, deeplinks and partner-section management.</small>';
+      ops.dataset.ownerOperationsRendered='1';
+    }
     ops.onclick=openOperations;
 
-    let visuals=[...grid.querySelectorAll('button')].find(b=>/Partner Section Visuals/i.test(b.innerText||''));
+    let visuals=[...grid.querySelectorAll('button')].find(b=>/Partner Section Visuals/i.test(b.innerText||b.textContent||''));
     if(!visuals){
       visuals=document.createElement('button');
       visuals.className=grid.classList.contains('ownerControlGrid')?'ownerControl':'owner55Action';
@@ -85,7 +89,10 @@
     }
     visuals.type='button';
     visuals.dataset.partnerSectionVisuals='1';
-    visuals.innerHTML='<span>🖼️</span><b>Partner Section Visuals</b><small>Directly edit headings, descriptions and images for Insurance, Flights/Hotels/Packages and Mutual Funds.</small>';
+    if(visuals.dataset.partnerVisualsRendered!=='1'){
+      visuals.innerHTML='<span>🖼️</span><b>Partner Section Visuals</b><small>Directly edit headings, descriptions and images for Insurance, Flights/Hotels/Packages and Mutual Funds.</small>';
+      visuals.dataset.partnerVisualsRendered='1';
+    }
     visuals.onclick=openVisuals;
   }
 
@@ -95,7 +102,7 @@
     const root=document.querySelector('.sectionContent.owner55');
     if(!root)return;
     const groups=[...root.querySelectorAll('.owner55Group')];
-    let partnerGroup=groups.find(g=>/Insurance|Mutual Funds|Partner Deeplinks|Partner Sections/i.test(g.innerText||''));
+    let partnerGroup=root.querySelector('[data-dbest-partner-sections-group]')||groups.find(g=>/Insurance|Mutual Funds|Partner Deeplinks|Partner Sections/i.test(g.textContent||''));
     if(!partnerGroup){
       const groupsRoot=root.querySelector('.owner55Groups')||root;
       partnerGroup=document.createElement('div');
@@ -103,37 +110,53 @@
       partnerGroup.innerHTML='<div class="owner55GroupHead"><div><b>Partner Sections</b><small>Deeplink destinations and Owner-controlled visual content</small></div></div><div class="owner55Grid"></div>';
       groupsRoot.appendChild(partnerGroup);
     }
+    partnerGroup.dataset.dbestPartnerSectionsGroup='1';
     const head=partnerGroup.querySelector('.owner55GroupHead');
     if(head){
       const b=head.querySelector('b'),s=head.querySelector('small');
-      if(b)b.textContent='Partner Sections';
-      if(s)s.textContent='Insurance • Flights / Hotels / Packages • Mutual Funds';
+      if(b&&b.textContent!=='Partner Sections')b.textContent='Partner Sections';
+      if(s&&s.textContent!=='Insurance • Flights / Hotels / Packages • Mutual Funds')s.textContent='Insurance • Flights / Hotels / Packages • Mutual Funds';
     }
     const grid=partnerGroup.querySelector('.owner55Grid')||partnerGroup;
-    let btn=[...grid.querySelectorAll('button.owner55Action')].find(b=>/Insurance\s*\/\s*MF Cards|Partner Section Visuals|Visuals/i.test(b.innerText||''));
+    let btn=[...grid.querySelectorAll('button.owner55Action')].find(b=>/Insurance\s*\/\s*MF Cards|Partner Section Visuals|Visuals/i.test(b.innerText||b.textContent||''));
     if(!btn){btn=document.createElement('button');btn.className='owner55Action';grid.appendChild(btn)}
     btn.type='button';
     btn.dataset.partnerSectionVisuals='1';
-    btn.innerHTML='<span>🖼️</span><b>Partner Section Visuals</b><small>Edit section heading/description; add, edit or delete visual cards; upload images; edit card title/category/description; set display order; and hide/show cards for Insurance, Flights/Hotels/Packages and Mutual Funds.</small>';
+    if(btn.dataset.partnerVisualsActionRendered!=='1'){
+      btn.innerHTML='<span>🖼️</span><b>Partner Section Visuals</b><small>Edit section heading/description; add, edit or delete visual cards; upload images; edit card title/category/description; set display order; and hide/show cards for Insurance, Flights/Hotels/Packages and Mutual Funds.</small>';
+      btn.dataset.partnerVisualsActionRendered='1';
+    }
     btn.onclick=openVisuals;
   }
 
   function wrapOwner(){
     const raw=window.owner;
-    if(typeof raw!=='function'||raw.__ownerQuickAccessWrapped)return;
+    if(ownerWrapped||typeof raw!=='function')return;
+    if(raw.__ownerQuickAccessWrapped){ownerWrapped=true;return;}
+    ownerWrapped=true;
     const wrapped=function(){const out=raw.apply(this,arguments);setTimeout(enhanceOwnerConsole,25);setTimeout(enhanceOwnerConsole,140);return out};
     wrapped.__ownerQuickAccessWrapped=true;window.owner=wrapped;
   }
 
   function wrapOperations(){
     const raw=window.ownerOperations;
-    if(typeof raw!=='function'||raw.__partnerVisualsEntryWrapped)return;
+    if(operationsWrapped||typeof raw!=='function')return;
+    if(raw.__partnerVisualsEntryWrapped){operationsWrapped=true;return;}
+    operationsWrapped=true;
     const wrapped=function(){const out=raw.apply(this,arguments);setTimeout(enhanceOwnerOperations,35);setTimeout(enhanceOwnerOperations,180);return out};
     wrapped.__partnerVisualsEntryWrapped=true;window.ownerOperations=wrapped;
   }
 
   function install(){wrapOwner();wrapOperations();ensurePersistentQuickAccess()}
-  const observer=new MutationObserver(()=>setTimeout(()=>{install();enhanceOwnerConsole();enhanceOwnerOperations()},0));
+  function scheduleRefresh(){
+    if(refreshScheduled)return;
+    refreshScheduled=true;
+    requestAnimationFrame(()=>{
+      refreshScheduled=false;
+      install();enhanceOwnerConsole();enhanceOwnerOperations();
+    });
+  }
+  const observer=new MutationObserver(scheduleRefresh);
   observer.observe(document.documentElement,{childList:true,subtree:true});
 
   window.ownerPartnerSectionVisuals=openVisuals;
