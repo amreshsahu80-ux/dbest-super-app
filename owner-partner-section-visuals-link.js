@@ -32,6 +32,11 @@
       bar.id='dbestOwnerQuickAccessBar';
       bar.style.cssText='margin:0 0 16px;padding:14px;border:1px solid #dbe6ff;border-radius:18px;background:linear-gradient(135deg,#f7faff,#eef3ff);box-shadow:0 8px 24px rgba(23,92,255,.08)';
       bar.innerHTML='<div style="font-weight:900;font-size:17px;color:#173a78;margin-bottom:4px">👑 Owner Quick Controls</div><div style="font-size:12px;color:#687386;margin-bottom:11px">Always available after secure Owner login</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button type="button" data-owner-ops style="border:0;border-radius:14px;padding:13px 10px;background:#175cff;color:white;font-weight:900;min-height:66px"><span style="font-size:20px;display:block">⚙️</span>Owner Operations</button><button type="button" data-owner-visuals style="border:0;border-radius:14px;padding:13px 10px;background:#10264d;color:white;font-weight:900;min-height:66px"><span style="font-size:20px;display:block">🖼️</span>Partner Section Visuals</button></div><div style="font-size:11px;color:#687386;margin-top:9px">Partner Section Visuals controls Insurance, Flights / Hotels / Packages and Mutual Funds.</div>';
+      const adminLink=document.createElement('a');
+      adminLink.href='/super-admin-onboarding.html?manage=1';
+      adminLink.textContent='🛡️ Super Admin Management';
+      adminLink.style.cssText='display:block;margin-top:10px;padding:14px 12px;border-radius:14px;background:#123e83;color:white;text-align:center;text-decoration:none;font-weight:900';
+      bar.appendChild(adminLink);
       root.prepend(bar);
       bar.querySelector('[data-owner-ops]').onclick=openOperations;
       bar.querySelector('[data-owner-visuals]').onclick=openVisuals;
