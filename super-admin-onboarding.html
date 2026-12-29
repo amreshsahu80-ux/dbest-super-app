@@ -14,7 +14,7 @@
 <form id="grantForm"><label>Full name</label><input id="adminName" required maxlength="160"><label>Email for Super Admin OTP</label><input id="adminEmail" type="email" required><label>Mobile (optional)</label><input id="adminMobile" type="tel" maxlength="30"><button>Create Super Admin</button></form></div>
 <div class="card"><h2>Assigned Super Admins</h2><div id="admins"></div></div>
 <div class="card"><a class="btn" href="/super-admin-onboarding.html">Open Super Admin sign in</a></div></section>
-<section id="workspace" class="hidden"><div class="tabs" id="tabs"></div><div id="registrationLink" class="card"></div><div class="card"><h2 id="sectionTitle"></h2><div id="records"></div><button id="more" class="soft hidden">Load more</button></div><button id="exit" class="soft">Close workspace</button></section>
+<section id="workspace" class="hidden"><div class="card"><button id="deployOpen">Direct onboarding</button><div id="deployPanel" class="hidden"></div></div><div class="tabs" id="tabs"></div><div id="registrationLink" class="card"></div><div class="card"><h2 id="sectionTitle"></h2><div id="records"></div><button id="more" class="soft hidden">Load more</button></div><button id="exit" class="soft">Close workspace</button></section>
 </main><script>
 (function(){
 const cfg=window.DBEST_RUNTIME_CONFIG||{},base=String(cfg.supabaseUrl||'').replace(/\/$/,''),key=cfg.supabasePublishableKey;
@@ -54,6 +54,38 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();const b=$('loginBtn');b.dis
  if(!otpSent){otpSent=true;$('otpArea').classList.remove('hidden');b.textContent='Verify OTP';notice('OTP sent to your registered email.');$('loginId').readOnly=true}
  else{token=manage?d.ownerToken:d.token;if(!token)throw Error('Session not created');if(manage)sessionStorage.setItem('dbest_owner_session_token',token);else sessionStorage.setItem('dbest_super_admin_token',token);await open()}
 }catch(err){notice(err.message)}finally{b.disabled=false}};
+function extras(kind){
+ if(kind==='member')return '<label>Membership<select name="tier"><option value="guest">Guest</option><option value="promoter">Promoter</option><option value="prime">Prime Promoter</option><option value="leader">Leader</option></select></label><label>Upline / Referral (optional)<input name="upline"></label><label>City<input name="city"></label>';
+ if(kind==='vendor')return '<label>Business Type<select name="vendorType"><option value="grocery">Grocery</option><option value="restaurant">Restaurant</option><option value="medicine">Medicine</option><option value="fashion">Fashion</option><option value="electronics">Electronics</option><option value="other">Other</option></select></label><label>Owner / Contact Name<input name="ownerName"></label><label>Login PIN (optional)<input name="pin" inputmode="numeric" maxlength="8" placeholder="Auto-generated if blank"></label><label class="wide">Business Address<input name="address"></label><label>City<input name="city"></label><label>Pincode<input name="pincode" inputmode="numeric"></label>';
+ if(kind==='vaahak')return '<label>Vehicle<select name="vehicle"><option>Bike</option><option>Auto</option><option>E-Rickshaw</option><option>Mini Cab</option><option>SUV</option></select></label><label>Vehicle Number<input name="vehicleNo"></label><label>Login PIN (optional)<input name="pin" inputmode="numeric" maxlength="8" placeholder="Auto-generated if blank"></label><label><input type="checkbox" name="canRide" checked> Enable Rides</label><label><input type="checkbox" name="canDeliver" checked> Enable Deliveries</label>';
+ return '<label class="wide">Service Types<input name="serviceTypes" placeholder="electrician, plumber, ac, maid"></label><label class="wide">Address<input name="address"></label><label>City<input name="city"></label><label>Pincode<input name="pincode" inputmode="numeric"></label><label>Experience (years)<input name="experienceYears" type="number" min="0" max="60" value="0"></label><label>Service Radius (km)<input name="radiusKm" type="number" min="1" max="100" value="10"></label><label class="wide">Service Area / Notes<input name="serviceArea"></label>';
+}
+
+const deployKinds=[['member','User / Member'],['vendor','Vendor'],['vaahak','Vaahak'],['service_partner','Service Partner']];
+let deployKind='member';
+function showDeploy(){
+ const p=$('deployPanel');p.classList.remove('hidden');
+ p.innerHTML='<p class="muted">Create and approve an account directly. Review the details before bypassing internal onboarding requirements.</p><div class="tabs">'+deployKinds.map(([k,n])=>'<button type="button" class="'+(k===deployKind?'':'soft')+'" data-kind="'+k+'">'+n+'</button>').join('')+'</div><form id="directForm" class="card"><label>Full name *<input name="name" required></label><label>Mobile *<input name="mobile" inputmode="tel" maxlength="15" required></label><label>Email '+(deployKind==='vaahak'?'(optional)':'*')+'<input name="email" type="email" '+(deployKind==='vaahak'?'':'required')+'></label>'+extras(deployKind)+'<button type="submit">Create and approve</button></form><div id="deployResult" role="status"></div>';
+ p.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{deployKind=b.dataset.kind;showDeploy()});
+ $('directForm').onsubmit=submitDirect;
+}
+async function submitDirect(e){
+ e.preventDefault();if(!confirm('Create and approve this account, bypassing internal onboarding prerequisites?'))return;
+ const f=new FormData(e.target),body={kind:deployKind};for(const [k,v] of f.entries())body[k]=v;
+ if(deployKind==='vaahak'){body.canRide=e.target.elements.canRide.checked;body.canDeliver=e.target.elements.canDeliver.checked}
+ const btn=e.submitter;btn.disabled=true;$('deployResult').textContent='Creating account…';
+ let created=null;
+ try{
+  const d=await call('owner-control-deployment',body,'super');created=d.record||{};
+  if(deployKind==='vendor')await call('marketplace-live',{action:'owner_approve_vendor',vendorId:created.id,approve:true},'delegate');
+  if(deployKind==='vaahak')await call('vaahak-live',{action:'owner_approve',partnerId:created.id,approve:true},'delegate');
+  if(deployKind==='service_partner')await call('hyperlocal-service-live',{action:'owner_set_approval',memberId:created.id,approval:'Approved',override:true,overrideReason:'Super Admin direct onboarding'},'delegate');
+  $('deployResult').textContent='Account created and approved. ID: '+created.id+(d.temporaryPin?' · Temporary PIN: '+d.temporaryPin:'');
+ }catch(err){$('deployResult').textContent=created?'Account created (ID: '+created.id+'), but approval may be incomplete. Open the relevant tab to review. '+err.message:'Creation failed: '+err.message}
+ finally{btn.disabled=false}
+}
+$('deployOpen').onclick=()=>{if(!$('deployPanel').classList.contains('hidden'))$('deployPanel').classList.add('hidden');else showDeploy()};
+
 const tabs=[['members','Members'],['vendors','Vendors'],['vaahak','Vaahaks'],['service','Service Partners'],['kyc','Payout KYC']];
 function renderTabs(){$('tabs').innerHTML=tabs.map(([k,n])=>'<button class="'+(k===tab?'':'soft')+'" data-tab="'+k+'">'+n+'</button>').join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;offset=0;renderTabs();load()})}
 const specs={vendors:['marketplace-live','owner_list_vendors','vendors'],vaahak:['vaahak-live','owner_list','partners'],service:['hyperlocal-service-live','owner_list','partners'],kyc:['service-request-live','list','requests']};
