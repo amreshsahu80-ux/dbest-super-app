@@ -260,6 +260,7 @@ async function vendorCatalogue(req,res){
 }
 
 module.exports = async function handler(req, res) {
+  if (req.query && req.query.mode === 'owner-auth') return require('../lib/owner-auth.js')(req,res);
   if (req.query && req.query.mode === 'marketplace-image') return require('../lib/marketplace-image.js')(req,res);
   if (req.query && req.query.mode === 'vendor-catalogue') return vendorCatalogue(req,res);
   if (req.query && req.query.mode === 'marketplace-catalogue') return require('../lib/marketplace-catalogue.js')(req,res);

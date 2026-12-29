@@ -16,7 +16,7 @@
   <script>
   (async function(){
     try{
-      const BUILD='20261229-owner-login-v5';
+      const BUILD='20261229-owner-auth-proxy-v6';
       const consoleMode=new URLSearchParams(location.search).get('console')==='1';
       if(!consoleMode){
         const script=document.createElement('script');
@@ -26,13 +26,11 @@
       }
       let token='';try{token=sessionStorage.getItem('dbest_owner_session_token')||''}catch(e){}
       if(!token){location.replace('/owner');return;}
-      const cfg=window.DBEST_RUNTIME_CONFIG||{};
-      if(!cfg.supabaseUrl||!cfg.supabasePublishableKey)throw new Error('Login configuration unavailable');
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
       let check;
-      try{check=await fetch(cfg.supabaseUrl+'/functions/v1/owner-live-network',{method:'POST',signal:controller.signal,headers:{apikey:cfg.supabasePublishableKey,Authorization:'Bearer '+cfg.supabasePublishableKey,'Content-Type':'application/json','x-dbest-owner-token':token},body:JSON.stringify({validateOnly:true})})}
+      try{check=await fetch('/api/runtime-config?mode=owner-auth',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','x-dbest-owner-token':token},body:JSON.stringify({action:'validate'})})}
       finally{clearTimeout(timeout)}
-      if(check.status===401||check.status===403){try{sessionStorage.removeItem('dbest_owner_session_token')}catch(e){}location.replace('/owner');return;}
+      if(check.status===401){try{sessionStorage.removeItem('dbest_owner_session_token')}catch(e){}location.replace('/owner');return;}
       if(!check.ok)throw new Error('Owner session could not be checked');
       const r=await fetch('/index-26.html?v='+BUILD,{cache:'no-store'});
       if(!r.ok)throw new Error('Unable to load Owner Console');
