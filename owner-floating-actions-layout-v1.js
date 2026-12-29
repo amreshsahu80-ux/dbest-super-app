@@ -19,12 +19,13 @@ function isOwner(){
   }catch(_){return false}
 }
 
+function setStyles(el,styles){for(const [key,value] of Object.entries(styles)){if(el.style[key]!==value)el.style[key]=value}}
 function apply(){
   if(!isOwner())return;
   rightStack.forEach(([id,bottom])=>{
     const el=document.getElementById(id);
     if(!el)return;
-    Object.assign(el.style,{
+    setStyles(el,{
       position:'fixed',
       right:'14px',
       left:'auto',
@@ -36,7 +37,7 @@ function apply(){
   });
   const push=document.getElementById('dbestPushEnable');
   if(push){
-    Object.assign(push.style,{
+    setStyles(push,{
       position:'fixed',
       left:'12px',
       right:'auto',
@@ -54,8 +55,13 @@ function apply(){
   }
 }
 
-const mo=new MutationObserver(()=>requestAnimationFrame(apply));
-mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});
+let scheduled=false;
+const mo=new MutationObserver(()=>{
+  if(scheduled)return;scheduled=true;
+  requestAnimationFrame(()=>{scheduled=false;apply()});
+});
+// Style changes made by apply() must not trigger another refresh.
+mo.observe(document.documentElement,{childList:true,subtree:true});
 window.addEventListener('resize',apply);
 window.addEventListener('orientationchange',apply);
 setInterval(apply,1200);
