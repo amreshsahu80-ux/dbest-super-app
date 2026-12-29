@@ -8,7 +8,7 @@
   let sending=false,verifying=false;
   async function request(path,body,extraHeaders){
     const r=path==='/functions/v1/owner-live-network'
-      ? await fetch('/api/owner-auth',{method:'POST',headers:{'Content-Type':'application/json',...(extraHeaders||{})},body:JSON.stringify({action:'network'})})
+      ? await fetch('/api/runtime-config?mode=owner-auth',{method:'POST',headers:{'Content-Type':'application/json',...(extraHeaders||{})},body:JSON.stringify({action:'network'})})
       : await fetch(url+path,{method:'POST',headers:{'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json',...(extraHeaders||{})},body:JSON.stringify(body||{})});
     let data={};try{data=await r.json()}catch(e){}
     if(!r.ok){const er=new Error(data.error||data.message||('Request failed '+r.status));er.status=r.status;throw er;}
