@@ -12,7 +12,7 @@ select cron.schedule('dbest-marketplace-dispatch-retry','* * * * *',$dispatch$se
  and exists(select 1 from public.marketplace_orders_live o where o.vaahak_job_id=j.id
    and o.vendor_status='Ready for Pickup' and o.cancelled_at is null and o.completed_at is null)
  order by coalesce(j.dispatch_last_at,j.created_at) asc limit 50
-) j
+) j;
 select net.http_post(
  url := 'https://ydedmotbacnllkijzmvp.supabase.co/functions/v1/native-fcm-events',
  headers := jsonb_build_object('Content-Type','application/json','x-dbest-fcm-scheduler-secret',s.decrypted_secret),
