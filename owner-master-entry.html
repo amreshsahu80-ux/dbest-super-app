@@ -16,7 +16,24 @@
   <script>
   (async function(){
     try{
-      const BUILD='20261229-owner-ui-stability-v4';
+      const BUILD='20261229-owner-login-v5';
+      const consoleMode=new URLSearchParams(location.search).get('console')==='1';
+      if(!consoleMode){
+        const script=document.createElement('script');
+        script.src='/owner-login-screen.js?v='+BUILD;
+        script.onerror=()=>{document.getElementById('dbestOwnerBoot').textContent='Owner login could not load. Please refresh.'};
+        document.body.appendChild(script);return;
+      }
+      let token='';try{token=sessionStorage.getItem('dbest_owner_session_token')||''}catch(e){}
+      if(!token){location.replace('/owner');return;}
+      const cfg=window.DBEST_RUNTIME_CONFIG||{};
+      if(!cfg.supabaseUrl||!cfg.supabasePublishableKey)throw new Error('Login configuration unavailable');
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
+      let check;
+      try{check=await fetch(cfg.supabaseUrl+'/functions/v1/owner-live-network',{method:'POST',signal:controller.signal,headers:{apikey:cfg.supabasePublishableKey,Authorization:'Bearer '+cfg.supabasePublishableKey,'Content-Type':'application/json','x-dbest-owner-token':token},body:JSON.stringify({validateOnly:true})})}
+      finally{clearTimeout(timeout)}
+      if(check.status===401||check.status===403){try{sessionStorage.removeItem('dbest_owner_session_token')}catch(e){}location.replace('/owner');return;}
+      if(!check.ok)throw new Error('Owner session could not be checked');
       const r=await fetch('/index-26.html?v='+BUILD,{cache:'no-store'});
       if(!r.ok)throw new Error('Unable to load Owner Console');
       let html=await r.text();
@@ -54,7 +71,7 @@
         'owner-intervention-center-v1.js','owner-push-notification-center-v1.js','owner-whatsapp-setup-v1.js','dbest-push-client-v1.js','owner-floating-actions-layout-v1.js','owner-platform-analytics-v1.js','owner-master-catalogue-section-v1.js'
       ].map(function(src){return '<script src="/'+src+'?v='+BUILD+'"><\/script>';}).join('');
 
-      const ownerBoot='<script>(function(){function open(){try{if(window.DBEST_OWNER_PORTAL_ROUTE&&window.DBEST_OWNER_PORTAL_ROUTE.open&&location.pathname.toLowerCase()!=="/owner"){location.replace("/owner");return}if(typeof window.ownerLogin==="function"){window.ownerLogin();return}}catch(e){}setTimeout(open,120)}setTimeout(open,80)})();<\/script>';
+      const ownerBoot='<script>(function(){let tries=0;function open(){try{if(window.DBEST_OWNER_AUTH_BRIDGE&&typeof window.owner==="function"){window.DBEST_OWNER_AUTH_BRIDGE.openOwnerConsole();void window.DBEST_OWNER_AUTH_BRIDGE.hydrateOwnerLiveData();return}}catch(e){console.error(e)}if(++tries<100){setTimeout(open,120);return}document.body.textContent="Owner Console could not open. Return to /owner.";}setTimeout(open,80)})();<\/script>';
 
       // Always inject owner scripts; the old exact-text replacement silently failed
       // whenever the floating-link markup was absent or changed.
