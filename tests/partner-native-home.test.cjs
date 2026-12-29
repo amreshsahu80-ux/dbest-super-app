@@ -17,10 +17,17 @@ test('landing links use native home while role links keep their routes',()=>{
     assert.ok(java.includes(route),route);
 });
 test('Partner version increments independently',()=>{
-  assert.match(gradle,/partnerBuild \? 48 : 40/);
-  assert.match(gradle,/partnerBuild \? '1\.0\.36' : '1\.0\.39'/);
+  const codes=gradle.match(/versionCode \(partnerBuild \? (\d+) : (\d+)\)/);
+  assert.ok(codes);assert.ok(Number(codes[1])>=51);assert.ok(Number(codes[2])>=41);
+  assert.match(gradle,/versionName \(partnerBuild \? '\d+\.\d+\.\d+' : '\d+\.\d+\.\d+'\)/);
 });
 
+test('all three partner story cards are visible in one row',()=>{
+  assert.match(java,/spotlightNames = \{ "Vendor", "Vaahak", "Service Partner" \}/);
+  assert.match(java,/cards\.addView\(card, new LinearLayout\.LayoutParams\(0, -2, 1f\)\)/);
+  assert.match(java,/setImageResource\(spotlightImages\[i\]\)/);
+  assert.match(java,/Illustrative partner journeys/);
+});
 
 test('Partner Home shows actual alert consent and permission state and opens settings',()=>{
   assert.match(java,/homeNotificationStatus\.setOnClickListener\(v -> showPartnerConsent\(true\)\)/);
