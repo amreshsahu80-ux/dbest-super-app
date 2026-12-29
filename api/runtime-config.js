@@ -194,7 +194,29 @@ async function saathiAssistHandler(req,res){
   return res.status(200).json({reply:result.text.replace(/\*\*/g,'').trim(),language:'auto'});
  }catch(e){const status=Number(e?.statusCode||e?.status||0);console.warn('saathi_ai_request_failed',{status:Number.isInteger(status)?status:0,kind:e?.name==='AbortError'?'timeout':'provider_or_sdk'});return res.status(503).json({error:'ai_temporarily_unavailable'})}
 }
+// Share identical in-flight searches and back off rate-limited public providers.
+const nearbyFlights=new Map(),osmCooldownUntil=new Map();
 async function nearbyHandler(req,res){
+ if(req.method!=='GET')return nearbyUnshared(req,res);
+ const lat=Number(req.query?.lat),lng=Number(req.query?.lng);
+ if(req.query?.lat==null||req.query?.lng==null||String(req.query.lat).trim()===''||String(req.query.lng).trim()===''||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return nearbyUnshared(req,res);
+ const key=lat+','+lng;
+ let flight=nearbyFlights.get(key);
+ if(!flight){
+  if(nearbyFlights.size>=256){res.setHeader('Cache-Control','private, no-store');res.setHeader('Retry-After','3');return res.status(503).json({places:[],error:'Nearby search is busy'})}
+  flight=(async()=>{
+   const out={headers:{},code:200,body:null,setHeader(k,v){this.headers[k]=v},status(n){this.code=n;return this},json(v){this.body=v;return this}};
+   await nearbyUnshared(req,out);return out;
+  })();
+  nearbyFlights.set(key,flight);
+  const forget=()=>{if(nearbyFlights.get(key)===flight)nearbyFlights.delete(key)};
+  flight.then(forget,forget);
+ }
+ const result=await flight;
+ for(const [k,v] of Object.entries(result.headers))res.setHeader(k,v);
+ return res.status(result.code).json(result.body);
+}
+async function nearbyUnshared(req,res){
  res.setHeader('Cache-Control','private, no-store');
  if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({error:'method_not_allowed'})}
  const lat=Number(req.query?.lat),lng=Number(req.query?.lng);
@@ -225,9 +247,13 @@ async function nearbyHandler(req,res){
  async function osmLookup(){
   // Try public instances one at a time to avoid multiplying provider load.
   for(const host of HOSTS.slice(0,2)){
+   if((osmCooldownUntil.get(host)||0)>Date.now()){failures.push('osm_cooldown');continue}
    try{
     const response=await fetch(host,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({data:q}),signal:AbortSignal.any([cancel.signal,AbortSignal.timeout(3500)])});
-    if(!response.ok)throw Error('http_'+response.status);
+    if(!response.ok){
+     if([406,429].includes(response.status))osmCooldownUntil.set(host,Date.now()+60000);
+     throw Error('http_'+response.status);
+    }
     const data=await response.json();
     const places=cleanPlaces((data.elements||[]).map(x=>({name:String(x.tags?.name||'').trim(),lat:x.lat??x.center?.lat,lng:x.lon??x.center?.lon})));
     if(!places.length)throw Error('empty');
@@ -238,7 +264,15 @@ async function nearbyHandler(req,res){
  }
  function safeFailure(e){return e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':/^(http_[0-9]{3}|empty|not_configured)$/.test(e?.message||'')?e.message:'provider_error'}
  const google=googleLookup().catch(e=>{failures.push('google_'+safeFailure(e));throw e});
- const osm=osmLookup();
+ const osm=(async()=>{
+  if(googleKey){
+   let timer;
+   const ready=await Promise.race([google.then(()=>true,()=>false),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),350)})]);
+   clearTimeout(timer);
+   if(ready||cancel.signal.aborted)throw Error('cancelled');
+  }
+  return osmLookup();
+ })();
  try{return res.status(200).json(await Promise.any([google,osm]))}
  catch(_){
   // The bundled, licensed station directory provides an offline fallback.
