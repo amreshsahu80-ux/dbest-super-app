@@ -56,7 +56,7 @@
     sending=true;const btn=e.submitter||e.target.querySelector('button[type="submit"]');if(btn){btn.disabled=true;btn.textContent='Sending OTP…'}
     try{
       await request('/functions/v1/send-owner-otp',{email});
-      ownerOtpVerify(email);
+      window.ownerOtpVerify(email);
       toast('Latest 6-digit Owner OTP sent. Use only the newest DBest Owner login email.');
     }catch(err){
       const m=String(err.message||'');
@@ -65,26 +65,57 @@
     }finally{sending=false;if(btn){btn.disabled=false;btn.textContent='Send Secure OTP'}}
   };
 
-  window.ownerVerifyOtp=async function(e,email){
-    e.preventDefault();if(verifying)return;
-    const token=String(new FormData(e.target).get('otp')||'').replace(/\D/g,'').slice(0,6);
-    if(!/^\d{6}$/.test(token))return toast('Enter the 6-digit OTP from the latest DBest Owner login email');
-    verifying=true;const btn=e.submitter||e.target.querySelector('button[type="submit"]');if(btn){btn.disabled=true;btn.textContent='Verifying…'}
-    let verified=false;
-    try{
-      const data=await request('/functions/v1/verify-owner-otp',{email:String(email||'').trim().toLowerCase(),code:token});
-      if(!data.ok||!data.ownerToken)throw new Error('invalid_or_expired_otp');
-      saveOwnerToken(data.ownerToken);verified=true;
-      session={role:'owner',id:'OWNER'};ownerOpen=true;
-      await hydrateOwnerLiveData();
-      openOwnerConsole();
-      toast('Owner verified — Owner Console opened');
-    }catch(err){
-      if(!verified)clearOwnerToken();
-      const m=String(err.message||'');
-      if(m==='invalid_or_expired_otp')toast('That OTP is not the latest valid code. Request a new OTP and use the newest email only.');
-      else toast('Owner verification error: '+m);
-    }finally{verifying=false;if(btn){btn.disabled=false;btn.textContent='Verify & Open Owner Console'}}
+  window.ownerOtpVerify=function(email){
+    const ownerEmail=normEmail(email);
+    sectionScreen(sectionTopBar('Verify Owner OTP','Enter the latest code from your DBest email','ownerLogin()')+
+      '<div class="sectionContent"><form class="form" id="ownerOtpForm"><div class="f full"><label for="ownerOtpInput">6-digit email code</label><input id="ownerOtpInput" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="000000"></div><div class="f full"><p id="ownerOtpStatus" role="status" aria-live="polite">Use the newest DBest Owner login email.</p><button class="btn" type="submit">Verify &amp; Open Owner Console</button></div><div class="f full"><button type="button" id="ownerOtpResend" class="btn">Resend OTP</button></div></form></div>');
+    const form=document.getElementById('ownerOtpForm'), input=document.getElementById('ownerOtpInput');
+    const status=document.getElementById('ownerOtpStatus'), resend=document.getElementById('ownerOtpResend');
+    if(!form||!input||!status||!resend)return;
+    let availableAt=Date.now()+60000;
+    function updateResend(){
+      const seconds=Math.max(0,Math.ceil((availableAt-Date.now())/1000));
+      resend.disabled=sending||verifying||seconds>0;
+      resend.textContent=seconds?'Resend OTP in '+seconds+'s':'Resend OTP';
+    }
+    updateResend();
+    const timer=setInterval(()=>{if(!form.isConnected){clearInterval(timer);return;}updateResend()},1000);
+    input.addEventListener('input',()=>{input.value=input.value.replace(/[^0-9]/g,'')});
+    resend.addEventListener('click',async()=>{
+      if(sending||verifying||Date.now()<availableAt)return;
+      sending=true;updateResend();status.textContent='Sending a new code…';
+      try{
+        await request('/functions/v1/send-owner-otp',{email:ownerEmail});
+        input.value='';availableAt=Date.now()+60000;
+        status.textContent='New code sent. Use only the newest email.';input.focus();
+      }catch(err){
+        if(err.message==='otp_rate_limited'){availableAt=Date.now()+60000;status.textContent='Please wait before requesting another code.'}
+        else status.textContent='Could not send a code. Please try again.';
+      }finally{sending=false;updateResend()}
+    });
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();if(verifying||sending)return;
+      const token=input.value.trim();
+      if(!/^\d{6}$/.test(token)){status.textContent='Enter all six digits from the latest email.';return;}
+      const btn=form.querySelector('button[type="submit"]');
+      verifying=true;btn.disabled=true;btn.textContent='Verifying…';updateResend();status.textContent='Checking your code…';
+      let verified=false;
+      try{
+        const data=await request('/functions/v1/verify-owner-otp',{email:ownerEmail,code:token});
+        if(!data.ok||!data.ownerToken)throw new Error('invalid_or_expired_otp');
+        saveOwnerToken(data.ownerToken);verified=true;
+        session={role:'owner',id:'OWNER'};ownerOpen=true;
+        openOwnerConsole();
+        toast('Owner verified — Owner Console opened');
+        const page=document.querySelector('.sectionOverlay');
+        void hydrateOwnerLiveData().then(()=>{if(page&&page.isConnected&&session?.role==='owner'){try{if(typeof owner==='function')owner()}catch(e){console.warn('Owner refresh failed',e)}}});
+      }catch(err){
+        if(!verified)clearOwnerToken();
+        status.textContent=err.message==='invalid_or_expired_otp'?'Code invalid, expired or already used. Check the newest email or request a new code.':'Verification could not finish. Please retry or request a new code.';
+        input.focus();input.select();
+      }finally{verifying=false;btn.disabled=false;btn.textContent='Verify & Open Owner Console';updateResend()}
+    });
+    input.focus();
   };
 
   const originalApprovePayment=window.approvePayment;
