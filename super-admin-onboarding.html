@@ -20,6 +20,7 @@
 const cfg=window.DBEST_RUNTIME_CONFIG||{},base=String(cfg.supabaseUrl||'').replace(/\/$/,''),key=cfg.supabasePublishableKey;
 const $=id=>document.getElementById(id),manage=new URLSearchParams(location.search).get('manage')==='1';
 let token='',otpSent=false,tab='members',offset=0,items=[];
+if(manage){try{token=sessionStorage.getItem('dbest_owner_session_token')||''}catch(e){}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const notice=t=>{$('notice').textContent=t};
 async function call(slug,body,kind=''){
