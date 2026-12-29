@@ -45,7 +45,7 @@ Deno.serve(async(req:Request)=>{
    if(!token)return null;
    const {data,error}=await sb.rpc("validate_owner_session",{p_token:token});
    if(!error&&data)return data;
-   return ['owner_list','owner_approve'].includes(action)?await delegatedOnboarding(sb,token,'vaahak:'+action):null;
+   return ['owner_list','owner_approve'].includes(action)?await delegatedOnboarding(sb,token,'vaahak:'+action+(action==='owner_approve'?':'+String(b.partnerId||'').slice(0,60):'')):null;
   }
   async function sendCompletionMail(job:any,partner:any){
    if(job.completion_email_sent_at)return {sent:false,already:true};
@@ -246,9 +246,8 @@ Deno.serve(async(req:Request)=>{
   if(action==="owner_approve"){
    if(!await ownerEmail())return json({error:"owner_session_invalid"},401);const pid=String(b.partnerId||"");const decision=b.approve?"Approved":"Rejected";const {data:prior,error:pe}=await sb.from("vaahak_partners_live").select("owner_approval,available,operational_hold,availability_preference").eq("id",pid).maybeSingle();if(pe)throw pe;if(!prior)return json({error:"vaahak_not_found"},404);
    const {data:realOwner}=await sb.rpc('validate_owner_session',{p_token:String(req.headers.get('x-dbest-owner-token')||'').trim()});
-   if(!realOwner&&b.approve){const {data:v}=await sb.from('vaahak_partners_live').select('agreement_status').eq('id',pid).maybeSingle();if(v?.agreement_status!=='Fully Signed')return json({error:'owner_signature_required'},409);}
    const available=!!b.approve&&!prior.operational_hold?(prior.availability_preference??(prior.owner_approval==="Approved"?!!prior.available:true)):false;
-   const {error}=await sb.from("vaahak_partners_live").update({owner_approval:decision,...(realOwner?{agreement_status:b.approve?"Approved for Live Test":"Rejected"}:{}),available,updated_at:new Date().toISOString()}).eq("id",pid);if(error)throw error;return json({ok:true,status:decision});
+   const {error}=await sb.from("vaahak_partners_live").update({owner_approval:decision,agreement_status:b.approve?"Approved for Live Test":"Rejected",available,updated_at:new Date().toISOString()}).eq("id",pid);if(error)throw error;return json({ok:true,status:decision});
   }
   if(action==="owner_reset_pin"){
    if(!await ownerEmail())return json({error:"owner_session_invalid"},401);const pid=String(b.partnerId||"").trim().toUpperCase(),pin=String(b.newPin||"").trim();if(!/^\d{4,8}$/.test(pin))return json({error:"pin_must_be_4_to_8_digits"},400);const {data,error}=await sb.from("vaahak_partners_live").update({pin_hash:await sha(pin),updated_at:new Date().toISOString()}).eq("id",pid).select("id").maybeSingle();if(error)throw error;if(!data)return json({error:"vaahak_not_found"},404);await sb.from("vaahak_sessions_live").delete().eq("partner_id",pid);return json({ok:true,partnerId:pid});

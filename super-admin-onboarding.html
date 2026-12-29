@@ -4,7 +4,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f7fc;color:#142744;font:15px system-ui,Arial}header{padding:20px;background:linear-gradient(125deg,#10264d,#175cff);color:white}main{max-width:950px;margin:auto;padding:16px}h1,h2,h3,p{margin:0 0 10px}h1{font-size:24px}h2{font-size:20px}.card{background:white;border:1px solid #dce5f1;border-radius:16px;padding:16px;margin:12px 0}.muted{color:#52647d;font-size:13px}.tabs,.actions{display:flex;gap:8px;flex-wrap:wrap}button,a.btn{border:0;border-radius:10px;padding:10px 14px;background:#175cff;color:white;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.55}.soft{background:#e7efff;color:#174fae}.danger{background:#ffe8e8;color:#a02222}input{width:100%;padding:11px;border:1px solid #cbd7e7;border-radius:10px;margin:5px 0 10px;font:inherit}label{font-weight:650}.row{border-top:1px solid #e2e8f2;padding:12px 0;overflow-wrap:anywhere}.row:first-child{border:0}.row .actions{margin-top:8px}#notice{padding:10px;background:#e7efff;border-radius:10px;margin:12px 0;white-space:pre-wrap}.hidden{display:none!important}
 </style></head><body>
-<header><h1>DBest Super Admin</h1><div>Onboarding workspace</div></header>
+<header><h1>DBest Super Admin</h1><div>Onboarding workspace · Owner-level onboarding approvals</div></header>
 <main><div id="notice" role="status">Checking access…</div>
 <section id="login" class="card hidden"><h2 id="loginTitle">Super Admin sign in</h2>
 <form id="loginForm"><label>Registered email</label><input id="loginId" required autocomplete="username">
@@ -84,12 +84,12 @@ async function docs(r){try{
  const links=(d.documents||[]).filter(x=>x.url);if(!links.length){notice('No linked documents found.');return}
  const box=document.createElement('div');box.className='card';box.innerHTML='<h3>Documents</h3>'+links.map(x=>'<p><a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.field_name||x.file_name||'Document')+'</a></p>').join('');$('records').prepend(box);
  }catch(e){notice(e.message)}}
-async function decide(i,yes){const r=items[i],id=idOf(r);if(!confirm((yes?'Approve ':'Reject ')+String(id)+'? Review the registration and documents first.'))return;
+async function decide(i,yes){const r=items[i],id=idOf(r);if(!confirm((yes?'Approve ':'Reject ')+String(id)+'? '+(yes&&tab!=='kyc'?'This can override pending onboarding requirements. Review the registration first.':'Review the registration and documents first.')))return;
  try{
- if(tab==='members')await call('approve-member-and-welcome',{memberId:id,overrideReason:'Super Admin reviewed registration and approved onboarding'},'delegate');
+ if(tab==='members')await call('approve-member-and-welcome',{memberId:id,overrideReason:'Super Admin reviewed registration and applied onboarding override'},'delegate');
  if(tab==='vendors')await call('marketplace-live',{action:'owner_approve_vendor',vendorId:id,approve:yes},'delegate');
  if(tab==='vaahak')await call('vaahak-live',{action:'owner_approve',partnerId:id,approve:yes},'delegate');
- if(tab==='service')await call('hyperlocal-service-live',{action:'owner_set_approval',memberId:id,approval:yes?'Approved':'Rejected',override:false},'delegate');
+ if(tab==='service')await call('hyperlocal-service-live',{action:'owner_set_approval',memberId:id,approval:yes?'Approved':'Rejected',override:yes,overrideReason:'Super Admin reviewed registration and applied onboarding override'},'delegate');
  if(tab==='kyc')await call('service-request-live',{action:'update',transactionId:id,status:yes?'Completed':'Rejected',paymentStatus:yes?'KYC Verified / Payout Eligible':'KYC Rejected / Payout On Hold',ownerNote:'Reviewed by Super Admin'},'delegate');
  notice('Decision saved.');offset=0;await load();
  }catch(e){notice(e.message==='owner_signature_required'?'Owner signature is required before approval.':e.message)}

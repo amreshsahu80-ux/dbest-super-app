@@ -22,12 +22,11 @@ Deno.serve(async(req:Request)=>{
   ({data:member,error:memberErr}=await sb.from("onboarding_records").select(fields).eq("kind","member").eq("external_id",memberId).maybeSingle());
   if(!member&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(memberId))({data:member,error:memberErr}=await sb.from("onboarding_records").select(fields).eq("kind","member").eq("id",memberId).maybeSingle());
   if(memberErr||!member) return new Response(JSON.stringify({error:"member_not_found"}),{status:404,headers:cors});
-  if(actor.startsWith('Super Admin ')&&(!member.email_verified||!['Approved','Paid','Completed'].includes(String(member.payment_status))))return new Response(JSON.stringify({error:'verified_email_and_payment_required'}),{status:409,headers:cors});
   const payload=(member.payload&&typeof member.payload==='object')?{...member.payload}:{};
   const alreadySent=!!payload.welcome_mail_sent_at;
   const now=new Date().toISOString();
   delete payload.deleted_at;delete payload.deleted_by;
-  const newPayload={...payload,card_issued:true,status:"Active",payment_status:"Approved",approved_by:actor,approved_at:now,owner_override:!actor.startsWith('Super Admin '),owner_override_reason:overrideReason,owner_override_at:now,email_verification_bypassed:!member.email_verified};
+  const newPayload={...payload,card_issued:true,status:"Active",payment_status:"Approved",approved_by:actor,approved_at:now,owner_override:true,override_actor_type:actor.startsWith('Super Admin ')?'super_admin':'owner',owner_override_reason:overrideReason,owner_override_at:now,email_verification_bypassed:!member.email_verified};
   const {error:updateErr}=await sb.from("onboarding_records").update({status:"Active",payment_status:"Approved",deleted_at:null,deleted_by:null,payload:newPayload,updated_at:now}).eq("id",member.id);
   if(updateErr) return new Response(JSON.stringify({error:"approval_update_failed"}),{status:500,headers:cors});
   await sb.from("transactions").update({payment_status:"Owner Override Approved / Membership Active",updated_at:now}).eq("actor_ref",String(member.external_id||memberId)).eq("section","Membership");
