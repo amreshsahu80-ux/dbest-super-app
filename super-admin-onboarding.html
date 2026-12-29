@@ -77,9 +77,6 @@ async function submitDirect(e){
  let created=null;
  try{
   const d=await call('owner-control-deployment',body,'super');created=d.record||{};
-  if(deployKind==='vendor')await call('marketplace-live',{action:'owner_approve_vendor',vendorId:created.id,approve:true},'delegate');
-  if(deployKind==='vaahak')await call('vaahak-live',{action:'owner_approve',partnerId:created.id,approve:true},'delegate');
-  if(deployKind==='service_partner')await call('hyperlocal-service-live',{action:'owner_set_approval',memberId:created.id,approval:'Approved',override:true,overrideReason:'Super Admin direct onboarding'},'delegate');
   $('deployResult').textContent='Account created and approved. ID: '+created.id+(d.temporaryPin?' · Temporary PIN: '+d.temporaryPin:'');
  }catch(err){$('deployResult').textContent=created?'Account created (ID: '+created.id+'), but approval may be incomplete. Open the relevant tab to review. '+err.message:'Creation failed: '+err.message}
  finally{btn.disabled=false}
