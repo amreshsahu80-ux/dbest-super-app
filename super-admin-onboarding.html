@@ -65,7 +65,7 @@ const deployKinds=[['member','User / Member'],['vendor','Vendor'],['vaahak','Vaa
 let deployKind='member';
 function showDeploy(){
  const p=$('deployPanel');p.classList.remove('hidden');
- p.innerHTML='<p class="muted">Create and approve an account directly. Review the details before bypassing internal onboarding requirements.</p><div class="tabs">'+deployKinds.map(([k,n])=>'<button type="button" class="'+(k===deployKind?'':'soft')+'" data-kind="'+k+'">'+n+'</button>').join('')+'</div><form id="directForm" class="card"><label>Full name *<input name="name" required></label><label>Mobile *<input name="mobile" inputmode="tel" maxlength="15" required></label><label>Email '+(deployKind==='vaahak'?'(optional)':'*')+'<input name="email" type="email" '+(deployKind==='vaahak'?'':'required')+'></label>'+extras(deployKind)+'<button type="submit">Create and approve</button></form><div id="deployResult" role="status"></div>';
+ p.innerHTML='<p class="muted">Create and approve an account directly. Review the details before bypassing internal onboarding requirements.</p><div class="tabs">'+deployKinds.map(([k,n])=>'<button type="button" class="'+(k===deployKind?'':'soft')+'" data-kind="'+k+'">'+n+'</button>').join('')+'</div><form id="directForm" class="card"><label>Full name *<input name="name" required></label><label>Mobile *<input name="mobile" inputmode="tel" maxlength="15" required></label><label>Email '+'*'+'<input name="email" type="email" '+'required'+'></label>'+extras(deployKind)+'<button type="submit">Create and approve</button></form><div id="deployResult" role="status"></div>';
  p.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{deployKind=b.dataset.kind;showDeploy()});
  $('directForm').onsubmit=submitDirect;
 }
