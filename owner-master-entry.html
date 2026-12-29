@@ -28,7 +28,7 @@
       if(!token){location.replace('/owner');return;}
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
       let check;
-      try{check=await fetch('/api/owner-auth',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','x-dbest-owner-token':token},body:JSON.stringify({action:'validate'})})}
+      try{check=await fetch('/api/runtime-config?mode=owner-auth',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json','x-dbest-owner-token':token},body:JSON.stringify({action:'validate'})})}
       finally{clearTimeout(timeout)}
       if(check.status===401){try{sessionStorage.removeItem('dbest_owner_session_token')}catch(e){}location.replace('/owner');return;}
       if(!check.ok)throw new Error('Owner session could not be checked');
