@@ -240,7 +240,20 @@ async function nearbyHandler(req,res){
  const google=googleLookup().catch(e=>{failures.push('google_'+safeFailure(e));throw e});
  const osm=osmLookup();
  try{return res.status(200).json(await Promise.any([google,osm]))}
- catch(_){console.warn('dbest_nearby_unavailable',{failures});return res.status(503).json({places:[],error:'Nearby location providers unavailable'})}
+ catch(_){
+  // The bundled, licensed station directory provides an offline fallback.
+  try{
+   const stations=require('../cab-india-rail-stations-v1.json').stations;
+   const rad=Math.PI/180;
+   const distance=(a,b)=>{const h=Math.sin((a-lat)*rad/2)**2+Math.cos(lat*rad)*Math.cos(a*rad)*Math.sin((b-lng)*rad/2)**2;return 12742*Math.asin(Math.sqrt(Math.min(1,h)))};
+   const rows=stations.filter(x=>typeof x[0]==='string'&&Number.isFinite(x[2])&&Number.isFinite(x[3])&&Math.abs(x[2])<=90&&Math.abs(x[3])<=180)
+    .map(x=>({name:x[0]+' Railway Station',lat:x[2],lng:x[3],km:distance(x[2],x[3])}))
+    .filter(x=>x.km<=25).sort((a,b)=>a.km-b.km);
+   const places=cleanPlaces(rows.map(({name,lat,lng})=>({name,lat,lng}))).slice(0,6);
+   if(places.length){console.warn('dbest_nearby_offline_fallback',{failures});return res.status(200).json({places,source:'rail_directory'})}
+  }catch(_){failures.push('directory_unavailable')}
+  console.warn('dbest_nearby_unavailable',{failures});return res.status(503).json({places:[],error:'Nearby location providers unavailable'})
+ }
  finally{cancel.abort()}
 }
 
