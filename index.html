@@ -174,6 +174,57 @@ installHomeConfigClient();
         html=html.replace("function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines\",electronics:\"Electronics\"}[type]||\"Marketplace\"}","function marketTitle(type){return {grocery:\"Grocery\",restaurant:\"Restaurants & Food\",digital:\"Digital Items\",medicine:\"Medicines & More...\",electronics:\"Electronics\"}[type]||\"Marketplace\"}");
         html=html.replace('</body>','<script src="./home-notifications-v14.js?v=20261226-recovery-v23"><\/script></body>');
         html=html.replace('</body>',"<script>(function(){\n let started=false;\n function start(){\n  if(started||!window.DBEST_HOME_CONFIG_READY||!window.DBEST_HOME_PRESENTATION_READY)return;\n  started=true;\n  const load=()=>{const s=document.createElement('script');s.src='./dbest-ai-saathi-live.js?v=20261226-home-fast-v25';document.body.appendChild(s)};\n  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(load));else setTimeout(load,0);\n }\n window.addEventListener('dbest:home-config-ready',start);\n window.addEventListener('dbest:home-presentation-ready',start);\n start();\n})();<\/script></body>");
+        // BEGIN DBEST startup recovery
+        function dbestInstallStartupRecovery() {
+          let overlay = null;
+          let timer = null;
+          const pending = () => document.documentElement.classList.contains("dbest-home-pending");
+          function cleanup() {
+            if (timer !== null) clearTimeout(timer);
+            timer = null;
+            if (overlay) overlay.remove();
+            overlay = null;
+          }
+          function showRecovery() {
+            if (!pending() || !document.body || overlay) return;
+            overlay = document.createElement("div");
+            overlay.id = "dbestStartupRecovery";
+            overlay.setAttribute("role", "status");
+            overlay.setAttribute("aria-live", "polite");
+            overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;gap:14px;padding:24px;text-align:center;background:#f4f7fc;color:#193457;font:600 15px system-ui";
+            overlay.style.setProperty("visibility", "visible", "important");
+            const title = document.createElement("strong");
+            title.textContent = "DBest";
+            const message = document.createElement("span");
+            message.textContent = navigator.onLine === false
+              ? "You are offline. Connect to the internet to open Home."
+              : "Home is taking longer than expected. Please retry.";
+            const retry = document.createElement("button");
+            retry.type = "button";
+            retry.textContent = "Retry";
+            retry.style.cssText = "border:0;border-radius:12px;background:#175cff;color:white;padding:12px 22px;font:700 15px system-ui;cursor:pointer";
+            retry.onclick = () => location.reload();
+            overlay.append(title, message, retry);
+            document.body.appendChild(overlay);
+          }
+          function check() {
+            if (!pending()) { cleanup(); return; }
+            if (overlay) return;
+            showRecovery();
+          }
+          const observer = new MutationObserver(() => {
+            if (!pending()) { cleanup(); observer.disconnect(); }
+          });
+          observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+          timer = setTimeout(check, 10000);
+          // The HTML body may still be parsing when the timer fires.
+          document.addEventListener("DOMContentLoaded", () => {
+            if (pending() && timer !== null && !overlay && Date.now() >= deadline) check();
+          }, { once: true });
+          const deadline = Date.now() + 10000;
+        }
+        // END DBEST startup recovery
+        html=html.replace('<head>', '<head><script>('+dbestInstallStartupRecovery.toString()+')();<\/script>');
         html=html.replace('<html>','<html class="dbest-home-pending">');
         document.open();document.write(html);document.close();
         const loadAnalytics=()=>{const names=['platform-analytics-v1.js','owner-platform-analytics-v1.js'];const next=()=>{const name=names.shift();if(!name)return;const s=document.createElement('script');s.src='./'+name+'?v='+BUILD;s.onload=next;s.onerror=next;document.body.appendChild(s)};next()};
