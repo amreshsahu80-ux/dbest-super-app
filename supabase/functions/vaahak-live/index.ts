@@ -100,8 +100,8 @@ Deno.serve(async(req:Request)=>{
 
   if(action==="login"){
    const login=String(b.login||"").trim(),pin=String(b.pin||"").trim();
-   const isMobile=/^\d{10,}$/.test(login.replace(/\D/g,""));
-   let q=sb.from("vaahak_partners_live").select("*");q=isMobile?q.eq("mobile",login.replace(/\D/g,"")):q.eq("id",login.toUpperCase());
+   const isEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login),isMobile=/^\+?[\d\s()-]+$/.test(login)&&login.replace(/\D/g,"").length>=10;
+   let q=sb.from("vaahak_partners_live").select("*");q=isEmail?q.eq("email",login.toLowerCase()):isMobile?q.eq("mobile",login.replace(/\D/g,"").slice(-10)):q.eq("id",login.toUpperCase());
    const {data:p}=await q.maybeSingle();if(!p||p.pin_hash!==await sha(pin))return json({error:"invalid_login"},401);
    const token=crypto.randomUUID()+crypto.randomUUID();const {error:sessionError}=await sb.from("vaahak_sessions_live").upsert({token_hash:await sha(token),partner_id:p.id,expires_at:"9999-12-31T23:59:59.000Z",created_at:new Date().toISOString()},{onConflict:"partner_id"});if(sessionError)throw sessionError;
    let restored=p;
