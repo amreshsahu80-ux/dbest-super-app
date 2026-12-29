@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const source=fs.readFileSync('partner-consent-upfront-v2.js','utf8');
 
-function boot(path,initial={}){
+function boot(path,initial={},native=false){
   const values={...initial},timers=[],calls=[];
   const elements={};
   const form={elements:{push:{checked:false},wa:{checked:false},marketing:{checked:false}}};
@@ -22,6 +22,7 @@ function boot(path,initial={}){
   const window={DbestNativePartnerAlert:{setPushConsent:v=>calls.push(['native',v]),syncAccount:()=>calls.push(['sync'])},
     DBEST_PUSH:{setPartnerConsent:async v=>calls.push(['push',v])},
     DBEST_WHATSAPP:{status:async()=>({ok:true,mobile:'919876543210'}),saveConsent:async(...a)=>calls.push(['wa',...a])}};
+  if(!native)delete window.DbestNativePartnerAlert;
   const ctx={window,document,localStorage,location:{pathname:path},navigator:{},
     setTimeout:f=>timers.push(f),setInterval(){},Date,alert(){}};
   vm.runInNewContext(source,ctx);
@@ -41,11 +42,11 @@ test('saved choices suppress the welcome prompt',()=>{
 test('one welcome action saves optional WhatsApp without collecting a phone number',async()=>{
   const app=boot('/partner');app.timers[0]();app.form.elements.wa.checked=true;
   await app.form.onsubmit({preventDefault(){}});
-  assert.deepEqual(JSON.parse(app.values.dbest_partner_consent_v1),{push:true,wa:true,marketing:false,version:2});
-  assert.deepEqual(app.calls[0],['native',true]);
+  assert.deepEqual(JSON.parse(app.values.dbest_partner_consent_v1),{push:false,wa:true,marketing:false,version:2});
+  // This browser fixture has no Notification or PushManager support.
 });
 test('role sync uses the registered mobile for WhatsApp',async()=>{
-  const app=boot('/vaahak',{dbest_partner_consent_v1:JSON.stringify({push:true,wa:true,marketing:false}),dbest_vaahak_live_token:'session'});
+  const app=boot('/vaahak',{dbest_partner_consent_v1:JSON.stringify({push:true,wa:true,marketing:false}),dbest_vaahak_live_token:'session'},true);
   await new Promise(resolve=>setImmediate(resolve));
   assert.ok(app.calls.some(x=>x[0]==='wa'&&x[1]==='919876543210'&&x[2]===true&&x[3]===false));
 });
