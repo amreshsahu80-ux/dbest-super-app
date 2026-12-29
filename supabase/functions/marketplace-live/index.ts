@@ -39,7 +39,7 @@ Deno.serve(async(req:Request)=>{
   if(!projectClientOk())return json({error:'invalid_project_client'},401);
 
   async function vendorSession(){const t=String(req.headers.get('x-vendor-token')||b.token||'').trim();if(!t)return null;const h=await sha(t);const {data:s}=await sb.from('marketplace_vendor_sessions_live').select('vendor_id,expires_at').eq('token_hash',h).gt('expires_at',new Date().toISOString()).maybeSingle();if(!s)return null;const {data:v}=await sb.from('marketplace_vendors_live').select('*').eq('id',s.vendor_id).maybeSingle();return v||null}
-  async function ownerOk(){const t=String(req.headers.get('x-dbest-owner-token')||'').trim();if(!t)return false;const {data,error}=await sb.rpc('validate_owner_session',{p_token:t});return !error&&!!data}
+  async function ownerOk(){const t=String(req.headers.get('x-dbest-owner-token')||'').trim();if(!t)return false;const {data,error}=await sb.rpc('validate_owner_session',{p_token:t});if(!error&&data)return true;return ['owner_list_vendors','owner_approve_vendor'].includes(action)&&!!await delegatedOnboarding(sb,t,'marketplace:'+action)}
   async function memberId(){const t=String(req.headers.get('x-dbest-member-token')||'').trim();if(!t)return null;const h=await sha(t);const {data:s}=await sb.from('member_sessions_live').select('member_id,expires_at').eq('token_hash',h).gt('expires_at',new Date().toISOString()).maybeSingle();return s?.member_id||null}
   async function rate(){const {data}=await sb.from('app_settings').select('value').eq('key','vaahak_marketplace_delivery_rate').maybeSingle();return Number((data?.value as any)?.flat||35)}
 
@@ -173,7 +173,9 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==='owner_approve_vendor'){
    if(!await ownerOk())return json({error:'owner_session_invalid'},401);const vendorId=String(b.vendorId||'').trim(),approve=!!b.approve;const {data:prior,error:pe}=await sb.from('marketplace_vendors_live').select('owner_approval,active,availability_preference').eq('id',vendorId).maybeSingle();if(pe)throw pe;if(!prior)return json({error:'vendor_not_found'},404);
-   const patch:any={owner_approval:approve?'Approved':'Rejected',active:approve?(prior.availability_preference??(prior.owner_approval==='Approved'?!!prior.active:true)):false,updated_at:new Date().toISOString()};if(approve){patch.agreement_status='Fully Signed';patch.operational_hold=false}const {data,error}=await sb.from('marketplace_vendors_live').update(patch).eq('id',vendorId).select('id,name,mobile,owner_approval,active,agreement_status,operational_hold').maybeSingle();if(error||!data)return json({error:'vendor_not_found'},404);if(approve&&data.mobile){const m=digits(data.mobile);await sb.from('whatsapp_contact_preferences').upsert({recipient_type:'Vendor',recipient_id:vendorId,mobile_e164:m.length===10?'91'+m:m,opted_in:true,opt_in_source:'DBest Owner-assisted onboarding consent',opt_in_at:new Date().toISOString(),opted_out_at:null,transactional_enabled:true,marketing_enabled:false,updated_at:new Date().toISOString()},{onConflict:'recipient_type,recipient_id'});}return json({ok:true,vendor:data,ownerOverride:approve});
+   const {data:realOwner}=await sb.rpc('validate_owner_session',{p_token:String(req.headers.get('x-dbest-owner-token')||'').trim()});
+   if(!realOwner&&approve){const {data:v}=await sb.from('marketplace_vendors_live').select('agreement_status,operational_hold').eq('id',vendorId).maybeSingle();if(v?.agreement_status!=='Fully Signed')return json({error:'owner_signature_required'},409);if(v?.operational_hold)return json({error:'owner_hold_required'},403);}
+   const patch:any={owner_approval:approve?'Approved':'Rejected',active:approve?(prior.availability_preference??(prior.owner_approval==='Approved'?!!prior.active:true)):false,updated_at:new Date().toISOString()};if(approve){patch.agreement_status='Fully Signed';patch.operational_hold=false}const {data,error}=await sb.from('marketplace_vendors_live').update(patch).eq('id',vendorId).select('id,name,mobile,owner_approval,active,agreement_status,operational_hold').maybeSingle();if(error||!data)return json({error:'vendor_not_found'},404);if(approve&&data.mobile&&realOwner){const m=digits(data.mobile);await sb.from('whatsapp_contact_preferences').upsert({recipient_type:'Vendor',recipient_id:vendorId,mobile_e164:m.length===10?'91'+m:m,opted_in:true,opt_in_source:'DBest Owner-assisted onboarding consent',opt_in_at:new Date().toISOString(),opted_out_at:null,transactional_enabled:true,marketing_enabled:false,updated_at:new Date().toISOString()},{onConflict:'recipient_type,recipient_id'});}return json({ok:true,vendor:data,ownerOverride:approve});
   }
   if(action==='public_catalog'){
    const d=await publicCatalog(b.marketType?String(b.marketType):undefined,b.vendorId?String(b.vendorId):undefined);return json({ok:true,...d});
@@ -181,3 +183,20 @@ Deno.serve(async(req:Request)=>{
   return json({error:'unknown_action'},400);
  }catch(e){console.error(e);return json({error:'unexpected_error',detail:String((e as any)?.message||e)},500)}
 });
+// Delegated onboarding access is checked against the current account and member on every request.
+async function delegatedOnboarding(sb:any, token:string, operation:string):Promise<string|null> {
+  if(!token || token.length>700) return null;
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+  const hash=Array.from(new Uint8Array(bytes)).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const {data:s,error:se}=await sb.from('member_sessions_live').select('member_id').eq('token_hash',hash).gt('expires_at',new Date().toISOString()).maybeSingle();
+  if(se||!s) return null;
+  const memberId=String(s.member_id||'');
+  const {data:a,error:ae}=await sb.from('super_admin_accounts').select('admin_id,admin_level,status,permissions,territory_meta,email').eq('territory_meta->>member_id',memberId).eq('admin_level','Super').eq('status','Active').maybeSingle();
+  if(ae||!a||a.permissions?.onboarding_full!==true) return null;
+  if(!memberId) return null;
+  const {data:m,error:me}=await sb.from('onboarding_records').select('external_id,email,status').eq('kind','member').eq('external_id',memberId).is('deleted_at',null).maybeSingle();
+  if(me||!m||m.status!=='Active'||String(m.email).toLowerCase()!==String(a.email).toLowerCase()) return null;
+  const {error:auditError}=await sb.from('territory_admin_onboarding_audit').insert({admin_id:a.admin_id,action:'onboarding_access',performed_by:memberId,details:{operation}});
+  if(auditError) return null;
+  return 'Super Admin '+a.admin_id+' (member '+memberId+')';
+}
