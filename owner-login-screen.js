@@ -12,7 +12,7 @@ async function request(path,body){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
  try{
   const action=path==='send-owner-otp'?'send':'verify';
-  const r=await fetch('/api/owner-auth',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...body})});
+  const r=await fetch('/api/runtime-config?mode=owner-auth',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...body})});
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'request_failed');return d;
  }finally{clearTimeout(timer)}
 }
