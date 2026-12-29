@@ -1266,6 +1266,7 @@ function bindSearch(i,b,k){
        if(k==='p'){q('.cab6RouteInputs')?.classList.remove('cab6HomePickupOpen');$('cab6HomeLocation')?.setAttribute('aria-expanded','false');}
        if(k==='p'){
          renderEntryMap();
+         loadNearbyPlaces(p.lat,p.lng).catch(()=>{});
          const d=$('cab6D');
          if(d?.value.trim().length>=2&&S.destinationScope==='nearby')
            d.dispatchEvent(new Event('input',{bubbles:true}));
