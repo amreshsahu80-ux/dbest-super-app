@@ -13,22 +13,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Check critical flows
-        run: >-
-          node --test
-          tests/home-config-route.test.cjs
-          tests/home-startup-recovery.test.cjs
-          tests/home-visibility-startup.test.cjs
-          tests/cab-nearby-places.test.cjs
-          tests/finalized-cab-flow.test.cjs
-          tests/marketplace-recovery.test.cjs
-          tests/marketplace-release-guard.test.cjs
-          tests/partner-request-alerts.test.cjs
-          tests/partner-persistent-session.test.cjs
-          tests/vaahak-location-sync.test.cjs
-          tests/vaahak-status-recovery.test.cjs
-          tests/vendor-master-home.test.cjs
-          tests/super-admin-direct-onboarding.test.cjs
-          tests/webview-recovery.test.cjs
+      - name: Install test dependencies
+        run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - name: Check all platform regressions
+        run: node --test tests/*.test.cjs
       - name: Exercise concurrent home requests locally
         run: node scripts/reliability/local-load.cjs

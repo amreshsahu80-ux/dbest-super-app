@@ -14,7 +14,7 @@ test('home search and navigation remain available',()=>{
  assert.match(read('index.html'),/searchServiceTiles/);
 });
 test('unchanged owner configuration does not rebuild the home grid',()=>{
- assert.match(home,/if\(signature===dbestLastOwnerConfigSignature\)/);
+ assert.match(home,/if\(signature===dbestLastOwnerConfigSignature&&window\.DBEST_HOME_CONFIG_READY\)/);
  assert.match(home,/dbestLastOwnerConfigSignature=signature/);
 });
 test('home descriptions have readable contrast',()=>{
