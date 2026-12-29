@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DBest Super Admin · Onboarding</title><script src="/runtime-config.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fc;color:#142744;font:15px system-ui,Arial}header{padding:20px;background:linear-gradient(125deg,#10264d,#175cff);color:white}main{max-width:950px;margin:auto;padding:16px}h1,h2,h3,p{margin:0 0 10px}h1{font-size:24px}h2{font-size:20px}.card{background:white;border:1px solid #dce5f1;border-radius:16px;padding:16px;margin:12px 0}.muted{color:#52647d;font-size:13px}.tabs,.actions{display:flex;gap:8px;flex-wrap:wrap}button,a.btn{border:0;border-radius:10px;padding:10px 14px;background:#175cff;color:white;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.55}.soft{background:#e7efff;color:#174fae}.danger{background:#ffe8e8;color:#a02222}input{width:100%;padding:11px;border:1px solid #cbd7e7;border-radius:10px;margin:5px 0 10px;font:inherit}label{font-weight:650}.row{border-top:1px solid #e2e8f2;padding:12px 0;overflow-wrap:anywhere}.row:first-child{border:0}.row .actions{margin-top:8px}#notice{padding:10px;background:#e7efff;border-radius:10px;margin:12px 0;white-space:pre-wrap}.hidden{display:none!important}
+</style></head><body>
+<header><h1>DBest Super Admin</h1><div>Onboarding workspace</div></header>
+<main><div id="notice" role="status">Checking access…</div>
+<section id="login" class="card hidden"><h2 id="loginTitle">Super Admin sign in</h2>
+<form id="loginForm"><label>Registered email or mobile</label><input id="loginId" required autocomplete="username">
+<div id="otpArea" class="hidden"><label>Login OTP</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+<button id="loginBtn">Send OTP</button></form><p class="muted">Use your registered account to continue.</p></section>
+<section id="manage" class="hidden"><div class="card"><h2>Super Admin access</h2><p>Grant full onboarding access to an existing active, verified member. Owner signatures and access grants stay with the Owner.</p>
+<form id="grantForm"><label>Existing Member ID</label><input id="memberId" required placeholder="Enter member ID"><button>Grant Full Onboarding</button></form></div>
+<div class="card"><h2>Assigned Super Admins</h2><div id="admins"></div></div>
+<div class="card"><a class="btn" href="/super-admin-onboarding.html">Open Super Admin sign in</a></div></section>
+<section id="workspace" class="hidden"><div class="tabs" id="tabs"></div><div id="registrationLink" class="card"></div><div class="card"><h2 id="sectionTitle"></h2><div id="records"></div><button id="more" class="soft hidden">Load more</button></div><button id="exit" class="soft">Close workspace</button></section>
+</main><script>
+(function(){
+const cfg=window.DBEST_RUNTIME_CONFIG||{},base=String(cfg.supabaseUrl||'').replace(/\/$/,''),key=cfg.supabasePublishableKey;
+const $=id=>document.getElementById(id),manage=new URLSearchParams(location.search).get('manage')==='1';
+let token='',otpSent=false,tab='members',offset=0,items=[];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const notice=t=>{$('notice').textContent=t};
+async function call(slug,body,kind=''){
+ const headers={'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json'};
+ if(kind==='owner')headers['x-dbest-owner-token']=token;
+ if(kind==='member')headers['x-dbest-member-token']=token;
+ if(kind==='delegate')headers['x-dbest-owner-token']=token;
+ const r=await fetch(base+'/functions/v1/'+slug,{method:'POST',cache:'no-store',headers,body:JSON.stringify(body)});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d;
+}
+const api=(action,extra={})=>call('super-admin-onboarding-live',{action,...extra},manage?'owner':'member');
+async function open(){
+ try{
+  if(manage){await api('owner_list');$('manage').classList.remove('hidden');$('login').classList.add('hidden');await listAdmins()}
+  else{await api('me');$('workspace').classList.remove('hidden');$('login').classList.add('hidden');renderTabs();await load()}
+  notice(manage?'Owner access verified.':'Super Admin access verified.');
+ }catch(e){$('login').classList.remove('hidden');$('manage').classList.add('hidden');$('workspace').classList.add('hidden');notice('Sign in to continue. '+(e.message==='super_admin_access_required'?'No active onboarding grant found.':''))}
+}
+async function listAdmins(){
+ const d=await api('owner_list');$('admins').innerHTML=(d.admins||[]).map(a=>'<div class="row"><b>'+esc(a.name)+'</b><div class="muted">'+esc(a.admin_id)+' · '+esc(a.email)+' · '+esc(a.status)+'</div>'+(a.status==='Active'?'<div class="actions"><button class="danger" data-revoke="'+esc(a.admin_id)+'">Revoke access</button></div>':'')+'</div>').join('')||'<p class="muted">No Super Admins assigned.</p>';
+ $('admins').querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(!confirm('Revoke onboarding access?'))return;try{await api('owner_revoke',{adminId:b.dataset.revoke});await listAdmins();notice('Access revoked.')}catch(e){notice(e.message)}});
+}
+$('grantForm').onsubmit=async e=>{e.preventDefault();try{await api('owner_grant',{memberId:$('memberId').value.trim()});$('memberId').value='';await listAdmins();notice('Full Onboarding granted. The member can sign in through the Super Admin workspace.')}catch(err){notice(err.message)}};
+$('loginTitle').textContent=manage?'Owner sign in':'Super Admin sign in';
+$('loginForm').onsubmit=async e=>{e.preventDefault();const b=$('loginBtn');b.disabled=true;try{
+ const login=$('loginId').value.trim(),code=$('otp').value.trim();
+ const d=manage?await call(otpSent?'verify-owner-otp':'send-owner-otp',otpSent?{email:login,code}:{email:login}):await call('member-login-live',{action:otpSent?'verify':'request',login,code});
+ if(!otpSent){otpSent=true;$('otpArea').classList.remove('hidden');b.textContent='Verify OTP';notice('OTP sent to your registered email.');$('loginId').readOnly=true}
+ else{token=manage?d.ownerToken:d.token;if(!token)throw Error('Session not created');if(manage)localStorage.setItem('dbest_owner_live_token_v1',token);else sessionStorage.setItem('dbest_super_onboarding_member_token',token);await open()}
+}catch(err){notice(err.message)}finally{b.disabled=false}};
+const tabs=[['members','Members'],['vendors','Vendors'],['vaahak','Vaahaks'],['service','Service Partners'],['kyc','Payout KYC']];
+function renderTabs(){$('tabs').innerHTML=tabs.map(([k,n])=>'<button class="'+(k===tab?'':'soft')+'" data-tab="'+k+'">'+n+'</button>').join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;offset=0;renderTabs();load()})}
+const specs={vendors:['marketplace-live','owner_list_vendors','vendors'],vaahak:['vaahak-live','owner_list','partners'],service:['hyperlocal-service-live','owner_list','partners'],kyc:['service-request-live','list','requests']};
+async function load(append=false){
+ const current=tab;const routes={members:['/join-v2.html','Member'],vendors:['/vendor','Vendor'],vaahak:['/vaahak','Vaahak'],service:['/service-partner-onboarding-v3.html','Service Partner']};const route=routes[tab];$('registrationLink').innerHTML=route?'<a class="btn" href="'+route[0]+'">Open '+route[1]+' registration</a>':'';$('registrationLink').classList.toggle('hidden',!route);$('sectionTitle').textContent=tabs.find(x=>x[0]===tab)[1];$('records').textContent='Loading…';$('more').classList.add('hidden');
+ try{
+ let rows;if(tab==='members'){const d=await api('members',{offset});rows=d.members||[]}
+ else{const [slug,action,field]=specs[tab];const d=await call(slug,{action},'delegate');rows=d[field]||[]}
+ if(current!==tab)return;
+ items=append?items.concat(rows):rows;renderRecords();
+ if(tab==='members'&&rows.length===100){$('more').classList.remove('hidden');$('more').onclick=()=>{offset+=100;load(true)}}
+ }catch(e){$('records').textContent=e.message;notice('Could not load this section.')}
+}
+function idOf(r){return tab==='members'?r.external_id:tab==='service'?r.member_id:tab==='kyc'?r.transaction_id:r.id}
+function renderRecords(){
+ $('records').innerHTML=items.map((r,i)=>{
+ const id=idOf(r),name=r.name||r.member_name||id,status=r.status||r.owner_approval||r.approval_status||'';
+ const tx=tab==='service'?r.registration_transaction_id:tab==='kyc'?r.transaction_id:'';
+ const doc=(tab==='members'||tx)?'<button class="soft" data-doc="'+i+'">View documents</button>':'';
+ return '<div class="row"><b>'+esc(name)+'</b><div class="muted">'+esc(id)+' · '+esc(status)+'</div><div class="muted">'+esc(r.email||'')+'</div><div class="actions">'+doc+'<button data-ok="'+i+'">'+(tab==='kyc'?'Verify KYC':'Approve')+'</button>'+(tab!=='members'?'<button class="danger" data-no="'+i+'">Reject</button>':'')+'</div></div>';
+ }).join('')||'<p class="muted">No records found.</p>';
+ $('records').querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=()=>decide(Number(b.dataset.ok??b.dataset.no),b.dataset.ok!==undefined));
+ $('records').querySelectorAll('[data-doc]').forEach(b=>b.onclick=()=>docs(items[Number(b.dataset.doc)]));
+}
+async function docs(r){try{
+ if(tab==='members'){const d=await api('member_document',{memberId:r.external_id});if(d.url)window.open(d.url,'_blank','noopener');else notice('No linked document found.');return}
+ const d=await call('service-document-live',{action:'owner_list',transactionId:r.registration_transaction_id||r.transaction_id},'delegate');
+ const links=(d.documents||[]).filter(x=>x.url);if(!links.length){notice('No linked documents found.');return}
+ const box=document.createElement('div');box.className='card';box.innerHTML='<h3>Documents</h3>'+links.map(x=>'<p><a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.field_name||x.file_name||'Document')+'</a></p>').join('');$('records').prepend(box);
+ }catch(e){notice(e.message)}}
+async function decide(i,yes){const r=items[i],id=idOf(r);if(!confirm((yes?'Approve ':'Reject ')+String(id)+'? Review the registration and documents first.'))return;
+ try{
+ if(tab==='members')await call('approve-member-and-welcome',{memberId:id,overrideReason:'Super Admin reviewed registration and approved onboarding'},'delegate');
+ if(tab==='vendors')await call('marketplace-live',{action:'owner_approve_vendor',vendorId:id,approve:yes},'delegate');
+ if(tab==='vaahak')await call('vaahak-live',{action:'owner_approve',partnerId:id,approve:yes},'delegate');
+ if(tab==='service')await call('hyperlocal-service-live',{action:'owner_set_approval',memberId:id,approval:yes?'Approved':'Rejected',override:false},'delegate');
+ if(tab==='kyc')await call('service-request-live',{action:'update',transactionId:id,status:yes?'Completed':'Rejected',paymentStatus:yes?'KYC Verified / Payout Eligible':'KYC Rejected / Payout On Hold',ownerNote:'Reviewed by Super Admin'},'delegate');
+ notice('Decision saved.');offset=0;await load();
+ }catch(e){notice(e.message==='owner_signature_required'?'Owner signature is required before approval.':e.message)}
+}
+$('exit').onclick=()=>{sessionStorage.removeItem('dbest_super_onboarding_member_token');location.href='/'};
+if(!base||!key){notice('Platform configuration unavailable.');return}
+token=manage?(localStorage.getItem('dbest_owner_live_token_v1')||sessionStorage.getItem('dbest_owner_session_token')||''):(sessionStorage.getItem('dbest_super_onboarding_member_token')||localStorage.getItem('dbest_member_live_token')||'');
+if(token)open();else{$('login').classList.remove('hidden');notice('Sign in to continue.')}
+})();
+</script></body></html>
