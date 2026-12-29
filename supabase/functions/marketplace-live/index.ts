@@ -183,20 +183,11 @@ Deno.serve(async(req:Request)=>{
   return json({error:'unknown_action'},400);
  }catch(e){console.error(e);return json({error:'unexpected_error',detail:String((e as any)?.message||e)},500)}
 });
-// Delegated onboarding access is checked against the current account and member on every request.
-async function delegatedOnboarding(sb:any, token:string, operation:string):Promise<string|null> {
-  if(!token || token.length>700) return null;
-  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
-  const hash=Array.from(new Uint8Array(bytes)).map(x=>x.toString(16).padStart(2,'0')).join('');
-  const {data:s,error:se}=await sb.from('member_sessions_live').select('member_id').eq('token_hash',hash).gt('expires_at',new Date().toISOString()).maybeSingle();
-  if(se||!s) return null;
-  const memberId=String(s.member_id||'');
-  const {data:a,error:ae}=await sb.from('super_admin_accounts').select('admin_id,admin_level,status,permissions,territory_meta,email').eq('territory_meta->>member_id',memberId).eq('admin_level','Super').eq('status','Active').maybeSingle();
-  if(ae||!a||a.permissions?.onboarding_full!==true) return null;
-  if(!memberId) return null;
-  const {data:m,error:me}=await sb.from('onboarding_records').select('external_id,email,status').eq('kind','member').eq('external_id',memberId).is('deleted_at',null).maybeSingle();
-  if(me||!m||m.status!=='Active'||String(m.email).toLowerCase()!==String(a.email).toLowerCase()) return null;
-  const {error:auditError}=await sb.from('territory_admin_onboarding_audit').insert({admin_id:a.admin_id,action:'onboarding_access',performed_by:memberId,details:{operation}});
-  if(auditError) return null;
-  return 'Super Admin '+a.admin_id+' (member '+memberId+')';
+// Independent Super Admin sessions are validated on every delegated onboarding request.
+async function delegatedOnboarding(sb:any,token:string,operation:string):Promise<string|null>{
+ if(!token||token.length>200)return null;
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+ const hash=Array.from(new Uint8Array(bytes)).map(x=>x.toString(16).padStart(2,"0")).join("");
+ const {data:id,error}=await sb.rpc("dbest_super_admin_authorize",{p_token_hash:hash,p_action:operation});
+ return !error&&id?"Super Admin "+String(id):null;
 }

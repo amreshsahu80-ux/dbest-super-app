@@ -7,11 +7,11 @@
 <header><h1>DBest Super Admin</h1><div>Onboarding workspace</div></header>
 <main><div id="notice" role="status">Checking access…</div>
 <section id="login" class="card hidden"><h2 id="loginTitle">Super Admin sign in</h2>
-<form id="loginForm"><label>Registered email or mobile</label><input id="loginId" required autocomplete="username">
+<form id="loginForm"><label>Registered email</label><input id="loginId" required autocomplete="username">
 <div id="otpArea" class="hidden"><label>Login OTP</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
 <button id="loginBtn">Send OTP</button></form><p class="muted">Use your registered account to continue.</p></section>
-<section id="manage" class="hidden"><div class="card"><h2>Super Admin access</h2><p>Grant full onboarding access to an existing active, verified member. Owner signatures and access grants stay with the Owner.</p>
-<form id="grantForm"><label>Existing Member ID</label><input id="memberId" required placeholder="Enter member ID"><button>Grant Full Onboarding</button></form></div>
+<section id="manage" class="hidden"><div class="card"><h2>Super Admin access</h2><p>Create a separate Super Admin account. No member or partner registration is required. Owner signatures and access management remain Owner-only.</p>
+<form id="grantForm"><label>Full name</label><input id="adminName" required maxlength="160"><label>Email for Super Admin OTP</label><input id="adminEmail" type="email" required><label>Mobile (optional)</label><input id="adminMobile" type="tel" maxlength="30"><button>Create Super Admin</button></form></div>
 <div class="card"><h2>Assigned Super Admins</h2><div id="admins"></div></div>
 <div class="card"><a class="btn" href="/super-admin-onboarding.html">Open Super Admin sign in</a></div></section>
 <section id="workspace" class="hidden"><div class="tabs" id="tabs"></div><div id="registrationLink" class="card"></div><div class="card"><h2 id="sectionTitle"></h2><div id="records"></div><button id="more" class="soft hidden">Load more</button></div><button id="exit" class="soft">Close workspace</button></section>
@@ -25,30 +25,33 @@ const notice=t=>{$('notice').textContent=t};
 async function call(slug,body,kind=''){
  const headers={'apikey':key,'Authorization':'Bearer '+key,'Content-Type':'application/json'};
  if(kind==='owner')headers['x-dbest-owner-token']=token;
- if(kind==='member')headers['x-dbest-member-token']=token;
+ if(kind==='super')headers['x-dbest-super-admin-token']=token;
  if(kind==='delegate')headers['x-dbest-owner-token']=token;
  const r=await fetch(base+'/functions/v1/'+slug,{method:'POST',cache:'no-store',headers,body:JSON.stringify(body)});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d;
 }
-const api=(action,extra={})=>call('super-admin-onboarding-live',{action,...extra},manage?'owner':'member');
+const api=(action,extra={})=>call('super-admin-onboarding-live',{action,...extra},manage?'owner':'super');
 async function open(){
  try{
   if(manage){await api('owner_list');$('manage').classList.remove('hidden');$('login').classList.add('hidden');await listAdmins()}
   else{await api('me');$('workspace').classList.remove('hidden');$('login').classList.add('hidden');renderTabs();await load()}
   notice(manage?'Owner access verified.':'Super Admin access verified.');
- }catch(e){$('login').classList.remove('hidden');$('manage').classList.add('hidden');$('workspace').classList.add('hidden');notice('Sign in to continue. '+(e.message==='super_admin_access_required'?'No active onboarding grant found.':''))}
+ }catch(e){$('login').classList.remove('hidden');$('manage').classList.add('hidden');$('workspace').classList.add('hidden');notice('Sign in to continue. '+(e.message==='super_admin_session_invalid'?'No active onboarding grant found.':''))}
 }
 async function listAdmins(){
- const d=await api('owner_list');$('admins').innerHTML=(d.admins||[]).map(a=>'<div class="row"><b>'+esc(a.name)+'</b><div class="muted">'+esc(a.admin_id)+' · '+esc(a.email)+' · '+esc(a.status)+'</div>'+(a.status==='Active'?'<div class="actions"><button class="danger" data-revoke="'+esc(a.admin_id)+'">Revoke access</button></div>':'')+'</div>').join('')||'<p class="muted">No Super Admins assigned.</p>';
- $('admins').querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(!confirm('Revoke onboarding access?'))return;try{await api('owner_revoke',{adminId:b.dataset.revoke});await listAdmins();notice('Access revoked.')}catch(e){notice(e.message)}});
+ const d=await api('owner_list');$('admins').innerHTML=(d.admins||[]).map(a=>'<div class="row"><b>'+esc(a.name)+'</b><div class="muted">'+esc(a.admin_id)+' · '+esc(a.email)+' · '+(a.active?'Active':'Disabled')+'</div><div class="actions"><button class="'+(a.active?'danger':'soft')+'" data-id="'+esc(a.id)+'" data-active="'+(!a.active)+'">'+(a.active?'Disable access':'Enable access')+'</button></div></div>').join('')||'<p class="muted">No Super Admin accounts created.</p>';
+ $('admins').querySelectorAll('[data-id]').forEach(b=>b.onclick=async()=>{const active=b.dataset.active==='true';if(!confirm((active?'Enable':'Disable')+' this Super Admin account?'))return;try{await api('owner_set_active',{id:b.dataset.id,active});await listAdmins();notice(active?'Access enabled.':'Access disabled.')}catch(e){notice(e.message)}});
 }
-$('grantForm').onsubmit=async e=>{e.preventDefault();try{await api('owner_grant',{memberId:$('memberId').value.trim()});$('memberId').value='';await listAdmins();notice('Full Onboarding granted. The member can sign in through the Super Admin workspace.')}catch(err){notice(err.message)}};
+$('grantForm').onsubmit=async e=>{e.preventDefault();try{
+ await api('owner_create',{name:$('adminName').value.trim(),email:$('adminEmail').value.trim(),mobile:$('adminMobile').value.trim()});
+ $('grantForm').reset();await listAdmins();notice('Independent Super Admin account created. Share the Super Admin sign-in link with the administrator.');
+}catch(err){notice(err.message)}};
 $('loginTitle').textContent=manage?'Owner sign in':'Super Admin sign in';
 $('loginForm').onsubmit=async e=>{e.preventDefault();const b=$('loginBtn');b.disabled=true;try{
  const login=$('loginId').value.trim(),code=$('otp').value.trim();
- const d=manage?await call(otpSent?'verify-owner-otp':'send-owner-otp',otpSent?{email:login,code}:{email:login}):await call('member-login-live',{action:otpSent?'verify':'request',login,code});
+ const d=manage?await call(otpSent?'verify-owner-otp':'send-owner-otp',otpSent?{email:login,code}:{email:login}):await call('super-admin-onboarding-live',{action:otpSent?'login_verify':'login_request',email:login,code});
  if(!otpSent){otpSent=true;$('otpArea').classList.remove('hidden');b.textContent='Verify OTP';notice('OTP sent to your registered email.');$('loginId').readOnly=true}
- else{token=manage?d.ownerToken:d.token;if(!token)throw Error('Session not created');if(manage)localStorage.setItem('dbest_owner_live_token_v1',token);else sessionStorage.setItem('dbest_super_onboarding_member_token',token);await open()}
+ else{token=manage?d.ownerToken:d.token;if(!token)throw Error('Session not created');if(manage)sessionStorage.setItem('dbest_owner_session_token',token);else sessionStorage.setItem('dbest_super_admin_token',token);await open()}
 }catch(err){notice(err.message)}finally{b.disabled=false}};
 const tabs=[['members','Members'],['vendors','Vendors'],['vaahak','Vaahaks'],['service','Service Partners'],['kyc','Payout KYC']];
 function renderTabs(){$('tabs').innerHTML=tabs.map(([k,n])=>'<button class="'+(k===tab?'':'soft')+'" data-tab="'+k+'">'+n+'</button>').join('');$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;offset=0;renderTabs();load()})}
@@ -90,9 +93,9 @@ async function decide(i,yes){const r=items[i],id=idOf(r);if(!confirm((yes?'Appro
  notice('Decision saved.');offset=0;await load();
  }catch(e){notice(e.message==='owner_signature_required'?'Owner signature is required before approval.':e.message)}
 }
-$('exit').onclick=()=>{sessionStorage.removeItem('dbest_super_onboarding_member_token');location.href='/'};
+$('exit').onclick=async()=>{try{await call('super-admin-onboarding-live',{action:'signout'},'super')}catch(_){}sessionStorage.removeItem('dbest_super_admin_token');location.href='/'};
 if(!base||!key){notice('Platform configuration unavailable.');return}
-token=manage?(localStorage.getItem('dbest_owner_live_token_v1')||sessionStorage.getItem('dbest_owner_session_token')||''):(sessionStorage.getItem('dbest_super_onboarding_member_token')||localStorage.getItem('dbest_member_live_token')||'');
+token=manage?(localStorage.getItem('dbest_owner_live_token_v1')||sessionStorage.getItem('dbest_owner_session_token')||''):(sessionStorage.getItem('dbest_super_admin_token')||'');
 if(token)open();else{$('login').classList.remove('hidden');notice('Sign in to continue.')}
 })();
 </script></body></html>
