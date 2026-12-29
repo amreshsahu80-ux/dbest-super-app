@@ -1,5 +1,5 @@
 const test=require('node:test'), assert=require('node:assert/strict'), vm=require('node:vm'),fs=require('node:fs');
-const source=fs.readFileSync(__dirname+'/cab-live-job-handoff-fix-v1.js','utf8');
+const source=fs.readFileSync(require('node:path').join(__dirname,'..','cab-live-job-handoff-fix-v1.js'),'utf8');
 function setup(respond,stage='Pay on Trip',method='cash'){
  const store=new Map(),calls=[],txs=[{id:'TX123',userId:'u1',amount:25,paymentStage:stage,ride:{pickup:'A',drop:'B',vehicleName:'Bike',paymentMethod:method}}];
  const ctx={window:{DBEST_RUNTIME_CONFIG:{supabaseUrl:'https://example.test',supabasePublishableKey:'public'}},txs,users:[{id:'u1',name:'Test',mobile:'9999999999'}],localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},document:{querySelector:()=>null,getElementById:()=>null},console:{warn:()=>{},error:()=>{},info:()=>{}},setTimeout:()=>0,fetch:async(url,init)=>{const b=JSON.parse(init.body);calls.push(b.action);return respond(b)}};
