@@ -694,6 +694,14 @@ function cabPlacePriority(p){
  if(t.includes('park')||/park|garden/.test(n))return 5;
  return 6;
 }
+// Bound provider waits so a stalled SDK cannot leave nearby cards loading indefinitely.
+function cabNearbyDeadline(promise,ms){
+ let timer;
+ return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{
+  timer=setTimeout(()=>reject(Error('nearby_timeout')),ms);
+ })]).finally(()=>clearTimeout(timer));
+}
+const cabNearbyRequests=new Map();
 async function loadNearbyPlaces(lat,lng){
  const rail=$('cab6NearbyRail');if(!rail)return;
  if(!Number.isFinite(lat)||!Number.isFinite(lng)){rail.textContent='Select a pickup location to see nearby places.';return}
@@ -745,7 +753,9 @@ async function loadNearbyPlaces(lat,lng){
   return true;
  };
  const browserGoogleNearby=async()=>{
-  await initSearchProvider();
+  const until=Date.now()+10500;
+  const remaining=()=>Math.max(0,until-Date.now());
+  await cabNearbyDeadline(initSearchProvider(),Math.min(7500,remaining()));
   // The Maps browser configuration can arrive after the first search attempt.
   if(!window.google?.maps?.importLibrary){
    const key=await waitGoogleKey(1600);
@@ -770,56 +780,66 @@ async function loadNearbyPlaces(lat,lng){
    const photo=p.photos?.[0];let photoUrl='';try{if(photo?.getURI)photoUrl=photo.getURI({maxWidth:480,maxHeight:320})}catch(e){}const attribution=(photo?.authorAttributions||[]).map(a=>a.displayName).filter(Boolean).join(', ');seen.add(key);all.push({name,lat:plat,lng:plng,types:[p.primaryType,...(p.types||[])],photo:photoUrl,attribution});
   }};
   let lastError;
-  for(const radius of [12000,25000,45000]){
+  for(const radius of [12000,15000]){
+   if(remaining()<250)break;
    try{
-    const result=await Place.searchNearby({fields:['displayName','location','primaryType','types','photos'],includedTypes:['train_station','bus_station','airport','hospital','university','school','shopping_mall','park','tourist_attraction'],locationRestriction:{center:{lat,lng},radius},maxResultCount:20,rankPreference:SearchNearbyRankPreference.DISTANCE});
+    const result=await cabNearbyDeadline(Place.searchNearby({fields:['displayName','location','primaryType','types','photos'],includedTypes:['train_station','bus_station','airport','hospital','university','school','shopping_mall','park','tourist_attraction'],locationRestriction:{center:{lat,lng},radius},maxResultCount:20,rankPreference:SearchNearbyRankPreference?.DISTANCE||'DISTANCE'}),Math.min(5000,remaining()));
     add(result.places);
-    if(all.length>=18)break;
-   }catch(e){lastError=e;console.warn('DBest Places radius '+radius+'m failed',e);break}
+    if(all.length>=6)break;
+   }catch(e){lastError=e;console.warn('DBest Places nearby request failed');break}
   }
   if(all.length<5&&typeof Place.searchByText==='function'){
    for(const query of ['railway station bus station airport hospital','college university shopping mall park garden']){
+    if(remaining()<250)break;
     try{
-     const result=await Place.searchByText({textQuery:query,fields:['displayName','location','primaryType','types','photos'],locationRestriction:{center:{lat,lng},radius:25000},maxResultCount:12});
+     const result=await cabNearbyDeadline(Place.searchByText({textQuery:query,fields:['displayName','location','primaryType','types','photos'],locationRestriction:cabSearchBounds({lat,lng},15),maxResultCount:12}),Math.min(4000,remaining()));
      add(result.places);
      if(all.length>=8)break;
-    }catch(e){lastError=e;console.warn('DBest Places text fallback failed',e)}
+    }catch(e){lastError=e;console.warn('DBest Places text request failed')}
    }
   }
   if(!all.length&&lastError)throw lastError;
   const dist=p=>{const dy=(p.lat-lat)*111.2,dx=(p.lng-lng)*111.2*Math.cos(lat*Math.PI/180);return Math.hypot(dx,dy)};
   return all.filter(p=>dist(p)<=50).sort((a,b)=>cabPlacePriority(a)-cabPlacePriority(b)||dist(a)-dist(b)).slice(0,20);
  };
- const timer=setTimeout(()=>{if(rail.isConnected&&rail.dataset.requestId===requestId&&!rail.querySelector('.cab6Place:not(.loading)')){rail.innerHTML='<div style="font-size:12px;color:#687386;padding:12px">Nearby search is taking longer than expected.</div>'}},30000);
+ const requestKey=lat.toFixed(5)+','+lng.toFixed(5);
+ const controller=new AbortController();
+ let fallbackTimer,googleRequest=cabNearbyRequests.get(requestKey);
+ if(!googleRequest){
+  googleRequest=cabNearbyDeadline(browserGoogleNearby(),11000);
+  cabNearbyRequests.set(requestKey,googleRequest);
+  const forget=()=>{if(cabNearbyRequests.get(requestKey)===googleRequest)cabNearbyRequests.delete(requestKey)};
+  googleRequest.then(forget,forget);
+ }
+ const googlePromise=googleRequest.then(rows=>{
+  if(rows.length){render(rows);controller.abort();return true}
+  return false;
+ }).catch(()=>false);
+ const serverPromise=(async()=>{
+  // Give the configured browser Places service the first opportunity.
+  const early=await Promise.race([googlePromise,new Promise(resolve=>{fallbackTimer=setTimeout(()=>resolve(false),2500)})]);
+  clearTimeout(fallbackTimer);
+  if(early||controller.signal.aborted)return false;
+  const timeout=setTimeout(()=>controller.abort(),9500);
+  try{
+   const response=await fetch('/api/runtime-config?mode=nearby&lat='+encodeURIComponent(lat)+'&lng='+encodeURIComponent(lng),{signal:controller.signal});
+   if(!response.ok)return false;
+   const data=await response.json();
+   const rows=(data.places||[]).filter(p=>cabPublicPlace(p.name,p.types||[])&&Number.isFinite(p.lat)&&Number.isFinite(p.lng));
+   return rows.length?render(rows):false;
+  }catch(_){return false}
+  finally{clearTimeout(timeout)}
+ })();
  try{
-  const googlePromise=browserGoogleNearby().then(rows=>{
-   if(rows.length){render(rows);return true}
-   return false;
-  }).catch(e=>{console.warn('DBest browser Places unavailable',e);return false});
-  const serverPromise=(async()=>{
-   const controller=new AbortController(),abort=setTimeout(()=>controller.abort(),9500);
-   try{
-    const response=await fetch('/api/runtime-config?mode=nearby&lat='+encodeURIComponent(lat)+'&lng='+encodeURIComponent(lng),{signal:controller.signal});
-    if(!response.ok)throw Error('Nearby fallback HTTP '+response.status);
-    const data=await response.json();
-    const rows=(data.places||[]).filter(p=>cabPublicPlace(p.name,p.types||[])&&Number.isFinite(p.lat)&&Number.isFinite(p.lng));
-    // Merge fallback place names into Google cards while retaining existing photo and credit.
-    if(rows.length){render(rows);return true}
-    return false;
-   }catch(e){console.warn('DBest nearby fallback unavailable',e);return false}
-   finally{clearTimeout(abort)}
-  })();
   const outcomes=await Promise.all([googlePromise,serverPromise]);
   if(!outcomes.some(Boolean)&&rail.isConnected&&rail.dataset.requestId===requestId){
-   const hasGoogleKey=!!String(cfg().googleMapsApiKey||'').trim();
-   rail.innerHTML='<div style="padding:10px 8px;color:#617087;font-size:11px;line-height:1.5">' +
-     (hasGoogleKey?'Nearby places are temporarily unavailable.':'Nearby places need the Google Maps connection for this test preview.')+
-     ' You can still enter a destination above.'+
+   rail.innerHTML='<div style="padding:10px 8px;color:#617087;font-size:11px;line-height:1.5">Nearby places are temporarily unavailable. You can still enter a destination above.'+
      '<div style="margin-top:8px"><button type="button" id="cab6NearbyRetry" style="min-height:34px;border:1px solid #cfd8e8;border-radius:10px;background:#fff;color:#354f83;padding:7px 12px;font-size:11px">Try nearby again</button></div></div>';
    const retry=rail.querySelector('#cab6NearbyRetry');
-   if(retry)retry.onclick=()=>{rail.innerHTML='<div class="cab6Place loading">Finding nearby places…</div>';loadNearbyPlaces(lat,lng).catch(e=>console.warn('Nearby retry failed',e))};
+   if(retry)retry.onclick=()=>{rail.innerHTML='<div class="cab6Place loading">Finding nearby places…</div>';loadNearbyPlaces(lat,lng).catch(()=>{})};
   }
- }finally{clearTimeout(timer)}
+ }finally{clearTimeout(fallbackTimer);controller.abort()}
+
 }
 async function useGps(noisy){
  const input=$('cab6P'),request=++pickupGpsSeq,revision=pickupUserRevision;
