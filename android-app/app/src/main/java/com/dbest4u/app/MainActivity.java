@@ -80,6 +80,7 @@ public class MainActivity extends ComponentActivity {
     private boolean webLoadFailed;
     private static final int NAVY = 0xFF10264B, BLUE = 0xFF1760FF, BG = 0xFFF5F7FC;
     private View partnerHome;
+    private Button homeNotificationStatus;
     private LinearLayout partnerHeader;
     private boolean partnerHomeVisible, partnerBootstrap, clearPartnerHistory, consentChecked, consentDialogOpen;
     private NativePushController nativePush;
@@ -471,6 +472,7 @@ public class MainActivity extends ComponentActivity {
             ScrollView scroll = (ScrollView) partnerHome;
             scroll.post(() -> scroll.scrollTo(0, 0));
         }
+        refreshHomeNotificationStatus();
         scheduleOffers();
         maybeAskPartnerConsent();
     }
@@ -495,6 +497,7 @@ public class MainActivity extends ComponentActivity {
             if (phone.matches("[0-9]{10,15}")) out.put("phone", phone);
             getSharedPreferences("dbest_partner_home", MODE_PRIVATE).edit()
                 .putString("consent", out.toString()).apply();
+            refreshHomeNotificationStatus();
         } catch (Exception ignored) {}
     }
 
@@ -1054,7 +1057,10 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onResume() {
         super.onResume();
         homeResumed = true;
-        if (isPartner()) scheduleOffers();
+        if (isPartner()) {
+            refreshHomeNotificationStatus();
+            scheduleOffers();
+        }
         if (nativePush != null) nativePush.startSessionMonitor();
     }
     @Override protected void onPause() {
@@ -1075,6 +1081,16 @@ public class MainActivity extends ComponentActivity {
         super.onDestroy();
     }
 
+    private void refreshHomeNotificationStatus() {
+        if (homeNotificationStatus == null) return;
+        JSONObject consent = partnerConsent();
+        boolean optedIn = consent != null && consent.optBoolean("push");
+        boolean allowed = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled();
+        String state = optedIn && allowed ? "On" : "Off";
+        homeNotificationStatus.setText("Alerts\n" + state);
+        homeNotificationStatus.setContentDescription("Push alerts " + state + ". Open notification settings");
+    }
+
     private View makeHome() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -1093,12 +1109,11 @@ public class MainActivity extends ComponentActivity {
         logo.setContentDescription("DBest Partner");
         brand.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(48)));
         brand.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        android.widget.ImageButton notifications = new android.widget.ImageButton(this);
-        notifications.setImageResource(R.drawable.hub_bell);
-        notifications.setBackground(rounded(0xFFEAF0FA, 14));
-        notifications.setContentDescription("Notification settings");
-        notifications.setOnClickListener(v -> showPartnerConsent(true));
-        brand.addView(notifications, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        homeNotificationStatus = button("Alerts\nOff", NAVY, 0xFFEAF0FA);
+        homeNotificationStatus.setTextSize(11);
+        homeNotificationStatus.setOnClickListener(v -> showPartnerConsent(true));
+        brand.addView(homeNotificationStatus, new LinearLayout.LayoutParams(dp(72), dp(48)));
+        refreshHomeNotificationStatus();
         spaceWidth(brand, 8);
         Button privacy = button("⋮", NAVY, 0xFFEAF0FA);
         privacy.setTextSize(23);
