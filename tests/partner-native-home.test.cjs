@@ -55,3 +55,11 @@ test('home alerts status reflects consent and Android notification permission',(
     assert.ok(body && body.slice(0,2000).includes('refreshHomeNotificationStatus();'),method);
   }
 });
+
+test('home header reserves fixed accessible controls and flexible logo width',()=>{
+  const home=java.split('private View makeHome()')[1].split('private final android.os.Handler offersHandler')[0];
+  assert.match(home,/brand\.addView\(logo, new LinearLayout\.LayoutParams\(0, dp\(48\), 1\)\)/);
+  assert.match(home,/brand\.addView\(homeNotificationStatus, new LinearLayout\.LayoutParams\(dp\(72\), dp\(48\)\)\)/);
+  assert.match(home,/brand\.addView\(privacy, new LinearLayout\.LayoutParams\(dp\(48\), dp\(48\)\)\)/);
+  assert.match(home,/logo\.setScaleType\(ImageView\.ScaleType\.FIT_CENTER\)/);
+});
