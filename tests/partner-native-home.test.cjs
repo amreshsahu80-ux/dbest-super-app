@@ -6,7 +6,7 @@ const gradle=fs.readFileSync('android-app/app/build.gradle','utf8');
 test('Partner uses the Visual Hub landing and bundled art',()=>{
   for(const label of ['Partner Hub','Partner Success Stories','Partner Offers & Updates'])
     assert.ok(java.includes(label),label);
-  for(const name of ['hub_store','hub_ride','hub_service','spot_vendor','spot_vaahak','spot_service','hub_bell'])
+  for(const name of ['hub_store','hub_ride','hub_service','spot_vendor','spot_vaahak','spot_service'])
     assert.ok(java.includes('R.drawable.'+name),name);
   assert.ok(!java.includes('Your work. Your growth.'));
 });
@@ -41,4 +41,17 @@ test('workspace Back and Home have distinct navigation behavior',()=>{
   assert.match(header,/bar\.addView\(home, new LinearLayout\.LayoutParams\(dp\(64\), dp\(48\)\)\)/);
   assert.match(header,/back\.setContentDescription\("Go back"\)/);
   assert.match(header,/home\.setContentDescription\("Return to Partner Home"\)/);
+});
+
+test('home alerts status reflects consent and Android notification permission',()=>{
+  assert.match(java,/boolean optedIn = consent != null && consent\.optBoolean\("push"\)/);
+  assert.match(java,/NotificationManagerCompat\.from\(this\)\.areNotificationsEnabled\(\)/);
+  assert.match(java,/String state = optedIn && allowed \? "On" : "Off"/);
+  assert.match(java,/homeNotificationStatus\.setText\("Alerts\\n" \+ state\)/);
+  assert.match(java,/homeNotificationStatus\.setOnClickListener\(v -> showPartnerConsent\(true\)\)/);
+  assert.match(java,/brand\.addView\(homeNotificationStatus, new LinearLayout\.LayoutParams\(dp\(72\), dp\(48\)\)\)/);
+  for(const method of ['private void showPartnerHome()', 'private void savePartnerConsent(String raw)', 'protected void onResume()']) {
+    const body=java.split(method)[1];
+    assert.ok(body && body.slice(0,2000).includes('refreshHomeNotificationStatus();'),method);
+  }
 });
