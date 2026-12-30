@@ -28,3 +28,8 @@ test('all three partner story cards are visible in one row',()=>{
   assert.match(java,/setImageResource\(spotlightImages\[i\]\)/);
   assert.match(java,/Illustrative partner journeys/);
 });
+
+test('workspace back control has a 48dp touch target',()=>{
+  const header=java.split('private LinearLayout makePartnerHeader()')[1].split('private void openPortal(')[0];
+  assert.match(header,/bar\.addView\(back, new LinearLayout\.LayoutParams\(dp\(48\), dp\(48\)\)\)/);
+});
