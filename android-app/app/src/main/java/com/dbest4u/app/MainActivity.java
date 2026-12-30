@@ -422,7 +422,7 @@ public class MainActivity extends ComponentActivity {
         back.setTextSize(24);
         back.setContentDescription("Return to Partner Home");
         back.setOnClickListener(v -> showPartnerHome());
-        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         spaceWidth(bar, 10);
         TextView title = txt("DBest Partner workspace", 16, NAVY, true);
         title.setSingleLine(true);
