@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const V='20261227-cab-transition-v8';
+const V='20261230-cab-single-map-v1';
 if(window.DBEST_CAB_ENTRY_CAPTURE?.version===V)return;
-const ASSET_V='20261227-cab-transition-v8';
+const ASSET_V='20261230-cab-single-map-v1';
 let opening=false,ensurePromise=null;
 
 function preload(src){
