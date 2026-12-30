@@ -29,16 +29,6 @@ function css(){if($('dbest-cab-v16-css'))return;const s=document.createElement('
 .cab6Veh small.dbestPickupEta{margin-top:2px;color:#2d6a57;font-weight:800}.cab6Veh strong{display:flex;align-items:end;justify-content:space-between;gap:4px}.cab6Veh strong em{font-size:8px;font-style:normal;color:#7f8797;font-weight:800}
 .dbestCabConfirmHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.dbestCabConfirmHead button{border:0;background:#eef2fb;color:#29406c;border-radius:12px;padding:8px 10px;font-size:10px;font-weight:900}.dbestCabConfirmHead b{font-size:18px}
 .dbestFinding{display:none;position:absolute;inset:0;z-index:30;border-radius:28px;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);align-items:center;justify-content:center;text-align:center;padding:28px}.dbestFinding.show{display:flex}.dbestFindingPulse{width:64px;height:64px;border-radius:50%;margin:0 auto 13px;background:linear-gradient(135deg,#1f64f3,#6a4de9);position:relative;display:grid;place-items:center;color:#fff;font-size:28px;box-shadow:0 0 0 0 rgba(61,90,230,.35);animation:dbestPulse 1.2s infinite}@keyframes dbestPulse{70%{box-shadow:0 0 0 22px rgba(61,90,230,0)}100%{box-shadow:0 0 0 0 rgba(61,90,230,0)}}.dbestFinding b{display:block;font-size:18px}.dbestFinding small{display:block;margin-top:5px;color:#7d8595;font-size:10px}
-#dbestCabEntryMapWrap{position:relative;height:300px;margin:0 0 -44px;border-radius:28px;overflow:hidden;background:linear-gradient(145deg,#dbe9ff,#edf3ff);box-shadow:0 18px 42px rgba(30,55,120,.14)}
-#dbestCabEntryMap{position:absolute;inset:0}
-#dbestCabEntryMap .entryMapFallback{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#42506c;background:
-radial-gradient(circle at 25% 25%,rgba(44,177,132,.18),transparent 26%),
-linear-gradient(135deg,#edf4ff,#e9eefc 50%,#f6f8ff)}
-#dbestCabEntryMap .entryMapFallback:before{content:'';position:absolute;left:9%;right:8%;top:48%;height:7px;border-radius:999px;background:linear-gradient(90deg,#1bc2dc,#2462ee);transform:rotate(-9deg);box-shadow:0 0 0 2px rgba(255,255,255,.6)}
-#dbestCabEntryMap .entryMapPin{position:absolute;left:50%;top:45%;transform:translate(-50%,-100%);width:34px;height:34px;border-radius:50% 50% 50% 0;rotate:-45deg;background:#2362ee;box-shadow:0 8px 18px rgba(35,98,238,.3)}
-#dbestCabEntryMap .entryMapPin:after{content:'';position:absolute;width:12px;height:12px;border-radius:50%;background:#fff;left:11px;top:11px}
-#dbestCabEntryMapWrap .entryMapBadge{position:absolute;z-index:3;left:14px;top:14px;padding:8px 11px;border-radius:999px;background:rgba(16,30,71,.82);color:#fff;font-size:9px;font-weight:900;backdrop-filter:blur(8px)}
-#dbestCabEntryMapWrap .entryMapLocate{position:absolute;z-index:3;right:14px;bottom:58px;width:42px;height:42px;border:0;border-radius:14px;background:#fff;color:#2162ef;font-size:19px;box-shadow:0 8px 20px rgba(28,52,110,.18)}
 .cab6Search.dbestEntrySheet{position:relative;z-index:6;margin:0 8px;border-radius:28px;padding:15px 14px 18px;background:rgba(255,255,255,.98);box-shadow:0 24px 54px rgba(29,46,100,.2);border:1px solid #e3e8f3}
 .cab6Search.dbestEntrySheet .cab6Spark,.cab6Search.dbestEntrySheet .cab6Title,.cab6Search.dbestEntrySheet .cab6Sub{display:none!important}
 .dbestEntryHandle{width:42px;height:5px;border-radius:99px;background:#d6dbe7;margin:0 auto 12px}
@@ -74,7 +64,7 @@ linear-gradient(135deg,#edf4ff,#e9eefc 50%,#f6f8ff)}
 .cab6Page > .cab6Top.cab6PlannedNav > button::after{content:none!important;display:none!important}
 .cab6Page > .cab6Top.cab6PlannedNav svg{width:19px!important;height:19px!important;flex:none!important;fill:none!important;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round!important;stroke-linejoin:round!important}
 
-@media(max-width:480px){#dbestCabEntryMapWrap{height:270px;margin-bottom:-38px}.cab6Search.dbestEntrySheet{margin:0 4px}.cab6Search.dbestEntrySheet .cab6Quick button{font-size:8.5px}}
+@media(max-width:480px){.cab6Search.dbestEntrySheet{margin:0 4px}.cab6Search.dbestEntrySheet .cab6Quick button{font-size:8.5px}}
 `;document.head.appendChild(s)}
 function header(back){
  const arrow='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m0 0 7-7m-7 7 7 7"/></svg>';
@@ -193,17 +183,14 @@ function book(id){
  tell('Booking details are ready. Please retry once.')
 }
 function patchSearch(){css();
+ // The selected cab UI owns the pickup map. Remove any legacy map left
+ // by an earlier enhancement so the booking screen has a single map.
+ document.getElementById('dbestCabEntryMapWrap')?.remove();
  const search=document.querySelector('.cab6Search');
  if(search&&!search.classList.contains('dbestEntrySheet')){
    search.classList.add('dbestEntrySheet');
    search.insertAdjacentHTML('afterbegin','<div class="dbestEntryHandle"></div><div class="dbestEntryHeading"><b>Where would you like to go?</b><small>DBest Cab</small></div>');
-   if(!document.getElementById('dbestCabEntryMapWrap')){
-     const map=document.createElement('div');map.id='dbestCabEntryMapWrap';
-     map.innerHTML='<div id="dbestCabEntryMap"><div class="entryMapFallback"><div class="entryMapPin"></div></div></div><div class="entryMapBadge">Live pickup map</div><button type="button" class="entryMapLocate" id="dbestEntryLocate" aria-label="Use current location">◎</button>';
-     search.insertAdjacentElement('beforebegin',map);
-     document.getElementById('dbestEntryLocate').onclick=()=>document.getElementById('cab6Gps')?.click();
-     setTimeout(renderEntryMap,50);
-   }
+
  }
  const drop=$('cab6DropWrap');
  if(drop&&!$('dbestTripType')){
@@ -229,68 +216,6 @@ function patchSearch(){css();
  const gps=$('cab6Gps');if(gps){gps.setAttribute('aria-label','Use current location');gps.setAttribute('title','Use current location')}
  const b=$('cab6Go');if(b){b.textContent='Find My Ride';b.disabled=false}
  try{window.DBEST_I18N?.apply?.();window.DBEST_USER_I18N?.apply?.()}catch(e){}
-}
-async function renderEntryMap(){
- const el=document.getElementById('dbestCabEntryMap');if(!el)return;
- let mountedMap=null;
- const cleanup=()=>{try{mountedMap?.remove?.()}catch(_){}mountedMap=null};
- const coordsFromBrowser=()=>new Promise(resolve=>{
-   try{
-     if(!navigator.geolocation)return resolve(null);
-     navigator.geolocation.getCurrentPosition(
-       p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude}),
-       ()=>resolve(null),
-       {enableHighAccuracy:false,timeout:2600,maximumAge:60000}
-     );
-   }catch(_){resolve(null)}
- });
- const coordsFromPickup=async()=>{
-   const txt=String(document.getElementById('cab6P')?.value||'').trim();
-   if(txt.length<3)return null;
-   try{
-     const p=await Promise.race([geocode(txt),new Promise(r=>setTimeout(()=>r(null),2600))]);
-     return p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)?{lat:p.lat,lng:p.lng}:null;
-   }catch(_){return null}
- };
- const mount=async(pos)=>{
-   if(!pos||!Number.isFinite(pos.lat)||!Number.isFinite(pos.lng)||!document.getElementById('dbestCabEntryMap'))return false;
-   cleanup();
-   try{
-     await ensureGoogle(1800);
-     if(window.google?.maps?.Map){
-       el.innerHTML='';
-       mountedMap=new google.maps.Map(el,{center:pos,zoom:14,streetViewControl:false,mapTypeControl:false,fullscreenControl:false,gestureHandling:'greedy',disableDefaultUI:true});
-       new google.maps.Marker({map:mountedMap,position:pos});
-       return true;
-     }
-   }catch(_){}
-   try{
-     const L=await loadLeaflet();
-     if(!document.getElementById('dbestCabEntryMap'))return false;
-     el.innerHTML='';
-     mountedMap=L.map(el,{zoomControl:false,attributionControl:false}).setView([pos.lat,pos.lng],14);
-     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(mountedMap);
-     L.circleMarker([pos.lat,pos.lng],{radius:8,weight:4,color:'#fff',fillColor:'#2362ee',fillOpacity:1}).addTo(mountedMap);
-     setTimeout(()=>mountedMap?.invalidateSize?.(),80);
-     return true;
-   }catch(_){return false}
- };
- const tryResolve=async()=>{
-   const pickup=await coordsFromPickup();
-   if(await mount(pickup))return true;
-   const gps=await coordsFromBrowser();
-   if(await mount(gps))return true;
-   return false;
- };
- await tryResolve();
- const input=document.getElementById('cab6P');
- if(input&&!input.dataset.dbestEntryMapBound){
-   input.dataset.dbestEntryMapBound='1';
-   let t=0;
-   input.addEventListener('change',()=>{clearTimeout(t);t=setTimeout(tryResolve,180)});
-   input.addEventListener('blur',()=>{clearTimeout(t);t=setTimeout(tryResolve,220)});
- }
- [900,2200,4200].forEach(ms=>setTimeout(()=>{if(document.getElementById('dbestCabEntryMap')&&el.querySelector('.entryMapFallback'))tryResolve()},ms));
 }
 
 function bind(a){if(!a||typeof a.open!=='function')return;api=a;const open=()=>{a.open();setTimeout(patchSearch,0)};try{Object.defineProperty(window,'openRidePlatform',{configurable:true,get(){return open},set(){}})}catch(e){window.openRidePlatform=open}window.DBEST_CAB_SELECTED_UI={...a,open};window.DBEST_ACTIVE_CAB_VERSION='SELECTED_REALMAP_V16';patchSearch()}
