@@ -33,3 +33,12 @@ test('workspace back control has a 48dp touch target',()=>{
   const header=java.split('private LinearLayout makePartnerHeader()')[1].split('private void openPortal(')[0];
   assert.match(header,/bar\.addView\(back, new LinearLayout\.LayoutParams\(dp\(48\), dp\(48\)\)\)/);
 });
+
+test('workspace Back and Home have distinct navigation behavior',()=>{
+  const header=java.split('private LinearLayout makePartnerHeader()')[1].split('private void openPortal(')[0];
+  assert.match(header,/back\.setOnClickListener\(v -> \{\s*if \(webView\.canGoBack\(\)\) webView\.goBack\(\);\s*else showPartnerHome\(\);\s*\}\);/);
+  assert.match(header,/home\.setOnClickListener\(v -> showPartnerHome\(\)\);/);
+  assert.match(header,/bar\.addView\(home, new LinearLayout\.LayoutParams\(dp\(64\), dp\(48\)\)\)/);
+  assert.match(header,/back\.setContentDescription\("Go back"\)/);
+  assert.match(header,/home\.setContentDescription\("Return to Partner Home"\)/);
+});
