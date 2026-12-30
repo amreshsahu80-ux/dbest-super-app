@@ -1107,8 +1107,10 @@ public class MainActivity extends ComponentActivity {
         logo.setImageResource(R.drawable.dbest_brand);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setContentDescription("DBest Partner");
-        brand.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(48)));
-        brand.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        // Let the logo shrink on narrow windows before compressing the alert/privacy touch targets.
+        logo.setAdjustViewBounds(true);
+        logo.setMaxWidth(dp(120));
+        brand.addView(logo, new LinearLayout.LayoutParams(0, dp(48), 1));
         homeNotificationStatus = button("Alerts\nOff", NAVY, 0xFFEAF0FA);
         homeNotificationStatus.setTextSize(11);
         homeNotificationStatus.setOnClickListener(v -> showPartnerConsent(true));
