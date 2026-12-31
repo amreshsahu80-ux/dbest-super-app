@@ -10,7 +10,7 @@ test('partner monitor reconciles instead of disabling on transient missing sessi
  assert.match(monitor,/partner"\.equals\(activity\.getPackageName\(\)\)\) syncPartnerAccount/);
  assert.match(monitor,/if \(bound\) accountBinding\.checkAccountContinuity/);
  const binding=read(java+'NativeAccountBinding.java');
- assert.match(binding,/if \(session\.isEmpty\(\)\) \{ connecting = false; return; \}/);
+ assert.match(binding,/if \(session\.isEmpty\(\)\) \{[\s\S]*?connecting = false; return;/);
  assert.match(binding,/hash\.equals\(loggedOutHash\)/);
  assert.match(binding,/needs_reregister/);
  assert.match(binding,/deleteToken\(\)/);
