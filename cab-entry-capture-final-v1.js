@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const V='20261230-cab-single-map-v1';
+const V='20261231-cab-route-pins-v2';
 if(window.DBEST_CAB_ENTRY_CAPTURE?.version===V)return;
-const ASSET_V='20261230-cab-single-map-v1';
+const ASSET_V='20261231-cab-route-pins-v2';
 let opening=false,ensurePromise=null;
 
 function preload(src){
