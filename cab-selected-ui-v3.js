@@ -1434,7 +1434,19 @@ async function book(id){
  const pay=q('input[name="cab6pay"]:checked')?.value||'cash';try{if(typeof window.bookRide==='function'){window.rideDraft=window.rideDraft||{};const round=S.mode!=='rental'&&S.tripType==='roundtrip';Object.assign(window.rideDraft,{quotedFare:fare(VEH.find(x=>x.id===id)||{base:0,km:0,min:0}),pickup:pickupDisplayLabel(),pickupInstructions:String(S.pickupNote||'').trim(),pickupCoords:(S.p&&Number.isFinite(S.p.lat)&&Number.isFinite(S.p.lng))?{lat:S.p.lat,lng:S.p.lng,label:pickupDisplayLabel()}:null,stops:(S.stops||[]).map(x=>x?.label||'').filter(Boolean),stopCoords:(S.stops||[]).filter(x=>Number.isFinite(x?.lat)&&Number.isFinite(x?.lng)).map(x=>({lat:x.lat,lng:x.lng,label:x.label||''})),drop:S.mode==='rental'?`${S.rentalHours} Hours / ${S.rentalKm} km`:S.d?.label||'',dropCoords:(S.mode!=='rental'&&S.d&&Number.isFinite(S.d.lat)&&Number.isFinite(S.d.lng))?{lat:S.d.lat,lng:S.d.lng,label:S.d.label||''}:null,distance:round?totalKm():S.route.km,roundTripDistance:round?totalKm():null,estimatedMinutes:round?totalMin():S.route.min,selected:id,schedule:S.schedule,scheduledAt:S.scheduledAt,rider:S.rider,riderName:S.riderName,riderMobile:S.riderMobile,riderEmail:S.riderEmail,mode:S.mode,bookingType:S.mode==='rental'?'Rental':(round?'Round Trip':'Ride'),tripType:round?'roundtrip':'oneway',roundTrip:round,sameVehicle:round,returnPickup:round?(S.d?.label||''):null,returnDrop:round?pickupDisplayLabel():null,nightHalt:round&&S.nightHalt,tollsExtra:round,rentalHours:S.rentalHours,rentalKm:S.rentalKm});const f=document.createElement('form');f.innerHTML=`<input name="payment" value="${esc(pay)}">`;return await window.bookRide({preventDefault(){},target:f},id)}}catch(e){console.warn('Booking handoff failed',e)}say('Ride details are ready. Please retry booking.')
  }finally{bookingFareCheckPending=false}
 }
-const api={version:VERSION,open,vehicles,confirm:confirmRide,returnToSearch,goCabHome};
+// Preserve the actual pins chosen in this search. A displayed address may be
+// a short Plus Code and must never replace these coordinates by re-geocoding.
+function getSelectedLocations(){
+ const point=(p,id)=>{
+  const value=String($(id)?.value||'').trim();
+  if(!p||!value||value!==String(p.label||'').trim()||
+     !Number.isFinite(p.lat)||!Number.isFinite(p.lng)||
+     Math.abs(p.lat)>90||Math.abs(p.lng)>180)return null;
+  return {lat:p.lat,lng:p.lng,label:p.label,source:p.source||'selected'};
+ };
+ return {p:point(S.p,'cab6P'),d:point(S.d,'cab6D'),destinationScope:S.destinationScope};
+}
+const api={version:VERSION,open,vehicles,confirm:confirmRide,returnToSearch,goCabHome,getSelectedLocations};
 window.DBEST_CAB_SELECTED_UI=api;window.DBEST_CAB_GOOGLE=api;window.DBEST_CAB_MAPPLS_RENTAL=api;window.DBEST_ACTIVE_CAB_VERSION='SELECTED_REALMAP_V6';window.openRidePlatform=open;css();
 })();
 

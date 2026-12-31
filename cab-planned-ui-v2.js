@@ -80,8 +80,8 @@ async function geocodeGoogle(text){if(!await ensureGoogle()||!window.google?.map
 const mapplsKey=()=>String(cfg().mapplsStaticKey||'').trim();
 async function mapplsGeocode(text){const key=mapplsKey();if(!key)return null;try{const u='https://search.mappls.com/search/address/geocode?address='+encodeURIComponent(text)+'&itemCount=1&region=IND&access_token='+encodeURIComponent(key),j=await xhr('GET',u,null,{},1800),raw=j?.copResults,x=Array.isArray(raw)?raw[0]:raw;if(!x?.eLoc&&!x?.eloc)return null;return{label:x.formattedAddress||text,eloc:x.eLoc||x.eloc}}catch(e){return null}}
 async function mapplsPlaceDetails(p){if(!p?.eloc||!mapplsKey())return p;try{const u='https://place.mappls.com/O2O/entity/place-details/'+encodeURIComponent(p.eloc)+'?access_token='+encodeURIComponent(mapplsKey()),j=await xhr('GET',u,null,{},1600),lat=Number(j?.latitude??j?.lat),lng=Number(j?.longitude??j?.lng??j?.lon);if(Number.isFinite(lat)&&Number.isFinite(lng)){p.lat=lat;p.lng=lng}}catch(e){}return p}
-async function geocode(text){text=String(text||'').trim();if(text.length<3)throw new Error('Location too short');const gg=await geocodeGoogle(text);if(gg)return gg;let p=await mapplsGeocode(text);if(p){await mapplsPlaceDetails(p);if(Number.isFinite(p.lat)&&Number.isFinite(p.lng))return p}const c=cfg(),base=String(c.supabaseUrl||'').replace(/\/$/,''),key=String(c.supabasePublishableKey||c.supabaseAnonKey||'');if(base){try{const j=await xhr('POST',base+'/functions/v1/location-search-live',JSON.stringify({q:text}),{'Content-Type':'application/json',apikey:key,Authorization:key?'Bearer '+key:''},1800),x=j&&Array.isArray(j.results)?j.results[0]:null,lat=Number(x&&x.lat),lng=Number(x&&(x.lon??x.lng));if(Number.isFinite(lat)&&Number.isFinite(lng))return{lat,lng,label:x.label||x.detail||text}}catch(e){}}
-try{const u='https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&limit=1&q='+encodeURIComponent(text),a=await xhr('GET',u,null,{'Accept-Language':'en'},1800),x=a&&a[0],lat=Number(x&&x.lat),lng=Number(x&&x.lon);if(Number.isFinite(lat)&&Number.isFinite(lng))return{lat,lng,label:x.display_name||text}}catch(e){}throw new Error('location unavailable')}
+async function geocode(text){text=String(text||'').trim();if(text.length<3)throw new Error('Location too short');const gg=await geocodeGoogle(text);if(gg)return gg;let p=await mapplsGeocode(text);if(p){await mapplsPlaceDetails(p);if(Number.isFinite(p.lat)&&Number.isFinite(p.lng))return p}const c=cfg(),base=String(c.supabaseUrl||'').replace(/\/$/,''),key=String(c.supabasePublishableKey||c.supabaseAnonKey||'');if(base){try{const j=await xhr('POST',base+'/functions/v1/location-search-live',JSON.stringify({q:text}),{'Content-Type':'application/json',apikey:key,Authorization:key?'Bearer '+key:''},1800),x=j&&Array.isArray(j.results)?j.results[0]:null,lat=Number(x&&x.lat),lng=Number(x&&(x.lon??x.lng));if(x&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180)return{lat,lng,label:x.label||x.detail||text}}catch(e){}}
+try{const u='https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&limit=1&q='+encodeURIComponent(text),a=await xhr('GET',u,null,{'Accept-Language':'en'},1800),x=a&&a[0],lat=Number(x&&x.lat),lng=Number(x&&x.lon);if(x&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180)return{lat,lng,label:x.display_name||text}}catch(e){}throw new Error('location unavailable')}
 function hav(a,b){if(!a||!b||!Number.isFinite(a.lat)||!Number.isFinite(a.lng)||!Number.isFinite(b.lat)||!Number.isFinite(b.lng))return 10;const R=6371,r=x=>x*Math.PI/180,d1=r(b.lat-a.lat),d2=r(b.lng-a.lng),z=Math.sin(d1/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(d2/2)**2;return R*2*Math.atan2(Math.sqrt(z),Math.sqrt(1-z))}
 function realisticEta(km,providerMin){
  const d=Math.max(0,Number(km||0)),p=Math.max(0,Number(providerMin||0));
@@ -104,7 +104,7 @@ async function realRoute(a,b){
  const mv=m.status==='fulfilled'?m.value:null,ov=o.status==='fulfilled'?o.value:null;
  if(mv)return mv;if(ov)return ov;
  const adv=await mapplsRouteResource(a,b,'route_adv');if(adv)return adv;
- return estimated(a,b)
+ throw new Error('Road route unavailable. Please retry.');
 }
 function readRideConfig(){try{const live=window.DBEST_RIDE_CONFIG_LIVE?.get?.();if(live&&Array.isArray(live.vehicles))return live}catch(e){}try{const x=JSON.parse(localStorage.getItem('d2_ride_config')||'null');if(x&&Array.isArray(x.vehicles))return x}catch(e){}return null}
 function liveVehicle(v){const c=readRideConfig(),ov=(c?.vehicles||[]).find(x=>x.id===v.id)||{};return {...v,name:ov.name||v.name,seats:Number(ov.seats||v.seats||1),eta:Number(ov.eta||4),base:Number(ov.base??v.base),km:Number(ov.perKm??v.km),min:Number(ov.minFare??v.min)}}
@@ -123,25 +123,64 @@ function updateRide(){if(!$('cab13Vehicles')||!F.route)return;const km=$('cab13K
 function googleMap(el){if(!googleReady()||!el)return false;try{el.innerHTML='';const center=Number.isFinite(F.p?.lat)?{lat:F.p.lat,lng:F.p.lng}:{lat:22.5937,lng:78.9629},m=new google.maps.Map(el,{center,zoom:14,streetViewControl:false,mapTypeControl:false,fullscreenControl:false,gestureHandling:'greedy'});F.map=m;const bounds=new google.maps.LatLngBounds();if(Number.isFinite(F.p?.lat)){new google.maps.Marker({map:m,position:{lat:F.p.lat,lng:F.p.lng},label:'P'});bounds.extend({lat:F.p.lat,lng:F.p.lng})}if(Number.isFinite(F.d?.lat)){new google.maps.Marker({map:m,position:{lat:F.d.lat,lng:F.d.lng},label:'D'});bounds.extend({lat:F.d.lat,lng:F.d.lng})}const path=(F.route?.geo||[]).map(c=>({lat:Number(c[1]),lng:Number(c[0])})).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lng));if(path.length>1){new google.maps.Polyline({map:m,path,strokeColor:'#00bde8',strokeOpacity:1,strokeWeight:7});path.forEach(x=>bounds.extend(x))}if(!bounds.isEmpty()&&Number.isFinite(F.d?.lat))m.fitBounds(bounds,42);return true}catch(e){return false}}
 function loadLeaflet(){if(window.L)return Promise.resolve(window.L);if(leafletPromise)return leafletPromise;if(!$('cab13LeafletCss')){const l=document.createElement('link');l.id='cab13LeafletCss';l.rel='stylesheet';l.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(l)}leafletPromise=new Promise((ok,no)=>{let s=$('cab13LeafletJs');if(s){s.addEventListener('load',()=>window.L?ok(window.L):no(new Error('map unavailable')),{once:true});setTimeout(()=>window.L?ok(window.L):no(new Error('map timeout')),3500);return}s=document.createElement('script');s.id='cab13LeafletJs';s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';s.async=true;const t=setTimeout(()=>no(new Error('map timeout')),3500);s.onload=()=>{clearTimeout(t);window.L?ok(window.L):no(new Error('map unavailable'))};s.onerror=()=>{clearTimeout(t);no(new Error('map unavailable'))};document.head.appendChild(s)}).finally(()=>{leafletPromise=null});return leafletPromise}
 async function renderMap(){const el=$('cab13Map');if(!el)return;try{if(googleReady()&&googleMap(el))return}catch(e){}try{ensureGoogle(1800).catch(()=>{});const L=await loadLeaflet();if(!$('cab13Map'))return;try{F.map&&F.map.remove&&F.map.remove()}catch(e){}F.map=L.map(el,{zoomControl:true,attributionControl:true});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(F.map);if(F.p&&Number.isFinite(F.p.lat))L.circleMarker([F.p.lat,F.p.lng],{radius:8,weight:4,color:'#fff',fillColor:'#1cc8e8',fillOpacity:1}).addTo(F.map);if(F.d&&Number.isFinite(F.d.lat)){L.circleMarker([F.d.lat,F.d.lng],{radius:8,weight:4,color:'#fff',fillColor:'#ff5468',fillOpacity:1}).addTo(F.map);const pts=(F.route?.geo||[]).map(c=>[c[1],c[0]]);if(pts.length>1){const line=L.polyline(pts,{weight:7,opacity:1,color:'#00bde8',lineCap:'round',lineJoin:'round'}).addTo(F.map);F.map.fitBounds(line.getBounds(),{padding:[30,30]})}else if(Number.isFinite(F.p?.lat))F.map.fitBounds([[F.p.lat,F.p.lng],[F.d.lat,F.d.lng]],{padding:[30,30]})}else if(Number.isFinite(F.p?.lat))F.map.setView([F.p.lat,F.p.lng],14);else F.map.setView([22.5937,78.9629],5);setTimeout(()=>F.map&&F.map.invalidateSize&&F.map.invalidateSize(),80)}catch(e){if(el)el.innerHTML='<div class="cab13MapFallback"><div><b>Route calculated</b><br><small>Map is temporarily unavailable</small></div></div>'}}
-async function calculateRide(pText,dText,stopTexts=[]){try{
- const texts=[pText,...stopTexts,dText];
- const pts=await Promise.race([Promise.all(texts.map(geocode)),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),14000))]);
- F.p=pts[0];F.d=pts[pts.length-1];F.stops=pts.slice(1,-1);
- let totalKm=0,totalMin=0,geo=[],source='Google Maps';
- for(let i=0;i<pts.length-1;i++){
+function validCabPoint(p){
+ return !!p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180;
+}
+function cabRouteIntegrity(a,b,route){
+ if(!validCabPoint(a)||!validCabPoint(b)||!Number.isFinite(route?.km)||route.km<=0||
+    !Number.isFinite(route.min)||route.min<=0||!Array.isArray(route.geo)||route.geo.length<2)return false;
+ const first=route.geo[0],last=route.geo[route.geo.length-1];
+ const fromPair=p=>Array.isArray(p)&&p.length>=2?{lat:Number(p[1]),lng:Number(p[0])}:null;
+ const start=fromPair(first),end=fromPair(last);
+ if(!validCabPoint(start)||!validCabPoint(end)||hav(a,start)>5||hav(b,end)>5)return false;
+ // An extreme detour warrants reselecting the pins before a fare is offered.
+ const direct=hav(a,b);
+ return !(route.km>100&&route.km>Math.max(1,direct)*8);
+}
+async function resolveCabInput(text,selected){
+ if(validCabPoint(selected))return {...selected};
+ // Short Plus Codes need a nearby reference. Never silently resolve them
+ // against an unrelated city when the user has not selected a suggestion.
+ if(/(?:^|\s)[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{2,}/i.test(text))
+   throw new Error('Select the matching Plus Code from the location suggestions.');
+ const p=await geocode(text);
+ if(!validCabPoint(p))throw new Error('Select a valid location from the suggestions.');
+ return p;
+}
+async function calculateRide(pText,dText,stopTexts=[],selected={}){
+ try{
+  const pts=await Promise.race([
+   Promise.all([resolveCabInput(pText,selected.p),...stopTexts.map(t=>resolveCabInput(t,null)),resolveCabInput(dText,selected.d)]),
+   new Promise((_,rej)=>setTimeout(()=>rej(new Error('Location lookup timed out. Please retry.')),14000))
+  ]);
+  if(selected.destinationScope!=='allIndia'&&hav(pts[0],pts[pts.length-1])>500)
+   throw new Error('Destination is outside the nearby search area. Select it again or search all India.');
+  F.p=pts[0];F.d=pts[pts.length-1];F.stops=pts.slice(1,-1);
+  let totalKm=0,totalMin=0,geo=[],source='Google Maps';
+  for(let i=0;i<pts.length-1;i++){
    const leg=await realRoute(pts[i],pts[i+1]);
-   totalKm+=Number(leg?.km||0);totalMin+=Number(leg?.min||0);
-   if(Array.isArray(leg?.geo)&&leg.geo.length){if(geo.length&&JSON.stringify(geo[geo.length-1])===JSON.stringify(leg.geo[0]))geo.push(...leg.geo.slice(1));else geo.push(...leg.geo)}
-   if(leg?.source!=='Google Maps')source=leg?.source||source;
- }
- F.route={km:totalKm,min:realisticEta(totalKm,totalMin),geo,source};
-}catch(e){
- const pts=[F.p,...(F.stops||[]),F.d].filter(Boolean);let totalKm=0,totalMin=0,geo=[];
- for(let i=0;i<pts.length-1;i++){const leg=estimated(pts[i],pts[i+1]);totalKm+=leg.km;totalMin+=leg.min;geo.push(...leg.geo)}
- F.route={km:totalKm||10,min:totalMin||20,geo,source:'Estimated route'};
-}finally{F.calculating=false;updateRide()}}
-async function calculateRentalPickup(pText){try{F.p=await Promise.race([geocode(pText),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),6500))]);renderMap()}catch(e){}}
-function startSearch(ev){ev&&ev.preventDefault&&ev.preventDefault();readPrefs();if(F.schedule==='later'&&!F.scheduledAt)return tell('Please select schedule date and time.');if(F.rider==='other'&&(!F.riderName||F.riderMobile.length!==10))return tell('Please enter rider name and 10-digit mobile.');if(F.rider==='other'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(F.riderEmail))return tell('Please enter a valid rider email for the invoice.');const pText=String($('cab6P')?.value||'').trim(),dText=String($('cab6D')?.value||'').trim();F.stopTexts=qa('.cab6StopInput').map(x=>String(x.value||'').trim()).filter(Boolean).slice(0,3);if(!pText)return tell('Please enter a pickup location.');if(F.mode!=='rental'&&!dText)return tell('Please enter a destination.');if(F.tripType==='roundtrip'&&!roundRules().enabled)return tell('Round Trip booking is currently unavailable.');F.p=null;F.d=null;F.stops=[];F.calculating=true;if(F.mode==='rental'){F.route={km:F.rentalKm,min:F.rentalHours*60,geo:[],source:'Hourly rental package'};F.calculating=false;renderRideShell();calculateRentalPickup(pText);return}if(F.tripType==='roundtrip'&&!['sedan','suv'].includes(F.selected))F.selected='sedan';F.route=null;renderRideShell();setTimeout(()=>calculateRide(pText,dText,F.stopTexts),20)}
+   if(!cabRouteIntegrity(pts[i],pts[i+1],leg))
+    throw new Error('Route does not match the selected pins. Please reselect the locations.');
+   totalKm+=leg.km;totalMin+=leg.min;
+   if(geo.length&&JSON.stringify(geo[geo.length-1])===JSON.stringify(leg.geo[0]))geo.push(...leg.geo.slice(1));else geo.push(...leg.geo);
+   if(leg.source!=='Google Maps')source=leg.source||source;
+  }
+  F.route={km:totalKm,min:realisticEta(totalKm,totalMin),geo,source};
+ }catch(e){
+  F.route=null;
+  const status=$('cab13Status');
+  if(status){status.textContent=e.message||'Unable to verify the road route. Please retry.';status.className='cab13Status warn'}
+  const button=$('cab13Continue');if(button){button.disabled=true;button.textContent='Go back and check locations'}
+  return;
+ }finally{F.calculating=false}
+ updateRide()
+}
+async function calculateRentalPickup(pText,selected){
+ try{F.p=await resolveCabInput(pText,selected);F.route={km:F.rentalKm,min:F.rentalHours*60,geo:[],source:'Hourly rental package'};updateRide()}
+ catch(e){F.route=null;const b=$('cab13Continue');if(b){b.disabled=true;b.textContent='Go back and check pickup'}const st=$('cab13Status');if(st){st.textContent=e.message;st.className='cab13Status warn'}}
+ finally{F.calculating=false}
+}
+function startSearch(ev){ev&&ev.preventDefault&&ev.preventDefault();readPrefs();if(F.schedule==='later'&&!F.scheduledAt)return tell('Please select schedule date and time.');if(F.rider==='other'&&(!F.riderName||F.riderMobile.length!==10))return tell('Please enter rider name and 10-digit mobile.');if(F.rider==='other'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(F.riderEmail))return tell('Please enter a valid rider email for the invoice.');const pText=String($('cab6P')?.value||'').trim(),dText=String($('cab6D')?.value||'').trim();F.stopTexts=qa('.cab6StopInput').map(x=>String(x.value||'').trim()).filter(Boolean).slice(0,3);if(!pText)return tell('Please enter a pickup location.');if(F.mode!=='rental'&&!dText)return tell('Please enter a destination.');if(F.tripType==='roundtrip'&&!roundRules().enabled)return tell('Round Trip booking is currently unavailable.');const selected=window.DBEST_CAB_SELECTED_UI?.getSelectedLocations?.()||{};F.p=null;F.d=null;F.stops=[];F.calculating=true;if(F.mode==='rental'){F.route=null;renderRideShell();calculateRentalPickup(pText,selected.p);return}if(F.tripType==='roundtrip'&&!['sedan','suv'].includes(F.selected))F.selected='sedan';F.route=null;renderRideShell();setTimeout(()=>calculateRide(pText,dText,F.stopTexts,selected),20)}
 function renderConfirm(){
  if(!F.route)return;
  const raw=VEH.find(x=>x.id===F.selected)||VEH[2],v=liveVehicle(raw),amount=fare(v);
