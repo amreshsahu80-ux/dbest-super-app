@@ -64,6 +64,9 @@ final class NativeAccountBinding {
     private volatile String sessionInMemory;
     private volatile String loggedOutHash = "";
     private volatile boolean tokenExpired;
+    private volatile String registrationNotice = "";
+
+    String registrationNotice() { return registrationNotice; }
     private long lastRegisteredMs;
 
     NativeAccountBinding(Activity activity, WebView webView) {
@@ -164,11 +167,17 @@ final class NativeAccountBinding {
                 }
             }
             JSONObject result = new JSONObject(response.toString());
-            if ("register".equals(action)) tokenExpired = code == 409 &&
-                "fcm_token_expired".equals(result.optString("error"));
+            if ("register".equals(action)) {
+                tokenExpired = code == 409 && "fcm_token_expired".equals(result.optString("error"));
+                if (code == 401) registrationNotice = "Sign in to your DBest account to connect notifications.";
+                else if (code == 409 && !tokenExpired) registrationNotice = "Device registration needs attention. Please retry.";
+                else if (code >= 400 && !tokenExpired) registrationNotice = "Could not connect to DBest notifications. Please retry.";
+                else if (code >= 200 && code < 300 && result.optBoolean("ok")) registrationNotice = "";
+            }
             return code >= 200 && code < 300 && result.optBoolean("ok");
         } catch (Exception ignored) {
             // Deliberately avoid printing session or device tokens.
+            if ("register".equals(action)) registrationNotice = "Check your connection and retry notifications.";
             return false;
         } finally {
             if (connection != null) connection.disconnect();
@@ -190,7 +199,10 @@ final class NativeAccountBinding {
         if (!trustedPage() || connecting) return;
         connecting = true;
         readActiveSession(session -> {
-            if (session.isEmpty()) { connecting = false; return; }
+            if (session.isEmpty()) {
+                registrationNotice = "Sign in to your DBest account to connect notifications.";
+                connecting = false; return;
+            }
             final String hash = fingerprint(session);
             String boundHash = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString("session_hash", "");
@@ -226,12 +238,15 @@ final class NativeAccountBinding {
                             .edit().putBoolean("bound", true).putString("session_hash", hash).apply();
                     }
                     activity.runOnUiThread(() -> {
-                        if (tokenExpired && partnerBuild()) {
+                        if (tokenExpired) {
                             tokenExpired = false;
                             FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(deleted -> {
                                 activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
                                     .edit().putBoolean("needs_reregister", true).apply();
-                                forgetDeletedToken();
+                                if (deleted.isSuccessful()) {
+                                    forgetDeletedToken();
+                                    registrationNotice = "Refreshing notification registration.";
+                                } else registrationNotice = "Could not refresh notifications. Please retry.";
                                 connecting = false;
                             });
                         } else connecting = false;

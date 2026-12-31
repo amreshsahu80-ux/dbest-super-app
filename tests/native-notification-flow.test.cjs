@@ -26,3 +26,14 @@ test('registration checks opt-in before and after server request',()=>{
  assert.match(binding,/if \(ok && \(!activity.getSharedPreferences/);
  assert.match(binding,/Never authorize a prior member/);
 });
+test('expired tokens are refreshed for main and partner apps',()=>{
+ const binding=read(base+'NativeAccountBinding.java');
+ assert.match(binding,/if \(tokenExpired\) \{/);
+ assert.doesNotMatch(binding,/if \(tokenExpired && partnerBuild\(\)\)/);
+ assert.match(binding,/if \(deleted\.isSuccessful\(\)\)/);
+});
+test('notification settings display app version and connection feedback',()=>{
+ const push=read(base+'NativePushController.java');
+ assert.match(push,/BuildConfig\.VERSION_CODE/);
+ assert.match(push,/accountBinding\.registrationNotice\(\)/);
+});

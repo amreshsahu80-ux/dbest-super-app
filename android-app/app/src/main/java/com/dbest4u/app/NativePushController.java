@@ -179,6 +179,9 @@ public final class NativePushController {
         String message = connected ? "Notifications are enabled on this phone."
             : on ? "Connect notifications to your signed-in DBest account."
             : "Turn on notifications for orders, rides and account updates.";
+        String notice = accountBinding.registrationNotice();
+        if (on && !connected && !notice.isEmpty()) message += "\n\n" + notice;
+        message += "\n\nDBest " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")";
         AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
             .setTitle("Notifications").setMessage(message)
             .setNegativeButton("Close", null);
