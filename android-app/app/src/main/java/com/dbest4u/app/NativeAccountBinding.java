@@ -205,11 +205,13 @@ final class NativeAccountBinding {
                 if (!task.isSuccessful() || task.getResult() == null) { connecting = false; return; }
                 final String fcm = task.getResult();
                 requests.execute(() -> {
-                    boolean allowed = !hash.equals(loggedOutHash) && (!partnerBuild() ||
+                    boolean allowed = activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
+                        .getBoolean("enabled", false) && !hash.equals(loggedOutHash) && (!partnerBuild() ||
                         activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
                             .getBoolean("partner_consent", false));
                     boolean ok = allowed && request("register", session, fcm);
-                    if (ok && (hash.equals(loggedOutHash) || (partnerBuild() &&
+                    if (ok && (!activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
+                        .getBoolean("enabled", false) || hash.equals(loggedOutHash) || (partnerBuild() &&
                         !activity.getSharedPreferences("dbest_native_push", Context.MODE_PRIVATE)
                             .getBoolean("partner_consent", false)))) {
                         request("unregister", session, null);
@@ -248,11 +250,16 @@ final class NativeAccountBinding {
     // It also detects in-page logout and account switching without reloading.
     void checkAccountContinuity(Runnable onMismatch) {
         if (!hasAccountBinding() || !trustedPage()) return;
-        readActiveSession(current -> {
-            if (!hasAccountBinding()) return;
+        // Empty storage during navigation is not proof of logout. Only an
+        // explicit visitor session or a different authenticated token is.
+        String continuityScript = "(function(){try{var s=JSON.parse(localStorage.getItem('d2_session')||'null');"
+            + "if(!s)return '';if(s.role==='visitor'&&!s.id)return '!signed-out';"
+            + "return s.id?(localStorage.getItem('dbest_member_live_token')||''):'';}catch(e){return ''}})()";
+        readSessionScript(continuityScript, current -> {
+            if (!hasAccountBinding() || current.isEmpty()) return;
             String boundHash = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .getString("session_hash", "");
-            if (current.isEmpty() || boundHash.isEmpty()
+            if ("!signed-out".equals(current) || boundHash.isEmpty()
                     || !boundHash.equals(fingerprint(current))) onMismatch.run();
         });
     }
@@ -299,9 +306,9 @@ final class NativeAccountBinding {
                     sessionInMemory = null;
                     activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .edit().putBoolean("bound", false).remove("session_hash").apply();
-                } else {
-                    ui("Test alerts OFF locally; server revocation pending. Keep QA app open.");
                 }
+                // The caller deletes the old FCM token if unregister cannot
+                // authenticate. No background toast is needed.
                 activity.runOnUiThread(done);
             });
         };

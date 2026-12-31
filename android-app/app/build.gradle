@@ -12,8 +12,8 @@ android {
         manifestPlaceholders = [dbestAppLabel: (partnerBuild ? 'DBest Partner' : 'DBest')]
         minSdk 24
         targetSdk 36
-        versionCode (partnerBuild ? 55 : 41)
-        versionName (partnerBuild ? '1.0.43' : '1.0.40')
+        versionCode (partnerBuild ? 56 : 42)
+        versionName (partnerBuild ? '1.0.44' : '1.0.41')
     }
 
     buildTypes {

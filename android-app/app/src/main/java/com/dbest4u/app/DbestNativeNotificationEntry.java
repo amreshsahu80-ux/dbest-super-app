@@ -9,7 +9,7 @@ final class DbestNativeNotificationEntry {
         "(function(){function install(){var d=document.querySelector('.dbn-dialog');"
       + "if(!d||d.querySelector('[data-dbest-android-push]'))return;"
       + "var b=document.createElement('button');b.type='button';b.className='dbn-all';"
-      + "b.setAttribute('data-dbest-android-push','1');b.textContent='Android push settings';"
+      + "b.setAttribute('data-dbest-android-push','1');b.textContent='Push notifications';"
       + "b.onclick=function(){location.href='dbest-native-notifications://settings'};"
       + "var h=d.querySelector('.dbn-head');if(h)h.insertAdjacentElement('afterend',b);}"
       + "install();if(!window.__dbestAndroidPushObserver&&document.body){"

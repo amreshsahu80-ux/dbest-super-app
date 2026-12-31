@@ -81,7 +81,7 @@ function start(){
   if(home||role){
     const b=document.createElement('button');b.type='button';b.id='dbestPartnerConsentSettings';b.textContent='Notification settings';
     b.style.cssText='display:block;margin:12px auto;padding:8px 12px;border:1px solid #cbd8eb;border-radius:10px;background:#fff;color:#1750b5;font:700 13px system-ui;cursor:pointer';
-    b.onclick=()=>open(true);document.body.append(b);
+    b.onclick=()=>window.DbestNativePartnerAlert?.showNotificationOptions?window.DbestNativePartnerAlert.showNotificationOptions():open(true);document.body.append(b);
   }
   // Only the Partner welcome screen asks automatically. Direct role links never interrupt the user.
   if(home&&!window.DbestNativePartnerAlert&&!read())setTimeout(()=>{if(!read())open(false)},350);
