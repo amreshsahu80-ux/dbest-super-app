@@ -63,3 +63,15 @@ test('home header reserves fixed accessible controls and flexible logo width',()
   assert.match(home,/brand\.addView\(privacy, new LinearLayout\.LayoutParams\(dp\(48\), dp\(48\)\)\)/);
   assert.match(home,/logo\.setScaleType\(ImageView\.ScaleType\.FIT_CENTER\)/);
 });
+
+test('compact landing preserves all role cards and their onboarding routes',()=>{
+  const home=java.split('private View makeHome()')[1].split('private final android.os.Handler offersHandler')[0];
+  assert.match(home,/boolean compact = width < 340/);
+  for(const [role,route,join] of [['Vendor','/Vendor','/partner?type=Vendor'],['Vaahak','/vaahak','/partner?type=Vaahak'],['Service Partner','/ServicePartnerDashboard','/partner?type=Service%20Partner']]) {
+    const cards=home.split('roleTile("'+role+'"').slice(1);
+    assert.equal(cards.length,role==='Service Partner'?1:2,role);
+    for(const card of cards) assert.ok(card.split('));')[0].includes('"'+route+'", "'+join+'"'),role);
+  }
+  assert.match(home,/page\.addView\(brand\);\s*space\(page, 8\);/);
+  assert.match(home,/heroText\.setPadding\(dp\(17\), dp\(8\), dp\(76\), dp\(8\)\)/);
+});
