@@ -8,7 +8,7 @@ test('partner monitor reconciles instead of disabling on transient missing sessi
  const controller=read(java+'NativePushController.java');
  const monitor=controller.slice(controller.indexOf('private final Runnable sessionMonitor'),controller.indexOf('public NativePushController'));
  assert.match(monitor,/partner"\.equals\(activity\.getPackageName\(\)\)\) syncPartnerAccount/);
- assert.match(monitor,/else if \(bound\) accountBinding\.checkAccountContinuity/);
+ assert.match(monitor,/if \(bound\) accountBinding\.checkAccountContinuity/);
  const binding=read(java+'NativeAccountBinding.java');
  assert.match(binding,/if \(session\.isEmpty\(\)\) \{ connecting = false; return; \}/);
  assert.match(binding,/hash\.equals\(loggedOutHash\)/);

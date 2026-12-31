@@ -50,6 +50,7 @@ public final class NativePushController {
     private final Handler sessionHandler = new Handler(Looper.getMainLooper());
     private boolean sessionMonitorRunning = false;
     private boolean autoRevocationRunning = false;
+    private long lastMemberConnect;
     private long lastRevocationAttemptMs = -1L;
     private static final long MIN_REVOCATION_RETRY_MS = 15000L;
     private static final long WHATSAPP_SYNC_INTERVAL_MS = 5000L;
@@ -61,7 +62,20 @@ public final class NativePushController {
             // A WebView navigation can temporarily hide the login token.
             // Reconcile valid partner sessions without switching alerts off.
             if ("com.dbest4u.partner".equals(activity.getPackageName())) syncPartnerAccount();
-            else if (bound) accountBinding.checkAccountContinuity(() -> revokeForSessionChange());
+            else {
+                if (bound) accountBinding.checkAccountContinuity(() -> revokeForSessionChange());
+                if (isEnabled() && permissionGranted() && !autoRevocationRunning) {
+                    long t = SystemClock.elapsedRealtime();
+                    if (lastMemberConnect == 0 || t - lastMemberConnect >= 15000L) {
+                        lastMemberConnect = t;
+                        accountBinding.connectAuthorized();
+                    }
+                }
+            }
+            if (activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enable_requested", false)
+                    && permissionGranted() && !isEnabled() && !autoRevocationRunning
+                    && (!"com.dbest4u.partner".equals(activity.getPackageName()) ||
+                        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("partner_consent", false))) requestOrEnable();
             long now = SystemClock.elapsedRealtime();
             if (isTrustedHome() &&
                 (lastWhatsAppSyncMs < 0L ||
@@ -148,69 +162,105 @@ public final class NativePushController {
         boolean enabled=isEnabled() && permissionGranted();
         button.setText(enabled ? "🔔" : "🔕");
         button.setContentDescription(enabled
-                ? "DBest test notifications ON. Double tap for notification options."
-                : "DBest test notifications OFF. Double tap to enable testing.");
+                ? "DBest notifications on. Open notification options."
+                : "DBest notifications off. Open notification options.");
         if (Build.VERSION.SDK_INT >= 26) button.setTooltipText(enabled ? "Notifications ON" : "Notifications OFF");
         button.setBackgroundTintList(ColorStateList.valueOf(enabled ? 0xFF18784B : 0xFF465B78));
     }
 
     private void onTap() {
         if (!firebaseReady) {
-            Toast.makeText(activity, "Firebase test setup unavailable.", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "Notifications are unavailable in this build.", Toast.LENGTH_LONG).show();
             return;
         }
-        if (isEnabled()) {
-            final String[] options = BuildConfig.DEBUG
-                ? new String[]{
-                    "Connect to my signed-in DBest account (pilot)",
-                    "Copy Firebase test token",
-                    "Turn notifications OFF"
-                }
-                : new String[]{
-                    "Connect to my signed-in DBest account",
-                    "Turn notifications OFF"
-                };
-            new AlertDialog.Builder(activity)
-                .setTitle(BuildConfig.DEBUG ? "DBest Firebase pilot — test ON" : "DBest notifications")
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) accountBinding.connectWithConsent();
-                    else if (BuildConfig.DEBUG && which == 1) showToken();
-                    else if ((!BuildConfig.DEBUG && which == 1)
-                            || (BuildConfig.DEBUG && which == 2)) disable();
-                }).setNegativeButton("Close", null).show();
-            return;
+        boolean on = isEnabled() && permissionGranted();
+        boolean connected = on && accountBinding.hasAccountBinding() &&
+            !activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("needs_reregister", false);
+        String message = connected ? "Notifications are enabled on this phone."
+            : on ? "Connect notifications to your signed-in DBest account."
+            : "Turn on notifications for orders, rides and account updates.";
+        AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
+            .setTitle("Notifications").setMessage(message)
+            .setNegativeButton("Close", null);
+        if (connected) dialog.setPositiveButton("Turn off", (d,w) -> {
+            if ("com.dbest4u.partner".equals(activity.getPackageName())) {
+                if (activity instanceof MainActivity) ((MainActivity) activity).saveNativePartnerPushChoice(false);
+                partnerConsent(false);
+            }
+            else disable();
+        });
+        else dialog.setPositiveButton(on ? "Connect" : "Turn on", (d,w) -> {
+            if ("com.dbest4u.partner".equals(activity.getPackageName())) {
+                if (activity instanceof MainActivity) ((MainActivity) activity).saveNativePartnerPushChoice(true);
+                partnerConsent(true);
+            }
+            else requestOrEnable();
+        });
+        dialog.show();
+    }
+
+    private void openSystemSettings() {
+        try {
+            android.content.Intent intent = new android.content.Intent(
+                android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
+            activity.startActivity(intent);
+        } catch (Exception ignored) {
+            Toast.makeText(activity, "Enable notifications in Android app settings.", Toast.LENGTH_LONG).show();
         }
-        new AlertDialog.Builder(activity)
-            .setTitle(BuildConfig.DEBUG ? "Enable test notifications?" : "Enable DBest notifications?")
-            .setMessage(BuildConfig.DEBUG
-                ? "Enable Firebase test notifications on this phone? This does not register your device with the live DBest server."
-                : "Allow this phone to receive DBest alerts? After enabling, connect your signed-in DBest account. Actual delivery also depends on server enablement.")
-            .setPositiveButton(BuildConfig.DEBUG ? "Enable test mode" : "Enable notifications",
-                (d,w) -> requestOrEnable())
-            .setNegativeButton("Cancel", null).show();
     }
 
     private void requestOrEnable() {
-        if (accountBinding.hasAccountBinding() && !isEnabled()) {
-            Toast.makeText(activity, "Prior account notification revocation is pending. Keep this QA app open.", Toast.LENGTH_LONG).show();
+        if (!firebaseReady) {
+            Toast.makeText(activity, "Notifications are unavailable in this build.", Toast.LENGTH_LONG).show();
             return;
         }
-        if (!permissionGranted() && Build.VERSION.SDK_INT >= 33) {
-            ActivityCompat.requestPermissions(activity,
+        if (autoRevocationRunning) return;
+        android.content.SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("enable_requested", true).apply();
+        if (accountBinding.hasAccountBinding() && !isEnabled()) {
+            // A previous account may have signed out before unregister completed.
+            // Delete the old FCM token before creating a new device registration.
+            autoRevocationRunning = true;
+            FirebaseMessaging.getInstance().setAutoInitEnabled(false);
+            accountBinding.revokeAndThen(() -> FirebaseMessaging.getInstance().deleteToken()
+                .addOnCompleteListener(task -> {
+                    autoRevocationRunning = false;
+                    if (!task.isSuccessful()) {
+                        prefs.edit().putBoolean("enable_requested", false).apply();
+                        Toast.makeText(activity, "Could not reconnect. Check your connection and try again.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    accountBinding.forgetDeletedToken();
+                    requestOrEnable();
+                }));
+            return;
+        }
+        if (!permissionGranted()) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+                (!prefs.getBoolean("permission_asked", false) ||
+                 ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS))) {
+                prefs.edit().putBoolean("permission_asked", true).apply();
+                ActivityCompat.requestPermissions(activity,
                     new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST);
-        } else enable();
+            } else openSystemSettings();
+            return;
+        }
+        enable();
     }
 
     public void partnerConsent(boolean allow) {
         if (!"com.dbest4u.partner".equals(activity.getPackageName())) return;
         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("partner_consent", allow).apply();
-        if (!allow) { if (isEnabled() || accountBinding.hasAccountBinding()) disable(); return; }
+        if (!allow) {
+            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enable_requested", false).apply();
+            if (isEnabled() || accountBinding.hasAccountBinding()) disable();
+            return;
+        }
         partnerConsentPermission = !permissionGranted();
-        if (!permissionGranted() && Build.VERSION.SDK_INT >= 33)
-            ActivityCompat.requestPermissions(activity,
-                new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST);
-        else enable();
+        requestOrEnable();
     }
 
     public void reconnectPartnerAlerts() {
@@ -242,7 +292,7 @@ public final class NativePushController {
         if (!allow) return;
         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("partner_consent", true).apply();
-        if (permissionGranted() && !isEnabled()) enable();
+        if (permissionGranted() && !isEnabled() && !autoRevocationRunning) requestOrEnable();
     }
 
     public void preparePartnerLogout(Runnable done) {
@@ -261,7 +311,7 @@ public final class NativePushController {
         if (!"com.dbest4u.partner".equals(activity.getPackageName()) ||
             !activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("partner_consent", false)
             || !permissionGranted() || !firebaseReady) return;
-        if (!isEnabled()) { enable(); return; }
+        if (!isEnabled()) { if (!autoRevocationRunning) requestOrEnable(); return; }
         long now = SystemClock.elapsedRealtime();
         if (lastPartnerConnect != 0 && now - lastPartnerConnect < 15000L) return;
         lastPartnerConnect = now;
@@ -274,6 +324,8 @@ public final class NativePushController {
             if (granted) enable();
             else {
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean("enable_requested", false).apply();
+                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putBoolean("partner_consent", false).apply();
                 webView.evaluateJavascript("window.DBEST_PARTNER_CONSENT?.permissionDenied()", null);
             }
@@ -281,7 +333,8 @@ public final class NativePushController {
         }
         if (granted) enable();
         else {
-            Toast.makeText(activity, "Notification permission denied. Test alerts remain OFF.", Toast.LENGTH_LONG).show();
+            activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enable_requested", false).apply();
+            Toast.makeText(activity, "Notifications are off. You can enable them in settings.", Toast.LENGTH_LONG).show();
             updateButton();
         }
     }
@@ -307,22 +360,14 @@ public final class NativePushController {
                     syncPartnerAccount();
                     return;
                 }
-                AlertDialog.Builder ready = new AlertDialog.Builder(activity);
-                if (BuildConfig.DEBUG) {
-                    ready.setTitle("Device test ready")
-                        .setMessage("FCM token generated. Copy it only into Firebase Console for authorised QA.")
-                        .setPositiveButton("Copy token", (d,w) -> copyToken(task.getResult()))
-                        .setNegativeButton("Close", null);
-                } else {
-                    ready.setTitle("Phone notifications enabled")
-                        .setMessage("Connect this phone to your signed-in DBest account to receive alerts.")
-                        .setPositiveButton("Connect account", (d,w) -> accountBinding.connectWithConsent())
-                        .setNegativeButton("Later", null);
-                }
-                ready.show();
+                // The signed-in account is connected automatically by the session monitor.
+                lastMemberConnect = 0L;
+                accountBinding.connectAuthorized();
+                Toast.makeText(activity, "Notifications enabled on this phone.", Toast.LENGTH_SHORT).show();
             } else {
                 FirebaseMessaging.getInstance().setAutoInitEnabled(false);
-                Toast.makeText(activity, "Could not get a Firebase test token. Try again.", Toast.LENGTH_LONG).show();
+                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enable_requested", false).apply();
+                Toast.makeText(activity, "Could not connect notifications. Check your connection and try again.", Toast.LENGTH_LONG).show();
                 updateButton();
             }
         });
@@ -342,18 +387,19 @@ public final class NativePushController {
     }
 
     private void disable() {
+        if (autoRevocationRunning) return;
+        autoRevocationRunning = true;
         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean("enabled", false).apply();
+                .edit().putBoolean("enabled", false).putBoolean("enable_requested", false).apply();
         updateButton();
         FirebaseMessaging.getInstance().setAutoInitEnabled(false);
         accountBinding.revokeAndThen(() -> FirebaseMessaging.getInstance()
             .deleteToken().addOnCompleteListener(task -> {
                 if (task.isSuccessful()) accountBinding.forgetDeletedToken();
+                autoRevocationRunning = false;
                 String message = !task.isSuccessful()
-                    ? "Alerts OFF locally. Token deletion requires retry."
-                    : accountBinding.hasAccountBinding()
-                        ? "Test alerts OFF locally; server revocation pending."
-                        : "Test alerts OFF; Firebase token deleted.";
+                    ? "Notifications are off on this phone. Please retry to finish disconnecting."
+                    : "Notifications are off.";
                 Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
             }));
     }
@@ -434,18 +480,20 @@ public final class NativePushController {
         lastRevocationAttemptMs = now;
         autoRevocationRunning = true;
         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean("enabled", false).apply();
+                .edit().putBoolean("enabled", false).putBoolean("enable_requested", false).apply();
         updateButton();
         FirebaseMessaging.getInstance().setAutoInitEnabled(false);
         accountBinding.revokeAndThen(() -> {
-            autoRevocationRunning = false;
             FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(task -> {
+                if (task.isSuccessful()) accountBinding.forgetDeletedToken();
+                autoRevocationRunning = false;
                 String message = !task.isSuccessful()
                         ? "Account changed: alerts OFF. Firebase token deletion needs retry."
                         : accountBinding.hasAccountBinding()
                             ? "Account changed: alerts OFF; server revocation pending."
-                            : "Account changed: alerts OFF and device registration revoked.";
-                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                            : "Account changed. Turn notifications on again if needed.";
+                // Background reconciliation must not repeatedly interrupt the user.
+                if (!task.isSuccessful()) Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
             });
         });
     }

@@ -489,6 +489,25 @@ public class MainActivity extends ComponentActivity {
         } catch (Exception ignored) {}
     }
 
+    // Keep the native toggle and the Partner web settings in agreement.
+    void saveNativePartnerPushChoice(boolean allow) {
+        JSONObject p = partnerConsent();
+        if (p == null) {
+            p = new JSONObject();
+            try { p.put("wa", false); } catch (Exception ignored) {}
+        }
+        try {
+            p.put("push", allow);
+            savePartnerConsent(p.toString());
+            if (webView != null) {
+                Uri page = Uri.parse(String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page))
+                    webView.evaluateJavascript("localStorage.setItem('dbest_partner_consent_v1',"
+                        + JSONObject.quote(p.toString()) + ")", null);
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void injectPartnerConsent(WebView view) {
         JSONObject p = partnerConsent();
         if (p == null || view == null) return;
@@ -781,6 +800,14 @@ public class MainActivity extends ComponentActivity {
             });
         }
         @android.webkit.JavascriptInterface
+        public void showNotificationOptions() {
+            runOnUiThread(() -> {
+                Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
+                if ("https".equalsIgnoreCase(page.getScheme()) && isDbest(page) && nativePush != null)
+                    nativePush.showSettings();
+            });
+        }
+        @android.webkit.JavascriptInterface
         public void openNotificationSettings() {
             runOnUiThread(() -> {
                 Uri page = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
@@ -853,8 +880,7 @@ public class MainActivity extends ComponentActivity {
         }
         if ("dbest-native-notifications".equals(uri.getScheme())) {
             Uri current = Uri.parse(webView == null ? "" : String.valueOf(webView.getUrl()));
-            if (isPartner()) showPartnerConsent(true);
-            else if (nativePush != null && "https".equalsIgnoreCase(current.getScheme()) && isDbest(current))
+            if (nativePush != null && "https".equalsIgnoreCase(current.getScheme()) && isDbest(current))
                 nativePush.showSettings();
             return true;
         }
@@ -1088,7 +1114,7 @@ public class MainActivity extends ComponentActivity {
         notifications.setImageResource(R.drawable.hub_bell);
         notifications.setBackground(rounded(0xFFEAF0FA, 14));
         notifications.setContentDescription("Notification settings");
-        notifications.setOnClickListener(v -> showPartnerConsent(true));
+        notifications.setOnClickListener(v -> { if (nativePush != null) nativePush.showSettings(); });
         brand.addView(notifications, new LinearLayout.LayoutParams(dp(48), dp(48)));
         spaceWidth(brand, 8);
         Button privacy = button("⋮", NAVY, 0xFFEAF0FA);
@@ -1377,11 +1403,12 @@ public class MainActivity extends ComponentActivity {
     private void showAccountSettings() {
         new android.app.AlertDialog.Builder(this)
             .setTitle("Account & Privacy")
-            .setItems(new String[]{"Notification settings", "Request account deletion", "Deletion instructions"},
+            .setItems(new String[]{"Notification settings", "Request account deletion", "Deletion instructions", "WhatsApp preferences"},
                 (dialog, which) -> {
-                    if (which == 0) showPartnerConsent(true);
+                    if (which == 0 && nativePush != null) nativePush.showSettings();
                     else if (which == 1) showAccountDeletion();
                     else if (which == 2) openExternal(Uri.parse("https://dbest4u.com/data-deletion"));
+                    else if (which == 3) showPartnerConsent(true);
                 })
             .setNegativeButton("Close", null).show();
     }
