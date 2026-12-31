@@ -1108,8 +1108,9 @@ public class MainActivity extends ComponentActivity {
         logo.setImageResource(R.drawable.dbest_brand);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setContentDescription("DBest Partner");
-        brand.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(48)));
-        brand.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        logo.setAdjustViewBounds(true);
+        logo.setMaxWidth(dp(120));
+        brand.addView(logo, new LinearLayout.LayoutParams(0, dp(48), 1));
         android.widget.ImageButton notifications = new android.widget.ImageButton(this);
         notifications.setImageResource(R.drawable.hub_bell);
         notifications.setBackground(rounded(0xFFEAF0FA, 14));
@@ -1123,7 +1124,7 @@ public class MainActivity extends ComponentActivity {
         privacy.setOnClickListener(v -> showAccountSettings());
         brand.addView(privacy, new LinearLayout.LayoutParams(dp(48), dp(48)));
         page.addView(brand);
-        space(page, 12);
+        space(page, 8);
 
         FrameLayout hero = new FrameLayout(this);
         GradientDrawable heroBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -1133,13 +1134,13 @@ public class MainActivity extends ComponentActivity {
         hero.setClipToOutline(true);
         hero.addView(new HubGlaze(), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout heroText = column();
-        heroText.setPadding(dp(17), dp(12), dp(76), dp(12));
+        heroText.setPadding(dp(17), dp(8), dp(76), dp(8));
         heroText.addView(txt("Partner Hub", 22, Color.WHITE, true));
         space(heroText, 2);
         heroText.addView(txt("Choose your workspace", 12, 0xFFDCE8FF, false));
         hero.addView(heroText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
         page.addView(hero);
-        space(page, 16);
+        space(page, 12);
 
         boolean compact = width < 340;
         if (compact) {
@@ -1162,9 +1163,9 @@ public class MainActivity extends ComponentActivity {
         }
         page.addView(roleTile("Service Partner", "Electrician | Plumber | Carpenter", 0xFF8745B8, R.drawable.hub_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner", true));
-        space(page, 16);
+        space(page, 12);
         addPartnerStories(page);
-        space(page, 16);
+        space(page, 12);
         addPartnerOffers(page);
         return scroll;
     }
