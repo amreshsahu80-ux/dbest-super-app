@@ -60,13 +60,14 @@ function groupsFor(rows){const groups=new Map();for(const item of rows){const k=
 function headers(token){const h={apikey:key,'x-dbest-member-token':token};if(key.startsWith('eyJ'))h.Authorization='Bearer '+key;return h}
 const money=n=>'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
 function updateButton(form){const b=form.querySelector('button[type="submit"]'),method=form.querySelector('[name="paymentMethod"]:checked')?.value||'now',n=Number(form.dataset.quoteTotal);if(b)b.textContent=(method==='delivery'?'Place order · Pay at delivery':'Pay now')+(n>0?' • '+money(n):'')}
-function addressMatches(form,loc){const field=form.querySelector('textarea[name="address"]');return !!loc.proof&&Number(loc.proofExpiresAt)>Date.now()&&!!field&&field.value.trim()===loc.addressText}
+function addressMatches(form,loc){const field=form.querySelector('textarea[name="address"]');return !form.dataset.pinEditing&&!!loc.proof&&Number(loc.proofExpiresAt)>Date.now()&&!!field&&field.value.trim()===loc.addressText}
 function locationReady(loc){return loc&&loc.lat!=null&&loc.lng!=null&&Number.isFinite(Number(loc.lat))&&Number.isFinite(Number(loc.lng))&&Math.abs(Number(loc.lat))<=90&&Math.abs(Number(loc.lng))<=180&&(loc.source==='delivery_address'||(loc.timestamp&&Date.now()-loc.timestamp<=300000))}
 async function refreshQuote(form){
  if(!form||!form.isConnected)return null;
  const box=form.querySelector('#dbestOfferQuote'),token=window.DBEST_MEMBER_LIVE?.getToken?.()||'',rows=checkoutRows(form);
  let loc={};try{loc=commerceLocation||{}}catch(_){}
  if(!box||!rows.length)return null;
+ if(form.dataset.pinEditing){delete form.dataset.quoteTotal;box.textContent='Confirm your delivery pin to calculate charges.';return null}
  if(!token){form.dataset.quoteStatus='error';form.dataset.quoteError='Please sign in to your DBest account.';status(form,form.dataset.quoteError,true);return null}
  if(!locationReady(loc)||!addressMatches(form,loc)){delete form.dataset.quoteTotal;form.dataset.quoteStatus='error';form.dataset.quoteError='Enter the actual delivery address and confirm its map match before calculating distance.';status(form,form.dataset.quoteError,true);return null}
  delete form.dataset.quoteError;
