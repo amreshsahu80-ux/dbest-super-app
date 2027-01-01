@@ -61,6 +61,24 @@ Deno.serve(async(req:Request)=>{
   const sb=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}}),b=await req.json().catch(()=>({})),action=String(b.action||'create');const voiceAlert=(orderId:string)=>{const pr=fetch(url+'/functions/v1/partner-voice-alert',{method:'POST',headers:{apikey:service,'Content-Type':'application/json'},body:JSON.stringify({action:'vendor_order',orderId})});const er=(globalThis as any).EdgeRuntime;if(er?.waitUntil)er.waitUntil(pr.catch(()=>{}));else pr.catch(()=>{})};
   const mt=String(req.headers.get('x-dbest-member-token')||'').trim();if(!mt)return json({error:'member_session_required'},401);const {data:ms}=await sb.from('member_sessions_live').select('member_id,expires_at').eq('token_hash',await sha(mt)).gt('expires_at',new Date().toISOString()).maybeSingle();if(!ms?.member_id)return json({error:'member_session_invalid'},401);const memberId=String(ms.member_id);
 
+
+  if(action==='delivery_search_areas'){
+   const groups=Array.isArray(b.groups)?b.groups:[],physical=groups.filter((g:any)=>normalizeType(g?.marketType)!=='digital');
+   if(!physical.length||physical.length>30)return json({error:'invalid_delivery_search_groups'},400);
+   const ids=[...new Set(physical.map((g:any)=>String(g?.vendorId||'').trim()))];
+   if(ids.some(id=>!id)||ids.length>30)return json({error:'invalid_delivery_search_groups'},400);
+   const {data:vendors,error}=await sb.from('marketplace_vendors_live').select('*').in('id',ids).eq('owner_approval','Approved').eq('active',true).eq('operational_hold',false).in('agreement_status',['Fully Signed','Owner Override Approved']);
+   if(error)throw error;
+   if((vendors||[]).length!==ids.length)return json({error:'vendor_not_live'},409);
+   const {data:settings,error:se}=await sb.from('app_settings').select('value').eq('key','marketplace_service_radius_km').maybeSingle();if(se)throw se;
+   const areas:any[]=[];
+   for(const g of physical){
+    const v:any=(vendors||[]).find((x:any)=>String(x.id)===String(g.vendorId)),type=normalizeType(g.marketType);
+    if(!v||!approvedTypes(v).includes(type)||!finite(v.lat)||!finite(v.lng)||Math.abs(Number(v.lat))>85||Math.abs(Number(v.lng))>180)return json({error:'delivery_area_unavailable'},409);
+    areas.push({lat:Number(v.lat),lng:Number(v.lng),radiusKm:Math.min(15,radiusFor(type,settings?.value||{})??15)});
+   }
+   return json({ok:true,areas});
+  }
   if(action==='confirm_pinned_delivery_address'||action==='resolve_geocoded_delivery_address'){
    const address=String(b.address||'').trim(),lat=Number(b.lat),lng=Number(b.lng);
    if(address.length<12||address.length>220||(action==='confirm_pinned_delivery_address'&&b.confirmed!==true)||b.lat==null||b.lng==null||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>85||Math.abs(lng)>180||(lat===0&&lng===0))return json({error:'invalid_delivery_pin'},400);

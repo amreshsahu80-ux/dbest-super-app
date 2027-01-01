@@ -331,22 +331,68 @@ function mountSavedAddresses(form,field){
  void reload();
 }
 // Address predictions are fetched only after typing pauses. Ignore responses for older input.
-async function deliveryPredictions(query){
- if(!await mapsReady()||!window.google?.maps)return [];
+// Marketplace checkout suggestions must be serviceable by every selected physical seller.
+function deliveryDistanceKm(a,b){
+ const rad=x=>x*Math.PI/180,dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);
+ const h=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
+ return 6371*2*Math.atan2(Math.sqrt(Math.max(0,h)),Math.sqrt(Math.max(0,1-h)));
+}
+function withinDeliveryAreas(point,areas){
+ return !!point&&Number.isFinite(point.lat)&&Number.isFinite(point.lng)&&Math.abs(point.lat)<=85&&Math.abs(point.lng)<=180&&
+  Array.isArray(areas)&&areas.length>0&&areas.every(a=>deliveryDistanceKm(point,a)<=Math.min(15,a.radiusKm)+1e-9);
+}
+function deliveryBounds(area){
+ const dy=area.radiusKm/6371*180/Math.PI,dx=dy/Math.cos(area.lat*Math.PI/180);
+ return {south:area.lat-dy,north:area.lat+dy,west:area.lng-dx,east:area.lng+dx};
+}
+const deliveryAreaCache=new WeakMap();
+async function deliverySearchAreas(form){
+ const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';
+ const type=String(form.dataset.marketType||'');
+ const cart=typeof dbestOfferCartRead==='function'?dbestOfferCartRead():[];
+ const groups=cart.filter(x=>(!type||type==='all'||x.marketType===type)&&x.marketType!=='digital')
+  .map(x=>({vendorId:x.vendorId,marketType:x.marketType}));
+ const unique=[...new Map(groups.map(g=>[String(g.vendorId)+'|'+g.marketType,g])).values()];
+ if(!token||!base||!apiKey||!unique.length)throw Error('delivery_area_unavailable');
+ const signature=JSON.stringify(unique)+'|'+token,cached=deliveryAreaCache.get(form);
+ if(cached?.signature===signature&&Date.now()-cached.time<60000)return cached.areas;
+ const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',cache:'no-store',
+  headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},
+  body:JSON.stringify({action:'delivery_search_areas',groups:unique}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
+ const d=await r.json();
+ if(!r.ok||!Array.isArray(d.areas)||!d.areas.length||d.areas.some(x=>!Number.isFinite(x.lat)||!Number.isFinite(x.lng)||!Number.isFinite(x.radiusKm)||x.radiusKm<=0))throw Error('delivery_area_unavailable');
+ deliveryAreaCache.set(form,{signature,time:Date.now(),areas:d.areas});return d.areas;
+}
+const predictionPoints=new Map();
+async function predictionPoint(id){
+ const cached=predictionPoints.get(id);if(cached&&Date.now()-cached.time<600000)return cached.point;
+ const result=await Promise.race([new google.maps.Geocoder().geocode({placeId:id,region:'IN'}),new Promise((_,reject)=>setTimeout(()=>reject(Error('timeout')),8000))]);
+ const loc=result.results?.[0]?.geometry?.location;if(!loc)return null;
+ const point={lat:loc.lat(),lng:loc.lng()};
+ if(predictionPoints.size>=200)predictionPoints.delete(predictionPoints.keys().next().value);
+ predictionPoints.set(id,{point,time:Date.now()});return point;
+}
+async function deliveryPredictions(query,areas){
+ if(!areas.length||!await mapsReady()||!window.google?.maps)return [];
  const maps=window.google.maps;
  const places=typeof maps.importLibrary==='function'?await maps.importLibrary('places'):maps.places;
- const request={input:query,includedRegionCodes:['in'],region:'in'};
- const loc=current();if(Number.isFinite(loc.lat)&&Number.isFinite(loc.lng))request.locationBias={center:{lat:loc.lat,lng:loc.lng},radius:30000};
+ const anchor=areas.reduce((a,b)=>a.radiusKm<=b.radiusKm?a:b),bounds=deliveryBounds(anchor);
+ const request={input:query,includedRegionCodes:['in'],region:'in',locationRestriction:bounds};
+ let rows=[];
  if(places?.AutocompleteSuggestion?.fetchAutocompleteSuggestions){
   const result=await places.AutocompleteSuggestion.fetchAutocompleteSuggestions(request);
-  return (result.suggestions||[]).map(s=>s.placePrediction).filter(Boolean).map(p=>({id:p.placeId,label:String(p.text?.text||'')})).filter(p=>p.id&&p.label).slice(0,5);
+  rows=(result.suggestions||[]).map(s=>s.placePrediction).filter(Boolean).map(p=>({id:p.placeId,label:String(p.text?.text||'')}));
+ }else if(typeof maps.places?.AutocompleteService==='function'){
+  rows=await new Promise(resolve=>new maps.places.AutocompleteService().getPlacePredictions(
+   {input:query,componentRestrictions:{country:'in'},bounds,strictBounds:true},(items,status)=>{
+    resolve(status===maps.places.PlacesServiceStatus.OK?(items||[]).map(p=>({id:p.place_id,label:p.description})):[]);
+   }));
  }
- if(typeof maps.places?.AutocompleteService==='function')return await new Promise(resolve=>{
-  new maps.places.AutocompleteService().getPlacePredictions({input:query,componentRestrictions:{country:'in'}},(rows,status)=>{
-   resolve(status===maps.places.PlacesServiceStatus.OK?(rows||[]).map(p=>({id:p.place_id,label:p.description})).filter(p=>p.id&&p.label).slice(0,5):[]);
-  });
- });
- return [];
+ const candidates=rows.filter(p=>p.id&&p.label).slice(0,5);
+ const checked=await Promise.all(candidates.map(async p=>{
+  try{const point=await predictionPoint(p.id);return withinDeliveryAreas(point,areas)?{...p,point}:null}catch(_){return null}
+ }));
+ return checked.filter(Boolean);
 }
 function mountAutocomplete(form,field,pinHost){
  const box=document.createElement('div');box.className='dbestAddressSuggestions';box.id='dbestDeliverySuggestions';box.hidden=true;
@@ -362,15 +408,21 @@ function mountAutocomplete(form,field,pinHost){
   selecting=false;const selected=++selectionId;form.dataset.addressSelecting='1';
   const address=field.value.trim(),token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';
   try{
+   const areas=await deliverySearchAreas(form);
+   if(selected!==selectionId||!form.isConnected||field.value.trim()!==address)return;
+   if(!withinDeliveryAreas(row.point,areas)){
+    box.replaceChildren();const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='This address is outside the selected sellers’ delivery area.';box.append(note);box.hidden=false;return;
+   }
    const match=token?await googleAddress(address,token,row.id):null;
    if(selected!==selectionId||!form.isConnected||field.value.trim()!==address)return;
-   if(match&&installMatch(form,address,match))return;
-   let point=null;
-   try{
-    const result=await new google.maps.Geocoder().geocode({placeId:row.id,region:'IN'});
-    const loc=result.results?.[0]?.geometry?.location;if(loc)point={lat:loc.lat(),lng:loc.lng()};
-   }catch(_){}
-   if(selected===selectionId&&form.isConnected&&field.value.trim()===address)openPin(form,pinHost,false,point);
+   if(match&&withinDeliveryAreas({lat:Number(match.lat),lng:Number(match.lng)},areas)&&installMatch(form,address,match))return;
+   if(match&&!withinDeliveryAreas({lat:Number(match.lat),lng:Number(match.lng)},areas)){
+    box.replaceChildren();const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='This address is outside the selected sellers’ delivery area.';box.append(note);box.hidden=false;return;
+   }
+   if(selected===selectionId&&form.isConnected&&field.value.trim()===address)openPin(form,pinHost,false,row.point);
+  }catch(_){
+   if(selected===selectionId&&form.isConnected){box.replaceChildren();const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='Delivery area could not be checked. Please retry.';box.append(note);box.hidden=false}
+
   }finally{if(selected===selectionId)delete form.dataset.addressSelecting}
  }
  field.addEventListener('input',()=>{
@@ -379,7 +431,9 @@ function mountAutocomplete(form,field,pinHost){
   const query=field.value.trim(),id=revision;if(query.length<4||query.length>220)return;
   timer=setTimeout(async()=>{
    try{
-    const found=await deliveryPredictions(query);
+    const areas=await deliverySearchAreas(form);
+    if(id!==revision||!form.isConnected||field.value.trim()!==query)return;
+    const found=await deliveryPredictions(query,areas);
     if(id!==revision||!form.isConnected||document.activeElement!==field||field.value.trim()!==query)return;
     rows=found;box.replaceChildren();active=-1;
     rows.forEach((row,i)=>{
@@ -387,7 +441,8 @@ function mountAutocomplete(form,field,pinHost){
      option.addEventListener('pointerdown',e=>e.preventDefault());option.onclick=()=>void select(row);box.append(option);
     });
     box.hidden=!rows.length;field.setAttribute('aria-expanded',String(!!rows.length));
-   }catch(_){if(id===revision)hide()}
+    if(!rows.length){const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='No matching addresses within the selected sellers’ delivery area (up to 15 km).';box.append(note);box.hidden=false}
+   }catch(_){if(id===revision){hide();const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='Delivery area suggestions are unavailable. Please retry.';box.append(note);box.hidden=false}}
   },400);
  });
  field.addEventListener('keydown',e=>{
@@ -445,7 +500,7 @@ function mountCheckout(host){
 function start(){
  if(!document.getElementById('dbestAddressPickerStyle')){
   const st=document.createElement('style');st.id='dbestAddressPickerStyle';st.textContent=
-   '.dbestAddressSuggestions[hidden]{display:none!important}.dbestAddressSuggestions{display:grid;position:relative;z-index:5;border:1px solid #c9d8ef;border-radius:10px;background:white;overflow:hidden;margin:4px 0}.dbestAddressSuggestions button{display:block;text-align:left;border:0;border-bottom:1px solid #e0e7f0;padding:12px;background:white;color:#172b48;font:500 14px/1.4 system-ui;white-space:normal}.dbestAddressSuggestions button[aria-selected=true]{background:#e8f0ff}.dbestPinPanel{display:grid;gap:10px;margin-top:8px;min-width:0}.dbestPinMap{height:280px;min-height:240px;border-radius:12px;overflow:hidden;isolation:isolate;background:#e8eef6}.dbestPinMarker{font-size:27px;line-height:36px;text-align:center}.dbestPinPanel details input{width:100%;margin:5px 0}.dbestPinMatches{display:grid;gap:5px}.dbestSavedAddresses{display:grid;gap:8px;margin:10px 0;color:#172b48}.dbestSavedAddressActions,.dbestSavedAddressRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dbestSavedAddresses button,.dbestSavedAddresses select{font:600 14px/1.35 system-ui;border:1px solid #c9d8ef;border-radius:10px;padding:9px 11px;background:#eef4ff;color:#174ca5}.dbestSavedAddressUse{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.dbestSavedAddressStatus{font-size:13px;color:#52647d}.dbestDeliveryPicker{border:1px solid #dce4f1;border-radius:14px;padding:14px;margin:10px 0;background:#fff;color:#172b48;display:grid;gap:9px}.dbestDeliveryPicker label{display:grid;gap:5px;font-weight:600}.dbestDeliveryPicker input{width:100%!important;min-width:0;height:44px;padding:8px 12px;border:1px solid #cbd6e6;border-radius:10px}.dbestAddressCurrent,.dbestDeliveryPicker small{color:#52647d;font-size:13px;overflow-wrap:anywhere}.dbestAddressActions{display:flex;gap:8px;flex-wrap:wrap}.dbestAddressActions button,.dbestAddressResult{border:1px solid #c9d8ef;background:#eef4ff;color:#174ca5;border-radius:10px;padding:9px 12px;font-weight:650}.dbestAddressResult{display:block;width:100%;text-align:left;margin-top:5px;overflow-wrap:anywhere}#dbestOfferCheckout input[type=radio],#dbestOfferCheckout input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0 8px 0 0!important;vertical-align:middle;accent-color:#1761ff}#dbestOfferCheckout fieldset label{display:flex!important;align-items:center;gap:4px}';
+   '.dbestAddressSearchNote{padding:10px;color:#52647d;font:500 13px/1.4 system-ui}.dbestAddressSuggestions[hidden]{display:none!important}.dbestAddressSuggestions{display:grid;position:relative;z-index:5;border:1px solid #c9d8ef;border-radius:10px;background:white;overflow:hidden;margin:4px 0}.dbestAddressSuggestions button{display:block;text-align:left;border:0;border-bottom:1px solid #e0e7f0;padding:12px;background:white;color:#172b48;font:500 14px/1.4 system-ui;white-space:normal}.dbestAddressSuggestions button[aria-selected=true]{background:#e8f0ff}.dbestPinPanel{display:grid;gap:10px;margin-top:8px;min-width:0}.dbestPinMap{height:280px;min-height:240px;border-radius:12px;overflow:hidden;isolation:isolate;background:#e8eef6}.dbestPinMarker{font-size:27px;line-height:36px;text-align:center}.dbestPinPanel details input{width:100%;margin:5px 0}.dbestPinMatches{display:grid;gap:5px}.dbestSavedAddresses{display:grid;gap:8px;margin:10px 0;color:#172b48}.dbestSavedAddressActions,.dbestSavedAddressRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dbestSavedAddresses button,.dbestSavedAddresses select{font:600 14px/1.35 system-ui;border:1px solid #c9d8ef;border-radius:10px;padding:9px 11px;background:#eef4ff;color:#174ca5}.dbestSavedAddressUse{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.dbestSavedAddressStatus{font-size:13px;color:#52647d}.dbestDeliveryPicker{border:1px solid #dce4f1;border-radius:14px;padding:14px;margin:10px 0;background:#fff;color:#172b48;display:grid;gap:9px}.dbestDeliveryPicker label{display:grid;gap:5px;font-weight:600}.dbestDeliveryPicker input{width:100%!important;min-width:0;height:44px;padding:8px 12px;border:1px solid #cbd6e6;border-radius:10px}.dbestAddressCurrent,.dbestDeliveryPicker small{color:#52647d;font-size:13px;overflow-wrap:anywhere}.dbestAddressActions{display:flex;gap:8px;flex-wrap:wrap}.dbestAddressActions button,.dbestAddressResult{border:1px solid #c9d8ef;background:#eef4ff;color:#174ca5;border-radius:10px;padding:9px 12px;font-weight:650}.dbestAddressResult{display:block;width:100%;text-align:left;margin-top:5px;overflow-wrap:anywhere}#dbestOfferCheckout input[type=radio],#dbestOfferCheckout input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0 8px 0 0!important;vertical-align:middle;accent-color:#1761ff}#dbestOfferCheckout fieldset label{display:flex!important;align-items:center;gap:4px}';
   document.head.appendChild(st);
  }
  let queued=false;const scan=()=>{queued=false;mount(document.getElementById('dbestBrowseDeliveryAddress'));mountCheckout(document.getElementById('dbestCheckoutDeliveryAddress'))};
