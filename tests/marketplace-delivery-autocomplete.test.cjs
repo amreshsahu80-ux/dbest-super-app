@@ -20,7 +20,8 @@ const context={document,window:{DBEST_MEMBER_LIVE:{getToken:()=> 'token'}},Event
  setTimeout:f=>{timers.set(++next,f);return next},clearTimeout:i=>timers.delete(i),
  deliverySearchAreas:async()=>[{lat:22.7,lng:85,radiusKm:15}],
  withinDeliveryAreas:()=>true,
- deliveryPredictions:(q,areas)=>new Promise(resolve=>requests.push({q,resolve})),
+ sellerAddressPredictions:()=>[],
+ googleDeliveryPredictions:(q,areas)=>new Promise(resolve=>requests.push({q,resolve})),
  googleAddress:async (q,t,id)=>({proof:'signed',label:q,id}),
  installMatch:(_,q,v)=>{installed.push({q,v});return true},
  openPin:(...args)=>opened.push(args)};
