@@ -295,6 +295,7 @@ function mountSavedAddresses(form,field){
   return d;
  }
  function draw(rows){
+  form._dbestSavedDelivery={token:token(),rows};
   list.replaceChildren();
   for(const row of rows){
    const item=document.createElement('div');item.className='dbestSavedAddressRow';
@@ -333,7 +334,7 @@ function mountSavedAddresses(form,field){
  async function reload(t=token(),message=''){
   const n=++requestId;status.textContent=message||'Loading saved addresses…';
   try{const d=await call({action:'list'},t);if(n!==requestId)return;draw(d.addresses||[]);status.textContent=message||((d.addresses||[]).length?'Choose an address to use it.':'No saved addresses yet.');}
-  catch(e){if(n!==requestId)return;list.replaceChildren();status.textContent=e.message;status.append(' ',button('Retry',()=>reload()))}
+  catch(e){if(n!==requestId)return;delete form._dbestSavedDelivery;list.replaceChildren();status.textContent=e.message;status.append(' ',button('Retry',()=>reload()))}
  }
  const saveButton=button('Save this address',async()=>{
   const address=field.value.trim(),t=token();if(!validDeliveryText(address)){status.textContent='Enter at least 4 characters for the delivery address.';field.focus();return}
@@ -433,6 +434,32 @@ function sellerAddressPredictions(query,areas){
  }
  return rows.slice(0,5);
 }
+function savedAddressPredictions(form,query){
+ const saved=form._dbestSavedDelivery,token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';
+ if(!saved||saved.token!==token)return [];
+ const words=s=>String(s||'').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+ const q=words(query);if(!q.length)return [];
+ return (saved.rows||[]).filter(r=>q.every(t=>words(r.address_text).some(w=>w.startsWith(t))))
+  .slice(0,4).map(r=>({saved:true,id:r.id,addressText:r.address_text,label:'Saved '+(r.label||'address')+' · '+r.address_text}));
+}
+const localSuggestionCache=new WeakMap();
+async function localAddressPredictions(form,query,areas){
+ const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';if(!token)return [];
+ const key=JSON.stringify(areas.map(a=>[a.sellerId,a.marketType]))+'|'+token+'|'+query.toLowerCase();
+ const cached=localSuggestionCache.get(form);if(cached?.key===key&&Date.now()-cached.time<60000)return cached.rows;
+ const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',cache:'no-store',
+  headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},
+  body:JSON.stringify({action:'delivery_search_areas',groups:areas.map(a=>({vendorId:a.sellerId,marketType:a.marketType})),query}),
+  signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
+ const d=await r.json();if(!r.ok||!Array.isArray(d.suggestions))return [];
+ const rows=d.suggestions.filter(x=>withinDeliveryAreas({lat:Number(x.lat),lng:Number(x.lng)},areas)).map(x=>{
+  const addressText=[query.trim(),...(query.toLowerCase().includes(String(x.name).toLowerCase())?[]:['Near '+x.name]),x.city,x.pincode]
+   .filter((v,i,arr)=>v&&!arr.slice(0,i).some(p=>String(p).toLowerCase().includes(String(v).toLowerCase()))).join(', ').slice(0,220);
+  return {reference:true,point:{lat:Number(x.lat),lng:Number(x.lng)},addressText,label:'Nearby landmark · '+x.name+' · '+[x.address,x.city].filter(Boolean).join(', ')};
+ });
+ localSuggestionCache.set(form,{key,time:Date.now(),rows});return rows;
+}
+
 function mountAutocomplete(form,field,pinHost){
  const box=document.createElement('div');box.className='dbestAddressSuggestions';box.id='dbestDeliverySuggestions';box.hidden=true;
  box.setAttribute('role','listbox');box.setAttribute('aria-label','Address suggestions');
@@ -461,16 +488,26 @@ function mountAutocomplete(form,field,pinHost){
  function highlight(i){active=i;Array.from(box.children).forEach((el,n)=>el.setAttribute('aria-selected',String(n===i)));if(i>=0)field.setAttribute('aria-activedescendant',box.children[i].id)}
  async function select(row){
   if(!row)return;hide();selecting=true;
-  field.value=row.seller?row.addressText:row.label;field.dispatchEvent(new Event('input',{bubbles:true}));hide();field.focus();
+  field.value=row.seller||row.saved||row.reference?row.addressText:row.label;field.dispatchEvent(new Event('input',{bubbles:true}));hide();field.focus();
   selecting=false;const selected=++selectionId;form.dataset.addressSelecting='1';
   const address=field.value.trim(),token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';
   try{
    const areas=await deliverySearchAreas(form);
    if(selected!==selectionId||!form.isConnected||field.value.trim()!==address)return;
+   if(row.saved){
+    const r=await fetch(base+'/functions/v1/dbest-member-delivery-addresses',{method:'POST',cache:'no-store',
+     headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},
+     body:JSON.stringify({action:'resolve',id:row.id})});
+    const d=await r.json();
+    if(selected!==selectionId||!form.isConnected||field.value.trim()!==address)return;
+    if(r.ok&&d.location?.proof&&withinDeliveryAreas({lat:Number(d.location.lat),lng:Number(d.location.lng)},areas)&&installMatch(form,address,d.location))return;
+    openPin(form,pinHost,false,{lat:areas[0].lat,lng:areas[0].lng});return;
+   }
    if(!withinDeliveryAreas(row.point,areas)){
     box.replaceChildren();const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='This address is outside the selected sellers’ delivery area.';box.append(note);box.hidden=false;return;
    }
    if(row.seller){openPin(form,pinHost,false,row.point,true);return}
+   if(row.reference){openPin(form,pinHost,false,row.point,false);return}
    const match=token?await googleAddress(address,token,row.id):null;
    if(selected!==selectionId||!form.isConnected||field.value.trim()!==address)return;
    if(match&&withinDeliveryAreas({lat:Number(match.lat),lng:Number(match.lng)},areas)&&installMatch(form,address,match))return;
@@ -500,11 +537,16 @@ function mountAutocomplete(form,field,pinHost){
    try{
     const areas=await deliverySearchAreas(form);
     if(id!==revision||!form.isConnected||field.value.trim()!==query)return;
-    const local=sellerAddressPredictions(query,areas);
-    render(local,false);
-    let places=[];try{places=await googleDeliveryPredictions(query,areas)}catch(_){}
-    if(id!==revision||!form.isConnected||document.activeElement!==field||field.value.trim()!==query)return;
-    render([...local,...places].slice(0,5),true);
+    const local=[...savedAddressPredictions(form,query),...sellerAddressPredictions(query,areas)];
+    render(local.slice(0,5),false);
+    const alive=()=>id===revision&&form.isConnected&&document.activeElement===field&&field.value.trim()===query;
+    let nearby=[],places=[];
+    const update=finished=>{if(alive())render([...local,...nearby,...places].slice(0,5),finished)};
+    await Promise.all([
+     localAddressPredictions(form,query,areas).then(v=>{nearby=v;update(false)}).catch(()=>{}),
+     googleDeliveryPredictions(query,areas).then(v=>{places=v;update(false)}).catch(()=>{})
+    ]);
+    update(true);
    }catch(_){if(id===revision){hide();const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='Delivery area suggestions are unavailable. Please retry.';box.append(note);box.hidden=false}}
   },400);
  });
