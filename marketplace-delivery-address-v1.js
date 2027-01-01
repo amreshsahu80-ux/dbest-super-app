@@ -410,7 +410,9 @@ function mountAutocomplete(form,field,pinHost){
   try{
    const areas=await deliverySearchAreas(form);
    if(selected!==selectionId||!form.isConnected||field.value.trim()!==address)return;
-   if(!withinDeliveryAreas(row.point,areas)){openPin(form,pinHost,false);return}
+   if(!withinDeliveryAreas(row.point,areas)){
+    box.replaceChildren();const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='This address is outside the selected sellers’ delivery area.';box.append(note);box.hidden=false;return;
+   }
    const match=token?await googleAddress(address,token,row.id):null;
    if(selected!==selectionId||!form.isConnected||field.value.trim()!==address)return;
    if(match&&withinDeliveryAreas({lat:Number(match.lat),lng:Number(match.lng)},areas)&&installMatch(form,address,match))return;
