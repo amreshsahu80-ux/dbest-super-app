@@ -24,8 +24,14 @@ test('Booking reads the visible trip selector and night halt',()=>{
  assert.equal(F.tripType,'oneway');assert.equal(F.nightHalt,false);
 });
 test('Tour Cab is featured and retains its booking handler',()=>{
- assert.match(selected,/sheet\.insertBefore\(tour,drop\)/);
+ assert.match(selected,/quick\.insertAdjacentElement\('afterend',tour\)/);
  assert.match(selected,/tour\.classList\.add\('cab6TourFeatured'\)/);
  assert.match(selected,/tour\.onclick=openTourCab/);
  assert.match(selected,/DBEST_TOUR_CAB\.open/);
+});
+
+test('Destination input is the only entry prompt',()=>{
+ assert.doesNotMatch(planned,/Where would you like to go\?/);
+ assert.doesNotMatch(selected,/Enter Your Destination|Choose pickup, destination and ride preference\.|<b>Book a ride<\/b>/);
+ assert.match(selected,/placeholder="Where are you going\?"/);
 });
