@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const src=fs.readFileSync(path.join(__dirname,'..','marketplace-delivery-address-v1.js'),'utf8');
+const start=src.indexOf('function deliveryDistanceKm'),end=src.indexOf('function mountAutocomplete');
+const context={};vm.runInNewContext(src.slice(start,end)+';this.suggest=sellerAddressPredictions',context);
+const seller={sellerId:'test',sellerName:'Test Store',address:'Near MARWARI MIDDLE School',city:'Chakradharpur',state:'Jharkhand',pincode:'833102',lat:22.686888,lng:85.6114622,radiusKm:15};
+const matches=context.suggest('Near Marwari Middle School Ward No 6 Po Chakradharpur',[seller]);
+assert.equal(matches.length,1);assert.equal(matches[0].seller,true);
+assert.equal(matches[0].point.lat,seller.lat);
+assert.match(matches[0].addressText,/Ward No 6/);
+assert.match(matches[0].addressText,/833102/);
+assert.equal(context.suggest('Unrelated hospital',[seller]).length,0);
+assert.equal(context.suggest('Marwari Middle School',[seller,{...seller,sellerId:'other',lat:25}]).length,0);
+console.log('Seller landmark suggestions and delivery-area checks passed');

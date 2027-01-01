@@ -75,7 +75,7 @@ Deno.serve(async(req:Request)=>{
    for(const g of physical){
     const v:any=(vendors||[]).find((x:any)=>String(x.id)===String(g.vendorId)),type=normalizeType(g.marketType);
     if(!v||!approvedTypes(v).includes(type)||!finite(v.lat)||!finite(v.lng)||Math.abs(Number(v.lat))>85||Math.abs(Number(v.lng))>180)return json({error:'delivery_area_unavailable'},409);
-    areas.push({lat:Number(v.lat),lng:Number(v.lng),radiusKm:Math.min(15,radiusFor(type,settings?.value||{})??15)});
+    areas.push({lat:Number(v.lat),lng:Number(v.lng),radiusKm:Math.min(15,radiusFor(type,settings?.value||{})??15),sellerId:String(v.id),sellerName:String(v.name||''),address:String(v.address||''),city:String(v.city||''),state:String(v.state||''),pincode:String(v.pincode||'')});
    }
    return json({ok:true,areas});
   }
