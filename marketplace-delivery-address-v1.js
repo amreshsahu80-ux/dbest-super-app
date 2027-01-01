@@ -262,12 +262,8 @@ async function autoConfirm(form,force=false,defer=false){
   try{
    const googleMatch=await googleAddress(q,token);
    if(googleMatch){if(!form.isConnected||form.dataset.pinEditing||field.value.trim()!==q)return false;if(current().proof&&current().addressText===q&&Number(current().proofExpiresAt)>Date.now())return true;return installMatch(form,q,googleMatch,defer)}
-   const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify({action:'resolve_delivery_address',address:q}),cache:'no-store'});
-   const v=await r.json();if(!r.ok)throw Error(v.error||'address_search_unavailable');
    if(!form.isConnected||form.dataset.pinEditing||field.value.trim()!==q)return false;
-   if(current().proof&&current().addressText===q&&Number(current().proofExpiresAt)>Date.now())return true;
-   if(v.proof)return installMatch(form,q,v,defer);
-   entry.done=true;form.dispatchEvent(new CustomEvent('dbest:address-choices',{detail:Array.isArray(v.results)?v.results:[]}));return false;
+   entry.done=true;form.dispatchEvent(new CustomEvent('dbest:address-needs-area'));return false;
   }catch(_){if(form.isConnected&&field.value.trim()===q)form.dispatchEvent(new CustomEvent('dbest:address-error'));return false}
   finally{entry.promise=null}
  })();return entry.promise;
@@ -382,7 +378,7 @@ const predictionPoints=new Map();
 async function predictionPoint(id){
  const cached=predictionPoints.get(id);if(cached&&Date.now()-cached.time<600000)return cached.point;
  const result=await Promise.race([new google.maps.Geocoder().geocode({placeId:id,region:'IN'}),new Promise((_,reject)=>setTimeout(()=>reject(Error('timeout')),8000))]);
- const loc=result.results?.[0]?.geometry?.location;if(!loc)return null;
+ const row=result.results?.[0],loc=row?.geometry?.location;if(!loc||!row.types?.some(t=>['street_address','premise','subpremise'].includes(t)))return null;
  const point={lat:loc.lat(),lng:loc.lng()};
  if(predictionPoints.size>=200)predictionPoints.delete(predictionPoints.keys().next().value);
  predictionPoints.set(id,{point,time:Date.now()});return point;
@@ -460,28 +456,76 @@ async function localAddressPredictions(form,query,areas){
  localSuggestionCache.set(form,{key,time:Date.now(),rows});return rows;
 }
 
+function deliveryLocalityFields(address){
+ const s=String(address||'').trim(),ward=s.match(/\bward(?:\s+(?:no\.?|number))?\s*\d+\s*[, -]*(.*)$/i);
+ const pin=(s.match(/\b[1-9]\d{5}\b/)||[])[0]||'';
+ const first=s.split(/\b(?:near|opp(?:osite)?|behind|ward|house|flat)\b|,/i)[0].trim();
+ const tail=String(ward?.[1]||'').replace(/\b[1-9]\d{5}\b/g,'').replace(/^[,\s-]+|[,\s-]+$/g,'');
+ return {locality:first||tail||'',context:[tail,pin].filter(Boolean).join(' ')};
+}
+function mountDeliveryAreaEstimator(form,field,after){
+ const panel=document.createElement('div');panel.className='dbestManualAddress';
+ const heading=document.createElement('b');heading.textContent='Estimate delivery by village or area';
+ const hint=document.createElement('div');hint.textContent='No GPS required. Keep your full address above. Choose the closest known locality for an estimated distance and charge.';
+ const locality=document.createElement('input'),context=document.createElement('input');
+ locality.type=context.type='text';locality.maxLength=80;context.maxLength=100;
+ locality.placeholder='Village / locality';context.placeholder='Town or PIN (optional)';
+ locality.setAttribute('aria-label','Village or locality');context.setAttribute('aria-label','Town or PIN');
+ const search=document.createElement('button');search.type='button';search.textContent='Find delivery area';
+ const results=document.createElement('div');results.setAttribute('role','status');
+ panel.append(heading,hint,locality,context,search,results);after.insertAdjacentElement('afterend',panel);
+ let revision=0;
+ function reset(){
+  revision++;const f=deliveryLocalityFields(field.value);locality.value=f.locality;context.value=f.context;
+  results.replaceChildren();panel.hidden=!validDeliveryText(field.value);search.disabled=false;
+ }
+ field.addEventListener('input',reset);reset();
+ for(const el of [locality,context])el.addEventListener('input',()=>{revision++;results.replaceChildren();search.disabled=false});
+ async function call(body){
+  const token=window.DBEST_MEMBER_LIVE?.getToken?.()||'';if(!token)throw Error('Please sign in again.');
+  const r=await fetch(base+'/functions/v1/marketplace-master-order-live',{method:'POST',cache:'no-store',
+   headers:{'Content-Type':'application/json',apikey:apiKey,'x-dbest-member-token':token},body:JSON.stringify(body),
+   signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(35000):undefined});
+  const d=await r.json();if(!r.ok)throw Error('Area search is unavailable. Please retry.');return d;
+ }
+ search.onclick=async()=>{
+  const address=field.value.trim(),place=locality.value.trim(),ctx=context.value.trim(),n=++revision;
+  if(!validDeliveryText(address)||place.length<3){results.textContent='Enter the village or town to search.';return}
+  search.disabled=true;results.textContent='Finding the delivery area…';
+  try{
+   const areas=await deliverySearchAreas(form);const d=await call({action:'find_delivery_locality',address,locality:place,context:ctx});
+   if(n!==revision||!form.isConnected||field.value.trim()!==address)return;
+   const candidates=(d.candidates||[]).filter(x=>withinDeliveryAreas({lat:Number(x.lat),lng:Number(x.lng)},areas));
+   results.replaceChildren();
+   if(!candidates.length){results.textContent='No matching area within the sellers’ delivery range. Try the town or PIN as the village, or check the spelling.';return}
+   const note=document.createElement('div');note.textContent='Choose the area that contains your address. Distance and charges are estimates, and the seller must confirm serviceability.';results.append(note);
+   for(const candidate of candidates){
+    const b=document.createElement('button');b.type='button';b.className='dbestAddressResult';
+    b.textContent=(candidate.level==='town_or_postal_area'?'Town / postal area estimate · ':'Area estimate · ')+candidate.label;
+    b.onclick=async()=>{
+     if(n!==revision||field.value.trim()!==address)return;
+     b.disabled=true;results.textContent='Confirming area estimate…';
+     try{
+      const v=await call({action:'confirm_delivery_locality',address,selection:candidate.selection,confirmed:true});
+      if(n!==revision||field.value.trim()!==address)return;
+      if(!v.proof||!installMatch(form,address,v))throw Error('Could not confirm this area. Please retry.');
+      results.textContent='Area estimate selected. Review the delivery charges below.';
+     }catch(e){if(n===revision)results.textContent=e.message||'Could not confirm this area.'}
+    };results.append(b);
+   }
+  }catch(e){if(n===revision)results.textContent=e.message||'Area search is unavailable. Please retry.'}
+  finally{if(n===revision)search.disabled=false}
+ };
+ for(const el of [locality,context])el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();search.click()}});
+ form.addEventListener('dbest:address-needs-area',()=>{panel.hidden=false;results.textContent='Choose a delivery area to calculate an estimate.'});
+ return panel;
+}
+
 function mountAutocomplete(form,field,pinHost){
  const box=document.createElement('div');box.className='dbestAddressSuggestions';box.id='dbestDeliverySuggestions';box.hidden=true;
  box.setAttribute('role','listbox');box.setAttribute('aria-label','Address suggestions');
  field.insertAdjacentElement('afterend',box);
- const manual=document.createElement('div');manual.className='dbestManualAddress';manual.hidden=true;
- const hint=document.createElement('div');hint.textContent='For a village, ward or landmark, keep your own address and confirm its location.';
- const actions=document.createElement('div');actions.className='dbestAddressActions';
- const status=document.createElement('div');status.setAttribute('role','status');
- function manualButton(label,gps){
-  const b=document.createElement('button');b.type='button';b.textContent=label;
-  b.onclick=async()=>{
-   const address=field.value.trim();if(!validDeliveryText(address))return;
-   b.disabled=true;status.textContent='Preparing delivery location…';
-   let anchor=null;try{const areas=await deliverySearchAreas(form);if(areas[0])anchor={lat:areas[0].lat,lng:areas[0].lng}}catch(_){}
-   b.disabled=false;status.textContent='';
-   if(form.isConnected&&field.value.trim()===address)openPin(form,pinHost,gps,anchor,false);
-  };return b;
- }
- actions.append(manualButton('Use GPS at this address',true),manualButton('Choose location on map',false));
- manual.append(hint,actions,status);box.insertAdjacentElement('afterend',manual);
- const updateManual=()=>{manual.hidden=!validDeliveryText(field.value)};
- field.addEventListener('input',updateManual);updateManual();
+ mountDeliveryAreaEstimator(form,field,box);
  field.setAttribute('role','combobox');field.setAttribute('aria-autocomplete','list');field.setAttribute('aria-controls',box.id);field.setAttribute('aria-expanded','false');
  let timer=0,revision=0,active=-1,rows=[],selecting=false,selectionId=0;
  function hide(){clearTimeout(timer);revision++;rows=[];active=-1;box.replaceChildren();box.hidden=true;field.setAttribute('aria-expanded','false');field.removeAttribute('aria-activedescendant')}
@@ -507,7 +551,7 @@ function mountAutocomplete(form,field,pinHost){
     box.replaceChildren();const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='This address is outside the selected sellers’ delivery area.';box.append(note);box.hidden=false;return;
    }
    if(row.seller){openPin(form,pinHost,false,row.point,true);return}
-   if(row.reference){openPin(form,pinHost,false,row.point,false);return}
+   if(row.reference)return;
    const match=token?await googleAddress(address,token,row.id):null;
    if(selected!==selectionId||!form.isConnected||field.value.trim()!==address)return;
    if(match&&withinDeliveryAreas({lat:Number(match.lat),lng:Number(match.lng)},areas)&&installMatch(form,address,match))return;
@@ -527,7 +571,7 @@ function mountAutocomplete(form,field,pinHost){
    option.addEventListener('pointerdown',e=>e.preventDefault());option.onclick=()=>void select(row);box.append(option);
   });
   box.hidden=!rows.length;field.setAttribute('aria-expanded',String(!!rows.length));
-  if(!rows.length&&finished){const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='No map match? Keep the address you typed and confirm its location using GPS or the map below.';box.append(note);box.hidden=false}
+  if(!rows.length&&finished){const note=document.createElement('div');note.className='dbestAddressSearchNote';note.textContent='No exact map match. Choose a village or town estimate below.';box.append(note);box.hidden=false}
  }
  field.addEventListener('input',()=>{
   hide();if(selecting)return;
@@ -537,13 +581,13 @@ function mountAutocomplete(form,field,pinHost){
    try{
     const areas=await deliverySearchAreas(form);
     if(id!==revision||!form.isConnected||field.value.trim()!==query)return;
-    const local=[...savedAddressPredictions(form,query),...sellerAddressPredictions(query,areas)];
+    const local=savedAddressPredictions(form,query);
     render(local.slice(0,5),false);
     const alive=()=>id===revision&&form.isConnected&&document.activeElement===field&&field.value.trim()===query;
     let nearby=[],places=[];
     const update=finished=>{if(alive())render([...local,...nearby,...places].slice(0,5),finished)};
     await Promise.all([
-     localAddressPredictions(form,query,areas).then(v=>{nearby=v;update(false)}).catch(()=>{}),
+     Promise.resolve(),
      googleDeliveryPredictions(query,areas).then(v=>{places=v;update(false)}).catch(()=>{})
     ]);
     update(true);
@@ -564,7 +608,7 @@ function mountCheckout(host){
  const form=host.closest('form'),field=form?.querySelector('textarea[name="address"]');if(!form||!field)return;
  mountSavedAddresses(form,field);
  const p=document.createElement('div');p.dataset.dbestDeliveryPicker='1';p.className='dbestDeliveryPicker';
- p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Distance is calculated from the delivery address. If the landmark is not found, use your phone location when you are there, or set a pin.</small><div class="dbestAddressActions"><button type="button" data-search>Recalculate address</button><button type="button" data-gps>Use my location</button><button type="button" data-map>Set delivery pin</button></div><div data-results role="status"></div><div data-pin></div>';
+ p.innerHTML='<b>Delivery distance</b><div data-current class="dbestAddressCurrent"></div><small>Choose a village or town estimate above if the address is not on the map. Map tools are optional.</small><div class="dbestAddressActions"><button type="button" data-search>Check exact address</button></div><details><summary>Optional map tools</summary><div class="dbestAddressActions"><button type="button" data-gps>Use my location</button><button type="button" data-map>Set delivery pin</button></div></details><div data-results role="status"></div><div data-pin></div>';
  host.appendChild(p);field.maxLength=220;
  const loc=saved()||current();if(!field.value.trim()&&loc.source==='delivery_address')field.value=loc.addressText||loc.label||'';
  const state=p.querySelector('[data-current]'),out=p.querySelector('[data-results]'),button=p.querySelector('[data-search]');
@@ -575,7 +619,7 @@ function mountCheckout(host){
   delete form.dataset.quoteTotal;delete form.dataset.quoteError;form.dataset.quoteSeq=String((Number(form.dataset.quoteSeq)||0)+1);
   autoRequests.delete(form);out.replaceChildren();p.querySelector('[data-pin]').replaceChildren();show();
  });
- field.addEventListener('blur',()=>{if(!form.dataset.pinEditing&&!form.dataset.addressSelecting)void autoConfirm(form)});
+
  button.onclick=()=>autoConfirm(form,true);
  const pinHost=p.querySelector('[data-pin]');mountAutocomplete(form,field,pinHost);p.querySelector('[data-gps]').onclick=()=>{openPin(form,pinHost,true);show()};p.querySelector('[data-map]').onclick=()=>{openPin(form,pinHost,false);show()};
  form.addEventListener('dbest:pin-closed',show);
@@ -605,7 +649,7 @@ function mountCheckout(host){
 function start(){
  if(!document.getElementById('dbestAddressPickerStyle')){
   const st=document.createElement('style');st.id='dbestAddressPickerStyle';st.textContent=
-   '.dbestPinSearch{display:flex;gap:6px;flex-wrap:wrap}.dbestPinSearch input{flex:1;min-width:130px;padding:8px;border:1px solid #c9d8ef;border-radius:8px}.dbestPinSearch button{padding:8px;border:1px solid #c9d8ef;border-radius:8px;background:#eef4ff;color:#174ca5}.dbestManualAddress[hidden]{display:none!important}.dbestManualAddress{display:grid;gap:8px;padding:10px;margin:6px 0;border:1px solid #c9d8ef;border-radius:10px;color:#52647d;font:500 14px/1.4 system-ui}.dbestAddressSearchNote{padding:10px;color:#52647d;font:500 13px/1.4 system-ui}.dbestAddressSuggestions[hidden]{display:none!important}.dbestAddressSuggestions{display:grid;position:relative;z-index:5;border:1px solid #c9d8ef;border-radius:10px;background:white;overflow:hidden;margin:4px 0}.dbestAddressSuggestions button{display:block;text-align:left;border:0;border-bottom:1px solid #e0e7f0;padding:12px;background:white;color:#172b48;font:500 14px/1.4 system-ui;white-space:normal}.dbestAddressSuggestions button[aria-selected=true]{background:#e8f0ff}.dbestPinPanel{display:grid;gap:10px;margin-top:8px;min-width:0}.dbestPinMap{height:280px;min-height:240px;border-radius:12px;overflow:hidden;isolation:isolate;background:#e8eef6}.dbestPinMarker{font-size:27px;line-height:36px;text-align:center}.dbestPinPanel details input{width:100%;margin:5px 0}.dbestPinMatches{display:grid;gap:5px}.dbestSavedAddresses{display:grid;gap:8px;margin:10px 0;color:#172b48}.dbestSavedAddressActions,.dbestSavedAddressRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dbestSavedAddresses button,.dbestSavedAddresses select{font:600 14px/1.35 system-ui;border:1px solid #c9d8ef;border-radius:10px;padding:9px 11px;background:#eef4ff;color:#174ca5}.dbestSavedAddressUse{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.dbestSavedAddressStatus{font-size:13px;color:#52647d}.dbestDeliveryPicker{border:1px solid #dce4f1;border-radius:14px;padding:14px;margin:10px 0;background:#fff;color:#172b48;display:grid;gap:9px}.dbestDeliveryPicker label{display:grid;gap:5px;font-weight:600}.dbestDeliveryPicker input{width:100%!important;min-width:0;height:44px;padding:8px 12px;border:1px solid #cbd6e6;border-radius:10px}.dbestAddressCurrent,.dbestDeliveryPicker small{color:#52647d;font-size:13px;overflow-wrap:anywhere}.dbestAddressActions{display:flex;gap:8px;flex-wrap:wrap}.dbestAddressActions button,.dbestAddressResult{border:1px solid #c9d8ef;background:#eef4ff;color:#174ca5;border-radius:10px;padding:9px 12px;font-weight:650}.dbestAddressResult{display:block;width:100%;text-align:left;margin-top:5px;overflow-wrap:anywhere}#dbestOfferCheckout input[type=radio],#dbestOfferCheckout input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0 8px 0 0!important;vertical-align:middle;accent-color:#1761ff}#dbestOfferCheckout fieldset label{display:flex!important;align-items:center;gap:4px}';
+   '.dbestManualAddress input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #c9d8ef;border-radius:8px;font:inherit}.dbestManualAddress>button{padding:10px;border:0;border-radius:9px;background:#175cff;color:white;font-weight:650}.dbestPinSearch{display:flex;gap:6px;flex-wrap:wrap}.dbestPinSearch input{flex:1;min-width:130px;padding:8px;border:1px solid #c9d8ef;border-radius:8px}.dbestPinSearch button{padding:8px;border:1px solid #c9d8ef;border-radius:8px;background:#eef4ff;color:#174ca5}.dbestManualAddress[hidden]{display:none!important}.dbestManualAddress{display:grid;gap:8px;padding:10px;margin:6px 0;border:1px solid #c9d8ef;border-radius:10px;color:#52647d;font:500 14px/1.4 system-ui}.dbestAddressSearchNote{padding:10px;color:#52647d;font:500 13px/1.4 system-ui}.dbestAddressSuggestions[hidden]{display:none!important}.dbestAddressSuggestions{display:grid;position:relative;z-index:5;border:1px solid #c9d8ef;border-radius:10px;background:white;overflow:hidden;margin:4px 0}.dbestAddressSuggestions button{display:block;text-align:left;border:0;border-bottom:1px solid #e0e7f0;padding:12px;background:white;color:#172b48;font:500 14px/1.4 system-ui;white-space:normal}.dbestAddressSuggestions button[aria-selected=true]{background:#e8f0ff}.dbestPinPanel{display:grid;gap:10px;margin-top:8px;min-width:0}.dbestPinMap{height:280px;min-height:240px;border-radius:12px;overflow:hidden;isolation:isolate;background:#e8eef6}.dbestPinMarker{font-size:27px;line-height:36px;text-align:center}.dbestPinPanel details input{width:100%;margin:5px 0}.dbestPinMatches{display:grid;gap:5px}.dbestSavedAddresses{display:grid;gap:8px;margin:10px 0;color:#172b48}.dbestSavedAddressActions,.dbestSavedAddressRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dbestSavedAddresses button,.dbestSavedAddresses select{font:600 14px/1.35 system-ui;border:1px solid #c9d8ef;border-radius:10px;padding:9px 11px;background:#eef4ff;color:#174ca5}.dbestSavedAddressUse{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.dbestSavedAddressStatus{font-size:13px;color:#52647d}.dbestDeliveryPicker{border:1px solid #dce4f1;border-radius:14px;padding:14px;margin:10px 0;background:#fff;color:#172b48;display:grid;gap:9px}.dbestDeliveryPicker label{display:grid;gap:5px;font-weight:600}.dbestDeliveryPicker input{width:100%!important;min-width:0;height:44px;padding:8px 12px;border:1px solid #cbd6e6;border-radius:10px}.dbestAddressCurrent,.dbestDeliveryPicker small{color:#52647d;font-size:13px;overflow-wrap:anywhere}.dbestAddressActions{display:flex;gap:8px;flex-wrap:wrap}.dbestAddressActions button,.dbestAddressResult{border:1px solid #c9d8ef;background:#eef4ff;color:#174ca5;border-radius:10px;padding:9px 12px;font-weight:650}.dbestAddressResult{display:block;width:100%;text-align:left;margin-top:5px;overflow-wrap:anywhere}#dbestOfferCheckout input[type=radio],#dbestOfferCheckout input[type=checkbox]{width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0 8px 0 0!important;vertical-align:middle;accent-color:#1761ff}#dbestOfferCheckout fieldset label{display:flex!important;align-items:center;gap:4px}';
   document.head.appendChild(st);
  }
  let queued=false;const scan=()=>{queued=false;mount(document.getElementById('dbestBrowseDeliveryAddress'));mountCheckout(document.getElementById('dbestCheckoutDeliveryAddress'))};

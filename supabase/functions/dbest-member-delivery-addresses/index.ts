@@ -8,7 +8,7 @@ const enc=new TextEncoder();
 function b64url(bytes:Uint8Array){let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function unb64url(s:string){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}
 function keyFor(secret:string){return crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])}
-function validPoint(lat:any,lng:any,precision:any){return typeof lat==='number'&&typeof lng==='number'&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=85&&Math.abs(lng)<=180&&!(lat===0&&lng===0)&&['pin','geocoded','address'].includes(precision)}
+function validPoint(lat:any,lng:any,precision:any){return typeof lat==='number'&&typeof lng==='number'&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=85&&Math.abs(lng)<=180&&!(lat===0&&lng===0)&&['pin','geocoded','address','area'].includes(precision)}
 async function verifyProof(secret:string,proof:string,member:string,address:string){
  try{const [p,s,...extra]=proof.split('.');if(!p||!s||extra.length)return null;
  if(!await crypto.subtle.verify('HMAC',await keyFor(secret),unb64url(s),enc.encode('dbest-delivery-v1|'+p)))return null;
@@ -20,7 +20,7 @@ async function verifyProof(secret:string,proof:string,member:string,address:stri
 async function freshProof(secret:string,member:string,address:string,lat:number,lng:number,precision:string){
  const exp=Date.now()+3600000,p=b64url(enc.encode(JSON.stringify({member,hash:await sha(address),lat,lng,precision,exp})));
  const sig=await crypto.subtle.sign('HMAC',await keyFor(secret),enc.encode('dbest-delivery-v1|'+p));
- return {proof:p+'.'+b64url(new Uint8Array(sig)),lat,lng,precision,expiresAt:exp,label:precision==='pin'?'Confirmed delivery pin':address};
+ return {proof:p+'.'+b64url(new Uint8Array(sig)),lat,lng,precision,expiresAt:exp,label:precision==='pin'?'Confirmed delivery pin':precision==='area'?'Saved locality estimate':address};
 }
 
 const fields='id,label,address_text,updated_at';

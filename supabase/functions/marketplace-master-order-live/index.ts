@@ -52,6 +52,15 @@ async function loadVendorMasterOffer(sb:any,vendorId:string,sku:string){
 }
 function radiusFor(type:string,cfg:any){type=normalizeType(type);if(type==='digital')return null;const field:Record<string,string>={grocery:'grocery_km',restaurant:'restaurant_km',medicine:'medicine_km',electronics:'electronics_km'};const n=Number(cfg?.[field[type]]??(field[type]?15:(cfg?.other_physical_km??cfg?.default_physical_km??40)));return Number.isFinite(n)&&n>0?n:(field[type]?15:40)}
 
+// Only locality features can be used for an explicitly confirmed area estimate.
+function localityCandidateMatches(x:any,target:string,context:string){
+ const norm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const kind=String(x.kind||'').toLowerCase(),first=norm(String(x.label||'').split(',')[0]),wanted=norm(target);
+ const allowed=/^place:(village|hamlet|suburb|neighbourhood|neighborhood|quarter|locality|town|city|postcode)$/.test(kind)||/^boundary:(postal_code|administrative)$/.test(kind);
+ const all=' '+norm(String(x.label||'')+' '+String(x.detail||''))+' ',ctx=norm(context).split(' ').filter(w=>w.length>=3&&!/^[0-9]+$/.test(w));
+ return allowed&&!!wanted&&first===wanted&&ctx.every(w=>all.includes(' '+w+' '))&&finite(x.lat)&&finite(x.lon)&&Math.abs(Number(x.lat))<=85&&Math.abs(Number(x.lon))<=180;
+}
+
 Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors});
  if(req.method!=='POST')return json({error:'method_not_allowed'},405);
@@ -102,6 +111,43 @@ Deno.serve(async(req:Request)=>{
     }
    }
    return json({ok:true,areas,suggestions});
+  }
+  if(action==='find_delivery_locality'||action==='confirm_delivery_locality'){
+   const address=String(b.address||'').trim();
+   if(address.length<4||address.length>220||!/[\p{L}\p{N}]/u.test(address))return json({error:'invalid_delivery_address'},400);
+   if(action==='confirm_delivery_locality'){
+    if(b.confirmed!==true)return json({error:'locality_confirmation_required'},400);
+    const selected=await verifyAddress(service+'|locality-selection-v1',String(b.selection||''),memberId,address);
+    if(!selected||selected.purpose!=='delivery_locality_candidate'||selected.precision!=='area')return json({error:'invalid_locality_selection'},400);
+    const exp=Date.now()+3600000,label=String(selected.label||'Locality estimate').slice(0,220);
+    const proof=await signAddress(service,{member:memberId,hash:await sha(address),lat:selected.lat,lng:selected.lng,precision:'area',label,areaKind:selected.areaKind,exp});
+    return json({ok:true,proof,lat:selected.lat,lng:selected.lng,precision:'area',label,expiresAt:exp});
+   }
+   const locality=String(b.locality||'').trim(),context=String(b.context||'').trim();
+   if(locality.length<3||locality.length>80||context.length>100||!/[\p{L}\p{N}]/u.test(locality))return json({error:'invalid_locality'},400);
+   const norm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+   const find=async(target:string,ctx:string,level:string)=>{
+    try{
+     const q=[target,ctx,'India'].filter(Boolean).join(', ');
+     const response=await fetch(url+'/functions/v1/location-search-live',{method:'POST',headers:{'Content-Type':'application/json',apikey:service},body:JSON.stringify({q,nearby:false}),signal:AbortSignal.timeout(15000)});
+     if(!response.ok)return [];
+     const data:any=await response.json(),rows=(Array.isArray(data.results)?data.results:[]).filter((x:any)=>localityCandidateMatches(x,target,ctx));
+     return rows.map((x:any)=>({...x,level}));
+    }catch(_){return []}
+   };
+   let rows=await find(locality,context,'locality');
+   if(!rows.length&&context){
+    const broader=context.replace(/\b[1-9]\d{5}\b/g,'').replace(/[,\s]+$/g,'').trim()||((context.match(/\b[1-9]\d{5}\b/)||[])[0]||'');
+    if(broader&&norm(broader)!==norm(locality))rows=await find(broader,'','town_or_postal_area');
+   }
+   const seen=new Set<string>(),candidates:any[]=[];
+   for(const x of rows){
+    const lat=Number(x.lat),lng=Number(x.lon),key=lat.toFixed(3)+','+lng.toFixed(3);if(seen.has(key))continue;seen.add(key);
+    const label=[String(x.label||''),String(x.detail||'')].filter(Boolean).join(' · ').slice(0,220),areaKind=String(x.kind||'');
+    const selection=await signAddress(service+'|locality-selection-v1',{member:memberId,hash:await sha(address),lat,lng,precision:'area',purpose:'delivery_locality_candidate',label,areaKind,exp:Date.now()+600000});
+    candidates.push({label,lat,lng,areaKind,level:x.level,selection});if(candidates.length===5)break;
+   }
+   return json({ok:true,candidates});
   }
   if(action==='confirm_pinned_delivery_address'||action==='resolve_geocoded_delivery_address'){
    const address=String(b.address||'').trim(),lat=Number(b.lat),lng=Number(b.lng);
@@ -165,11 +211,12 @@ Deno.serve(async(req:Request)=>{
   if(action==='create'||action==='quote'){
    const parentTxId=String(b.parentTxId||'').trim(),name=String(b.customerName||'').trim(),mobile=digits(b.customerMobile),email=String(b.customerEmail||'').trim().toLowerCase(),address=String(b.deliveryAddress||'').trim(),groups=Array.isArray(b.groups)?b.groups:[],trackingToken=String(b.trackingToken||'').trim();
    if(!groups.length||(action!=='quote'&&(parentTxId.length<2||name.length<2||mobile.length<10||trackingToken.length<32)))return json({error:'invalid_master_order'},400);
+   let deliveryLocationPrecision='address',deliveryLocationLabel='';
    const needsAddressProof=groups.some((g:any)=>(Array.isArray(g.items)?g.items:[]).some((i:any)=>!!i.sku)&&normalizeType(g.marketType)!=='digital');
    if(needsAddressProof){
     const verified=await verifyAddress(service,String(b.deliveryAddressProof||''),memberId,address);
     if(!verified)return json({error:'delivery_address_confirmation_required'},400);
-    b.dropLat=verified.lat;b.dropLng=verified.lng;
+    b.dropLat=verified.lat;b.dropLng=verified.lng;deliveryLocationPrecision=String(verified.precision||'address');deliveryLocationLabel=String(verified.label||'');
    }
    const {data:existing}=action==='quote'?{data:null}:await sb.from('marketplace_master_orders_live').select('*').eq('parent_tx_id',parentTxId).eq('customer_member_id',memberId).maybeSingle();if(existing){
     if(existing.customer_token_hash!==await sha(trackingToken))return json({error:'order_reference_mismatch'},409);
@@ -194,9 +241,9 @@ Deno.serve(async(req:Request)=>{
    masterSubtotal=roundMoney(masterSubtotal);masterDelivery=roundMoney(masterDelivery);masterTax=roundMoney(masterTax);const masterTotal=roundMoney(masterSubtotal+masterDelivery+masterTax);if(action==='quote')return json({ok:true,deliveryDistances:prepared.filter(x=>x.type!=='digital').map(x=>({vendorId:String(x.v.id),marketType:x.type,distanceKm:Number(x.distance.toFixed(2))})),pricing:{productSubtotal:masterSubtotal,deliveryFee:masterDelivery,taxAmount:masterTax,total:masterTotal}});const payMethod=String(b.paymentMethod||'Pay after Delivery'),prepaid=/payu|online/i.test(payMethod),masterStatus=prepaid?'Payment Pending':'Awaiting Vendor Confirmation';
    if(b.expectedTotal!=null&&Math.abs(Number(b.expectedTotal)-masterTotal)>0.005)return json({error:'price_changed',pricing:{productSubtotal:masterSubtotal,deliveryFee:masterDelivery,taxAmount:masterTax,total:masterTotal}},409);
    for(const group of prepared){const vendorId=String(group.v.id);for(const item of group.priced){if(!item.sku)continue;const reservationKey=await uuidFromHash(parentTxId+'|'+vendorId+'|'+item.sku);const {data:reservation,error:reserveError}=await sb.rpc('dbest_reserve_checkout_offer',{p_member:memberId,p_key:reservationKey,p_vendor:vendorId,p_sku:item.sku,p_qty:item.qty});if(reserveError)return json({error:String(reserveError.message||'reservation_failed').includes('insufficient_stock')?'insufficient_stock':'offer_reservation_failed',vendorId,sku:item.sku},409);if(reservation?.status!=='reserved'&&reservation?.status!=='confirmed')return json({error:'offer_reservation_expired_start_new_checkout',vendorId,sku:item.sku},409);item.reservationKey=reservationKey;item.offerOrderId=reservation?.orderId||null;reservationKeys.push(reservationKey)}}
-   const masterRow:any={id:masterId,parent_tx_id:parentTxId,customer_member_id:memberId,customer_name:name,customer_mobile:mobile,customer_email:email||null,delivery_address:physical?address:null,drop_lat:physical?Number(b.dropLat):null,drop_lng:physical?Number(b.dropLng):null,product_subtotal:masterSubtotal,delivery_fee:masterDelivery,tax_amount:masterTax,total_amount:masterTotal,payment_method:payMethod,payment_status:prepaid?'Pending':'Pay after Delivery',status:masterStatus,child_order_count:prepared.length,customer_token_hash:tokenHash,order_summary:{invoiceRecipient:recipient,categories:[...new Set(prepared.map(x=>x.type))],vendorCount:prepared.length,deliveryMode:'separate-per-vendor',smartBatchingEligible:true,reservationKeys},created_at:now,updated_at:now};
+   const masterRow:any={id:masterId,parent_tx_id:parentTxId,customer_member_id:memberId,customer_name:name,customer_mobile:mobile,customer_email:email||null,delivery_address:physical?address:null,drop_lat:physical?Number(b.dropLat):null,drop_lng:physical?Number(b.dropLng):null,product_subtotal:masterSubtotal,delivery_fee:masterDelivery,tax_amount:masterTax,total_amount:masterTotal,payment_method:payMethod,payment_status:prepaid?'Pending':'Pay after Delivery',status:masterStatus,child_order_count:prepared.length,customer_token_hash:tokenHash,order_summary:{invoiceRecipient:recipient,deliveryLocationPrecision,deliveryLocationLabel,requiresAreaReview:deliveryLocationPrecision==='area',categories:[...new Set(prepared.map(x=>x.type))],vendorCount:prepared.length,deliveryMode:'separate-per-vendor',smartBatchingEligible:true,reservationKeys},created_at:now,updated_at:now};
    const {error:me}=await sb.from('marketplace_master_orders_live').insert(masterRow);if(me)throw me;
-   const childRows=prepared.map((x:any)=>({id:x.orderId,parent_tx_id:parentTxId,master_order_id:masterId,delivery_group_id:x.groupId,child_sequence:x.seq,vendor_id:x.v.id,market_type:x.type,customer_member_id:memberId,customer_name:name,customer_mobile:mobile,customer_email:email||null,delivery_address:x.type==='digital'?'Digital delivery':address,drop_lat:x.type==='digital'?null:Number(b.dropLat),drop_lng:x.type==='digital'?null:Number(b.dropLng),pickup_lat:finite(x.v.lat)?Number(x.v.lat):null,pickup_lng:finite(x.v.lng)?Number(x.v.lng):null,items:x.priced,order_value:x.total,collect_amount:x.total,payment_method:payMethod,payment_status:prepaid?'Pending':'Pending',status:prepaid?'Payment Pending':'Order Placed',vendor_status:prepaid?'Payment Pending':'New Order',customer_token_hash:tokenHash,delivery_distance_km:x.type==='digital'?0:Number(x.distance.toFixed(2)),delivery_fee:x.delivery.fee,delivery_rule:{marketType:x.type,freeKm:x.delivery.freeKm,freeThreshold:x.delivery.threshold,ratePerKm:x.delivery.rate,qualifiedForFreeZone:x.delivery.qualifies,chargeableKm:x.delivery.chargeableKm,distanceMethod:'haversine_estimate',serverCalculated:true,serviceRadiusKm:x.serviceRadius??null,masterOrderId:masterId},created_at:now,updated_at:now}));
+   const childRows=prepared.map((x:any)=>({id:x.orderId,parent_tx_id:parentTxId,master_order_id:masterId,delivery_group_id:x.groupId,child_sequence:x.seq,vendor_id:x.v.id,market_type:x.type,customer_member_id:memberId,customer_name:name,customer_mobile:mobile,customer_email:email||null,delivery_address:x.type==='digital'?'Digital delivery':address,drop_lat:x.type==='digital'?null:Number(b.dropLat),drop_lng:x.type==='digital'?null:Number(b.dropLng),pickup_lat:finite(x.v.lat)?Number(x.v.lat):null,pickup_lng:finite(x.v.lng)?Number(x.v.lng):null,items:x.priced,order_value:x.total,collect_amount:x.total,payment_method:payMethod,payment_status:prepaid?'Pending':'Pending',status:prepaid?'Payment Pending':'Order Placed',vendor_status:prepaid?'Payment Pending':'New Order',customer_token_hash:tokenHash,delivery_distance_km:x.type==='digital'?0:Number(x.distance.toFixed(2)),delivery_fee:x.delivery.fee,delivery_rule:{marketType:x.type,freeKm:x.delivery.freeKm,freeThreshold:x.delivery.threshold,ratePerKm:x.delivery.rate,qualifiedForFreeZone:x.delivery.qualifies,chargeableKm:x.delivery.chargeableKm,distanceMethod:'haversine_estimate',deliveryLocationPrecision,deliveryLocationLabel,requiresAreaReview:deliveryLocationPrecision==='area',serverCalculated:true,serviceRadiusKm:x.serviceRadius??null,masterOrderId:masterId},created_at:now,updated_at:now}));
    const {error:ie}=await sb.from('marketplace_orders_live').insert(childRows);if(ie){await sb.from('marketplace_master_orders_live').delete().eq('id',masterId);throw ie}
    if(!prepaid&&reservationKeys.length){const {error:confirmError}=await sb.rpc('dbest_confirm_delivery_offer_reservations',{p_member:memberId,p_master:masterId,p_keys:reservationKeys});if(confirmError){await sb.from('marketplace_orders_live').delete().eq('master_order_id',masterId);await sb.from('marketplace_master_orders_live').delete().eq('id',masterId);throw confirmError;}}
    const dg=prepared.filter((x:any)=>x.groupId).map((x:any)=>({id:x.groupId,master_order_id:masterId,mode:'separate',status:prepaid?'Payment Pending':'Waiting for Vendor',child_order_ids:[x.orderId],pickup_count:1,delivery_fee:x.delivery.fee,estimated_route_km:Number(x.distance.toFixed(2)),route_meta:{vendorId:x.v.id,vendorName:x.v.name,marketType:x.type,phase:1,separateDispatch:true},created_at:now,updated_at:now}));if(dg.length){const {error:de}=await sb.from('marketplace_delivery_groups_live').insert(dg);if(de)console.error('delivery group insert',de)}
