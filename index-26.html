@@ -2252,7 +2252,66 @@ window.DBEST_RUNTIME_CONFIG = Object.freeze({
 .productImage .dbestProductImageFallback{height:100%;display:grid;place-items:center;color:#69788d;font-size:12px;background:#f2f5fa}
 .dbestSellerPicker{margin:6px 0;color:#174b9d;font-size:12px}.dbestSellerPicker summary{cursor:pointer;font-weight:700;padding:5px 0}
 .dbestMasterCard>.dbestProductImageFallback{display:grid;place-items:center;height:115px;background:#f2f5fa;color:#69788d;font-size:12px}
-</style></head><body><div id="dbestHomeGate" role="status" aria-live="polite"><strong>DBest</strong><span id="dbestHomeGateText">Loading your services…</span><button id="dbestHomeRetry" type="button" hidden>Retry</button></div>
+</style><style id="dbest-home-carousel-display-v1">
+/* Home highlights only */
+.dbh-home-ready .dbh-feature {
+  min-height:clamp(320px,29vw,440px)!important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.05fr)!important;
+  align-items:stretch!important;
+}
+.dbh-home-ready .dbh-feature .dbh-feature-copy {
+  width:auto!important;padding:clamp(24px,3vw,46px)!important;
+  display:flex!important;flex-direction:column;justify-content:center;gap:14px;
+}
+.dbh-home-ready .dbh-feature .dbh-art {
+  position:relative!important;inset:auto!important;align-self:stretch!important;
+  width:100%!important;height:100%!important;min-height:0!important;max-height:none!important;
+  aspect-ratio:auto!important;opacity:1!important;border-radius:14px;overflow:hidden;
+}
+.dbh-home-ready .dbh-feature .dbh-art .dbh-frame img {
+  width:100%!important;height:100%!important;object-fit:cover!important;
+  object-position:center!important;mask-image:none!important;
+}
+.dbh-home-ready .dbh-feature h1 {
+  font-size:clamp(30px,3.4vw,54px)!important;line-height:1.08!important;
+  margin:8px 0!important;overflow-wrap:break-word;
+}
+.dbh-home-ready .dbh-feature .dbh-desc {
+  font-size:clamp(15px,1.5vw,21px)!important;line-height:1.45!important;
+}
+.dbh-home-ready .dbh-feature .dbh-story-step {font-size:clamp(10px,1vw,14px)!important}
+.dbh-home-ready .dbh-feature .dbh-feature-actions {margin-top:6px!important;gap:10px!important}
+.dbh-home-ready .dbh-feature .dbh-cta {font-size:14px!important;min-height:40px!important;padding:9px 15px!important}
+@media(max-width:850px) {
+ .dbh-home-ready .dbh-feature {
+   display:grid!important;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr)!important;
+   grid-template-areas:"badges badges" "message art" "actions actions"!important;
+   grid-template-rows:auto 1fr auto;min-height:clamp(350px,88vw,480px)!important;
+   padding:clamp(14px,3vw,24px)!important;gap:12px!important;align-items:center!important;
+ }
+ .dbh-home-ready .dbh-feature .dbh-feature-copy {display:contents!important}
+ .dbh-home-ready .dbh-feature .dbh-feature-badges {grid-area:badges;gap:7px!important;align-self:start}
+ .dbh-home-ready .dbh-feature .dbh-message {grid-area:message;min-width:0}
+ .dbh-home-ready .dbh-feature .dbh-art {
+   grid-area:art;align-self:center!important;height:clamp(150px,42vw,250px)!important;
+ }
+ .dbh-home-ready .dbh-feature h1 {font-size:clamp(24px,7vw,42px)!important;line-height:1.1!important}
+ .dbh-home-ready .dbh-feature .dbh-desc {font-size:clamp(14px,3.6vw,18px)!important;line-height:1.4!important}
+ .dbh-home-ready .dbh-feature .dbh-story-step {font-size:clamp(10px,2.7vw,13px)!important}
+ .dbh-home-ready .dbh-feature .dbh-feature-actions {grid-area:actions;align-self:end;margin:0!important}
+ .dbh-home-ready .dbh-feature .dbh-controls {gap:3px!important;flex-wrap:wrap}
+ .dbh-home-ready .dbh-feature .dbh-controls .dbh-prev,
+ .dbh-home-ready .dbh-feature .dbh-controls .dbh-next,
+ .dbh-home-ready .dbh-feature .dbh-controls .dbh-pause {width:30px!important;height:34px!important;padding:0!important}
+ .dbh-home-ready .dbh-feature .dbh-brand,
+ .dbh-home-ready .dbh-feature .dbh-deals-stamp {font-size:10px!important}
+}
+@media(max-width:360px) {
+ .dbh-home-ready .dbh-feature {padding:12px!important;gap:8px!important}
+ .dbh-home-ready .dbh-feature h1 {font-size:23px!important}
+}
+</style>
+</head><body><div id="dbestHomeGate" role="status" aria-live="polite"><strong>DBest</strong><span id="dbestHomeGateText">Loading your services…</span><button id="dbestHomeRetry" type="button" hidden>Retry</button></div>
 <div class="top"><div class="w">📍 Chakradharpur, Jharkhand • <span id="secure">Secure DBest Platform</span></div></div>
 <div id="greetingBar" class="greeting"><div class="w"><span id="greetingText"></span></div></div>
 <div id="memberStrip" class="memberstrip"><div class="w">
