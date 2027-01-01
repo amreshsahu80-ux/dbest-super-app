@@ -1176,6 +1176,13 @@ public class MainActivity extends ComponentActivity {
         addPartnerStories(page);
         space(page, 12);
         addPartnerOffers(page);
+        space(page, 12);
+        // Keep WhatsApp preferences in the scrollable layout, never over role cards.
+        Button whatsapp = button("WhatsApp preferences", Color.WHITE, 0xFF128C7E);
+        whatsapp.setTextSize(13);
+        whatsapp.setContentDescription("Manage WhatsApp notification preferences");
+        whatsapp.setOnClickListener(v -> showPartnerConsent(true));
+        page.addView(whatsapp, new LinearLayout.LayoutParams(-1, dp(48)));
         return scroll;
     }
 
