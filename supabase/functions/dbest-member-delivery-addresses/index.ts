@@ -46,7 +46,7 @@ Deno.serve(async req=>{
   }
   if(body.action==='save'){
    const address=String(body.address||'').trim().replace(/\s+/g,' '),label=String(body.label||'Other').trim();
-   if(address.length<12||address.length>220||address.split(/\s+/).length<3||!['Home','Work','Other'].includes(label))return json({error:'invalid_address'},400);
+   if(address.length<4||address.length>220||!/[\p{L}\p{N}]/u.test(address)||!['Home','Work','Other'].includes(label))return json({error:'invalid_address'},400);
    const hash=await sha(address.normalize('NFKC').toLowerCase());
    const verified=await verifyProof(key,String(body.proof||''),member,String(body.address||'').trim());
    const location=verified?{delivery_lat:verified.lat,delivery_lng:verified.lng,delivery_precision:verified.precision,location_verified_at:new Date().toISOString()}:{};
