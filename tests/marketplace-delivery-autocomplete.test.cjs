@@ -18,6 +18,7 @@ const document={createElement:()=>new Element(),activeElement:null};
 let timers=new Map(),next=0,requests=[],installed=[],opened=[];
 const context={document,window:{DBEST_MEMBER_LIVE:{getToken:()=> 'token'}},Event:class{constructor(type){this.type=type}},
  setTimeout:f=>{timers.set(++next,f);return next},clearTimeout:i=>timers.delete(i),
+ mountDeliveryAreaEstimator:()=>{},
  validDeliveryText:v=>String(v||'').trim().length>=4,
  deliverySearchAreas:async()=>[{lat:22.7,lng:85,radiusKm:15}],
  withinDeliveryAreas:()=>true,
