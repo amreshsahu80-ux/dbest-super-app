@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'..','marketplace-delivery-address-v1.js'),'utf8');
+const start=source.indexOf('function deliveryDistanceKm'),end=source.indexOf('const deliveryAreaCache',start);
+assert.ok(start>=0&&end>start);
+const context={};vm.runInNewContext(source.slice(start,end)+';this.within=withinDeliveryAreas',context);
+const area={lat:22.7,lng:85,radiusKm:15};
+assert.equal(context.within({lat:22.7,lng:85},[area]),true);
+assert.equal(context.within({lat:23,lng:85},[area]),false);
+assert.equal(context.within({lat:22.7,lng:85},[area,{lat:23,lng:85,radiusKm:15}]),false);
+assert.equal(context.within({lat:22.8,lng:85},[{...area,radiusKm:5}]),false);
+assert.equal(context.within({lat:22.9,lng:85},[{...area,radiusKm:30}]),false);
+assert.equal(context.within({lat:22.7,lng:85},[]),false);
+assert.equal(context.within({lat:NaN,lng:85},[area]),false);
+console.log('Marketplace delivery radius checks passed');
