@@ -75,9 +75,33 @@ Deno.serve(async(req:Request)=>{
    for(const g of physical){
     const v:any=(vendors||[]).find((x:any)=>String(x.id)===String(g.vendorId)),type=normalizeType(g.marketType);
     if(!v||!approvedTypes(v).includes(type)||!finite(v.lat)||!finite(v.lng)||Math.abs(Number(v.lat))>85||Math.abs(Number(v.lng))>180)return json({error:'delivery_area_unavailable'},409);
-    areas.push({lat:Number(v.lat),lng:Number(v.lng),radiusKm:Math.min(15,radiusFor(type,settings?.value||{})??15),sellerId:String(v.id),sellerName:String(v.name||''),address:String(v.address||''),city:String(v.city||''),state:String(v.state||''),pincode:String(v.pincode||'')});
+    areas.push({lat:Number(v.lat),lng:Number(v.lng),radiusKm:Math.min(15,radiusFor(type,settings?.value||{})??15),marketType:type,sellerId:String(v.id),sellerName:String(v.name||''),address:String(v.address||''),city:String(v.city||''),state:String(v.state||''),pincode:String(v.pincode||'')});
    }
-   return json({ok:true,areas});
+   let suggestions:any[]=[];
+   const query=String(b.query||'').trim().slice(0,160);
+   if(query.length>=4){
+    const words=(s:string)=>s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+    const ignored=new Set(['near','ward','road','street','house','flat','india','mandir','the','post','office']);
+    const terms=[...new Set(words(query).filter(w=>w.length>=4&&!/^\d+$/.test(w)&&!ignored.has(w)))].slice(0,6);
+    const needles=[...terms].sort((a,c)=>c.length-a.length).slice(0,2);
+    if(needles.length){
+     const anchor=areas.reduce((a,c)=>a.radiusKm<=c.radiusKm?a:c),dy=anchor.radiusKm/6371*180/Math.PI,dx=dy/Math.cos(anchor.lat*Math.PI/180);
+     const searches=await Promise.all(needles.flatMap(term=>['address','city','name'].map(field=>
+      sb.from('marketplace_vendors_live').select('id,name,address,city,state,pincode,lat,lng')
+       .eq('owner_approval','Approved').eq('active',true).eq('operational_hold',false)
+       .in('agreement_status',['Fully Signed','Owner Override Approved'])
+       .gte('lat',anchor.lat-dy).lte('lat',anchor.lat+dy).gte('lng',anchor.lng-dx).lte('lng',anchor.lng+dx)
+       .ilike(field,'%'+term+'%').limit(40))));
+     const unique=new Map<string,any>();
+     for(const result of searches)for(const v of result.data||[])unique.set(String(v.id),v);
+     suggestions=[...unique.values()].filter(v=>finite(v.lat)&&finite(v.lng)&&!!v.address&&
+       areas.every(a=>hav(a.lat,a.lng,Number(v.lat),Number(v.lng))<=a.radiusKm+1e-9))
+      .map(v=>{const text=words([v.name,v.address,v.city,v.pincode].join(' '));const score=terms.filter(t=>text.some(w=>w===t||w.startsWith(t))).length;return {...v,score}})
+      .filter(v=>v.score>0).sort((a,c)=>c.score-a.score||String(a.name).localeCompare(String(c.name))).slice(0,5)
+      .map(v=>({name:String(v.name||''),address:String(v.address||''),city:String(v.city||''),pincode:String(v.pincode||''),lat:Number(v.lat),lng:Number(v.lng)}));
+    }
+   }
+   return json({ok:true,areas,suggestions});
   }
   if(action==='confirm_pinned_delivery_address'||action==='resolve_geocoded_delivery_address'){
    const address=String(b.address||'').trim(),lat=Number(b.lat),lng=Number(b.lng);
