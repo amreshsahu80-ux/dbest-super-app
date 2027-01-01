@@ -6,7 +6,7 @@ const gradle=fs.readFileSync('android-app/app/build.gradle','utf8');
 test('Partner uses the Visual Hub landing and bundled art',()=>{
   for(const label of ['Partner Hub','Partner Success Stories','Partner Offers & Updates'])
     assert.ok(java.includes(label),label);
-  for(const name of ['hub_store','hub_ride','hub_service','spot_vendor','spot_vaahak','spot_service','hub_bell'])
+  for(const name of ['hub_store','hub_ride','hub_service','spot_vendor','spot_vaahak','spot_service'])
     assert.ok(java.includes('R.drawable.'+name),name);
   assert.ok(!java.includes('Your work. Your growth.'));
 });
@@ -27,4 +27,12 @@ test('all three partner story cards are visible in one row',()=>{
   assert.match(java,/cards\.addView\(card, new LinearLayout\.LayoutParams\(0, -2, 1f\)\)/);
   assert.match(java,/setImageResource\(spotlightImages\[i\]\)/);
   assert.match(java,/Illustrative partner journeys/);
+});
+
+test('Partner home alerts reflect native consent and permission state',()=>{
+  const push=fs.readFileSync('android-app/app/src/main/java/com/dbest4u/app/NativePushController.java','utf8');
+  assert.match(java,/nativePush\.bindPartnerHomeAlertButton\(notifications\)/);
+  assert.match(java,/notifications\.setOnClickListener\(v -> \{ if \(nativePush != null\) nativePush\.showSettings\(\); \}\)/);
+  assert.match(push,/boolean enabled\s*=\s*isEnabled\(\)\s*&&\s*permissionGranted\(\)/);
+  assert.match(push,/partnerHomeAlertButton\.setText\(enabled \? "Alerts ON" : "Alerts OFF"\)/);
 });
