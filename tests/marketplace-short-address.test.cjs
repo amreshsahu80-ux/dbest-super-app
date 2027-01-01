@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const src=fs.readFileSync(path.join(__dirname,'..','marketplace-delivery-address-v1.js'),'utf8');
+const start=src.indexOf('function validDeliveryText('),end=src.indexOf('function openPin(',start);
+assert.ok(start>=0&&end>start);
+const ctx={};vm.runInNewContext(src.slice(start,end)+';this.valid=validDeliveryText',ctx);
+for(const address of ['Dandasai','Ward 4','घर १२','Dandasai Near Hanuman Mandir Ward No 4'])assert.equal(ctx.valid(address),true);
+for(const address of ['', '   ', '....','a'.repeat(221)])assert.equal(ctx.valid(address),false);
+console.log('Short and landmark delivery address validation passed');
