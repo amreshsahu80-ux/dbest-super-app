@@ -81,7 +81,7 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==='confirm_pinned_delivery_address'||action==='resolve_geocoded_delivery_address'){
    const address=String(b.address||'').trim(),lat=Number(b.lat),lng=Number(b.lng);
-   if(address.length<12||address.length>220||(action==='confirm_pinned_delivery_address'&&b.confirmed!==true)||b.lat==null||b.lng==null||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>85||Math.abs(lng)>180||(lat===0&&lng===0))return json({error:'invalid_delivery_pin'},400);
+   if(address.length<4||address.length>220||!/[\p{L}\p{N}]/u.test(address)||(action==='confirm_pinned_delivery_address'&&b.confirmed!==true)||b.lat==null||b.lng==null||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>85||Math.abs(lng)>180||(lat===0&&lng===0))return json({error:'invalid_delivery_pin'},400);
    const precision=action==='confirm_pinned_delivery_address'?'pin':'geocoded',exp=Date.now()+60*60*1000,proof=await signAddress(service,{member:memberId,hash:await sha(address),lat,lng,precision,exp});
    return json({ok:true,proof,lat,lng,label:precision==='pin'?'Confirmed delivery pin':String(b.label||'Located delivery address').slice(0,220),expiresAt:exp,precision});
   }
