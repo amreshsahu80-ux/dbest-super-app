@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const src=fs.readFileSync(path.join(__dirname,'..','marketplace-delivery-address-v1.js'),'utf8');
+const start=src.indexOf('function savedAddressPredictions('),end=src.indexOf('const localSuggestionCache',start);
+assert.ok(start>=0&&end>start);
+const context={window:{DBEST_MEMBER_LIVE:{getToken:()=> 'member-a'}}};
+vm.runInNewContext(src.slice(start,end)+';this.predict=savedAddressPredictions',context);
+const form={_dbestSavedDelivery:{token:'member-a',rows:[{id:'1',label:'Home',address_text:'Dandasai Near Hanuman Mandir Ward 4'}]}};
+assert.equal(context.predict(form,'Dandasai Han')[0].addressText,form._dbestSavedDelivery.rows[0].address_text);
+assert.equal(context.predict(form,'Unrelated').length,0);
+context.window.DBEST_MEMBER_LIVE.getToken=()=> 'member-b';
+assert.equal(context.predict(form,'Dandasai').length,0);
+console.log('Saved landmark autocomplete and session isolation passed');

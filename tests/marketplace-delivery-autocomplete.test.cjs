@@ -21,6 +21,7 @@ const context={document,window:{DBEST_MEMBER_LIVE:{getToken:()=> 'token'}},Event
  validDeliveryText:v=>String(v||'').trim().length>=4,
  deliverySearchAreas:async()=>[{lat:22.7,lng:85,radiusKm:15}],
  withinDeliveryAreas:()=>true,
+ savedAddressPredictions:()=>[],localAddressPredictions:async()=>[],
  sellerAddressPredictions:()=>[],
  googleDeliveryPredictions:(q,areas)=>new Promise(resolve=>requests.push({q,resolve})),
  googleAddress:async (q,t,id)=>({proof:'signed',label:q,id}),
