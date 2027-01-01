@@ -1120,12 +1120,12 @@ public class MainActivity extends ComponentActivity {
         logo.setAdjustViewBounds(true);
         logo.setMaxWidth(dp(120));
         brand.addView(logo, new LinearLayout.LayoutParams(0, dp(48), 1));
-        android.widget.ImageButton notifications = new android.widget.ImageButton(this);
-        notifications.setImageResource(R.drawable.hub_bell);
-        notifications.setBackground(rounded(0xFFEAF0FA, 14));
+        Button notifications = button("Alerts", NAVY, 0xFFEAF0FA);
+        notifications.setTextSize(12);
         notifications.setContentDescription("Notification settings");
         notifications.setOnClickListener(v -> { if (nativePush != null) nativePush.showSettings(); });
-        brand.addView(notifications, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        brand.addView(notifications, new LinearLayout.LayoutParams(dp(100), dp(48)));
+        if (nativePush != null) nativePush.bindPartnerHomeAlertButton(notifications);
         spaceWidth(brand, 8);
         Button privacy = button("⋮", NAVY, 0xFFEAF0FA);
         privacy.setTextSize(23);
