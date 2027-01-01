@@ -228,7 +228,7 @@ function patchSearch(){css();
  const search=document.querySelector('.cab6Search');
  if(search&&!search.classList.contains('dbestEntrySheet')){
    search.classList.add('dbestEntrySheet');
-   search.insertAdjacentHTML('afterbegin','<div class="dbestEntryHandle"></div><div class="dbestEntryHeading"><b>Where would you like to go?</b><small>DBest Cab</small></div>');
+   search.insertAdjacentHTML('afterbegin','<div class="dbestEntryHandle" aria-hidden="true"></div>');
 
  }
  const drop=$('cab6DropWrap');
