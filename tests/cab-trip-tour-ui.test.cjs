@@ -35,3 +35,7 @@ test('Destination input is the only entry prompt',()=>{
  assert.doesNotMatch(selected,/Enter Your Destination|Choose pickup, destination and ride preference\.|<b>Book a ride<\/b>/);
  assert.match(selected,/placeholder="Where are you going\?"/);
 });
+
+test('Tour Cab displays compact destination examples',()=>{
+ assert.match(selected,/Goa · Kashmir · Munnar · Darjeeling/);
+});
