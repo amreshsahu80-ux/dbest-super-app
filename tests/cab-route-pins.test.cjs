@@ -28,5 +28,5 @@ test('unselected short Plus Codes cannot be geocoded against the wrong city',asy
 test('selection snapshot is available to the booking UI',()=>{
  assert.match(read('cab-selected-ui-v3.js'),/goCabHome,getSelectedLocations/);
  assert.match(src,/getSelectedLocations\?\.\(\)/);
- assert.match(read('cab-entry-capture-final-v1.js'),/const ASSET_V='20270101-cab-trip-tour-ui-v1'/);
+ assert.match(read('cab-entry-capture-final-v1.js'),/const ASSET_V='20270101-cab-tour-below-v2'/);
 });
