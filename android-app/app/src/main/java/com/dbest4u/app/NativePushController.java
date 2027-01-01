@@ -158,8 +158,21 @@ public final class NativePushController {
                 && androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled();
     }
 
+    private Button partnerHomeAlertButton;
+
+    public void bindPartnerHomeAlertButton(Button control) {
+        partnerHomeAlertButton = control;
+        updateButton();
+    }
+
     private void updateButton() {
         boolean enabled=isEnabled() && permissionGranted();
+        if (partnerHomeAlertButton != null) {
+            partnerHomeAlertButton.setText(enabled ? "Alerts ON" : "Alerts OFF");
+            partnerHomeAlertButton.setContentDescription(enabled
+                ? "Notifications on. Open notification options."
+                : "Notifications off. Open notification options.");
+        }
         button.setText(enabled ? "🔔" : "🔕");
         button.setContentDescription(enabled
                 ? "DBest notifications on. Open notification options."
