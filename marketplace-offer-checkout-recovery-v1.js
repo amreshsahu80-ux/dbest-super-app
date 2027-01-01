@@ -77,8 +77,9 @@ async function refreshQuote(form){
  const p=d.pricing||{},total=Number(p.total);if(!Number.isFinite(total)||total<=0)throw Error('Order total could not be confirmed.');
  form.dataset.quoteTotal=String(total);
  const distances=Array.isArray(d.deliveryDistances)?d.deliveryDistances.filter(x=>Number.isFinite(x.distanceKm)&&x.distanceKm>=0):[];
+ const areaNotice=loc.precision==='area'?'<div class="notice">Area-based estimate. Delivery distance and charges use the selected locality. The seller must confirm serviceability.</div>':'';
  const distanceLine=distances.length?'<div class="orderLine"><span>Estimated distance'+(distances.length>1?' per seller':'')+'</span><b>'+distances.map(x=>Number(x.distanceKm).toLocaleString('en-IN')+' km').join(' · ')+'</b></div>':'';
- box.innerHTML=distanceLine+'<div class="orderLine"><span>Items subtotal</span><b>'+money(p.productSubtotal)+'</b></div><div class="orderLine"><span>Delivery</span><b>'+money(p.deliveryFee)+'</b></div><div class="orderLine"><span>Tax</span><b>'+money(p.taxAmount)+'</b></div><div class="orderLine total"><span>Order total</span><b>'+money(total)+'</b></div>';
+ box.innerHTML=areaNotice+distanceLine+'<div class="orderLine"><span>Items subtotal</span><b>'+money(p.productSubtotal)+'</b></div><div class="orderLine"><span>Delivery</span><b>'+money(p.deliveryFee)+'</b></div><div class="orderLine"><span>Tax</span><b>'+money(p.taxAmount)+'</b></div><div class="orderLine total"><span>Order total</span><b>'+money(total)+'</b></div>';
  if(form.dataset.quoteStatus==='error'){form.querySelector('#dbestOfferCheckoutState')?.remove();delete form.dataset.quoteStatus}
  updateButton(form);return total;
  }catch(e){if(form.isConnected&&form.dataset.quoteSeq===seq){delete form.dataset.quoteTotal;form.dataset.quoteError=friendly(e);form.dataset.quoteStatus='error';status(form,form.dataset.quoteError,true)}return null}
@@ -99,7 +100,7 @@ async function submit(event){
   busy=true;if(btn)btn.disabled=true;
   try{await window.DBEST_DELIVERY_ADDRESS?.autoConfirm?.(form);loc=commerceLocation||{}}catch(_){}
   finally{busy=false;if(btn)btn.disabled=false}
-  if(!locationReady(loc)||!addressMatches(form,loc)){status(form,'Please review the address match shown above or add the street, city and PIN.',true);return false}
+  if(!locationReady(loc)||!addressMatches(form,loc)){status(form,'Choose a village or town estimate above, or enter a more specific address.',true);return false}
  }
  busy=true;if(btn)btn.disabled=true;let pending;
  try{
