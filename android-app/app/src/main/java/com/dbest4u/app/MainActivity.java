@@ -420,9 +420,18 @@ public class MainActivity extends ComponentActivity {
         bar.setBackgroundColor(0xFFF5F7FC);
         Button back = button("‹", NAVY, 0xFFE7EDF8);
         back.setTextSize(24);
-        back.setContentDescription("Return to Partner Home");
-        back.setOnClickListener(v -> showPartnerHome());
-        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        back.setContentDescription("Back");
+        back.setOnClickListener(v -> {
+            if (webView.canGoBack()) webView.goBack();
+            else showPartnerHome();
+        });
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        spaceWidth(bar, 4);
+        Button home = button("Home", NAVY, 0xFFE7EDF8);
+        home.setTextSize(12);
+        home.setContentDescription("Return to Partner Home");
+        home.setOnClickListener(v -> showPartnerHome());
+        bar.addView(home, new LinearLayout.LayoutParams(dp(64), dp(48)));
         spaceWidth(bar, 10);
         TextView title = txt("DBest Partner workspace", 16, NAVY, true);
         title.setSingleLine(true);
@@ -1108,14 +1117,15 @@ public class MainActivity extends ComponentActivity {
         logo.setImageResource(R.drawable.dbest_brand);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setContentDescription("DBest Partner");
-        brand.addView(logo, new LinearLayout.LayoutParams(dp(120), dp(48)));
-        brand.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        android.widget.ImageButton notifications = new android.widget.ImageButton(this);
-        notifications.setImageResource(R.drawable.hub_bell);
-        notifications.setBackground(rounded(0xFFEAF0FA, 14));
+        logo.setAdjustViewBounds(true);
+        logo.setMaxWidth(dp(120));
+        brand.addView(logo, new LinearLayout.LayoutParams(0, dp(48), 1));
+        Button notifications = button("Alerts", NAVY, 0xFFEAF0FA);
+        notifications.setTextSize(12);
         notifications.setContentDescription("Notification settings");
         notifications.setOnClickListener(v -> { if (nativePush != null) nativePush.showSettings(); });
-        brand.addView(notifications, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        brand.addView(notifications, new LinearLayout.LayoutParams(dp(100), dp(48)));
+        if (nativePush != null) nativePush.bindPartnerHomeAlertButton(notifications);
         spaceWidth(brand, 8);
         Button privacy = button("⋮", NAVY, 0xFFEAF0FA);
         privacy.setTextSize(23);
@@ -1123,7 +1133,7 @@ public class MainActivity extends ComponentActivity {
         privacy.setOnClickListener(v -> showAccountSettings());
         brand.addView(privacy, new LinearLayout.LayoutParams(dp(48), dp(48)));
         page.addView(brand);
-        space(page, 12);
+        space(page, 8);
 
         FrameLayout hero = new FrameLayout(this);
         GradientDrawable heroBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -1133,13 +1143,13 @@ public class MainActivity extends ComponentActivity {
         hero.setClipToOutline(true);
         hero.addView(new HubGlaze(), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout heroText = column();
-        heroText.setPadding(dp(17), dp(12), dp(76), dp(12));
+        heroText.setPadding(dp(17), dp(8), dp(76), dp(8));
         heroText.addView(txt("Partner Hub", 22, Color.WHITE, true));
         space(heroText, 2);
         heroText.addView(txt("Choose your workspace", 12, 0xFFDCE8FF, false));
         hero.addView(heroText, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
         page.addView(hero);
-        space(page, 16);
+        space(page, 12);
 
         boolean compact = width < 340;
         if (compact) {
@@ -1162,10 +1172,17 @@ public class MainActivity extends ComponentActivity {
         }
         page.addView(roleTile("Service Partner", "Electrician | Plumber | Carpenter", 0xFF8745B8, R.drawable.hub_service,
                 "/ServicePartnerDashboard", "/partner?type=Service%20Partner", true));
-        space(page, 16);
+        space(page, 12);
         addPartnerStories(page);
-        space(page, 16);
+        space(page, 12);
         addPartnerOffers(page);
+        space(page, 12);
+        // Keep WhatsApp preferences in the scrollable layout, never over role cards.
+        Button whatsapp = button("WhatsApp preferences", Color.WHITE, 0xFF128C7E);
+        whatsapp.setTextSize(13);
+        whatsapp.setContentDescription("Manage WhatsApp notification preferences");
+        whatsapp.setOnClickListener(v -> showPartnerConsent(true));
+        page.addView(whatsapp, new LinearLayout.LayoutParams(-1, dp(48)));
         return scroll;
     }
 
