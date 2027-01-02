@@ -46,3 +46,11 @@ test('WhatsApp preferences are inline after offers and retain consent action',()
   const landing=java.slice(java.indexOf('private View makeHome()'));
   assert.match(landing,/addPartnerOffers\(page\);[\s\S]*?whatsapp\.setOnClickListener\(v -> showPartnerConsent\(true\)\);[\s\S]*?page\.addView\(whatsapp, new LinearLayout\.LayoutParams\(-1, dp\(48\)\)\);\s*return scroll;/);
 });
+
+test('workspace navigation retains accessible touch targets and flexible title',()=>{
+  const header=java.slice(java.indexOf('private LinearLayout makePartnerHeader()'),java.indexOf('private void openPortal('));
+  assert.match(header,/bar\.addView\(back, new LinearLayout\.LayoutParams\(dp\(48\), dp\(48\)\)\)/);
+  assert.match(header,/bar\.addView\(home, new LinearLayout\.LayoutParams\(dp\(64\), dp\(48\)\)\)/);
+  assert.match(header,/title\.setEllipsize\(android\.text\.TextUtils\.TruncateAt\.END\)/);
+  assert.match(header,/bar\.addView\(title, new LinearLayout\.LayoutParams\(0, -2, 1\)\)/);
+});
