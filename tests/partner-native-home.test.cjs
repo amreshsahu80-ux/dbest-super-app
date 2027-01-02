@@ -36,3 +36,13 @@ test('Partner home alerts reflect native consent and permission state',()=>{
   assert.match(push,/boolean enabled\s*=\s*isEnabled\(\)\s*&&\s*permissionGranted\(\)/);
   assert.match(push,/partnerHomeAlertButton\.setText\(enabled \? "Alerts ON" : "Alerts OFF"\)/);
 });
+
+test('workspace Back and Home remain separate actions',()=>{
+  const header=java.slice(java.indexOf('private LinearLayout makePartnerHeader()'));
+  assert.match(header,/if \(webView\.canGoBack\(\)\) webView\.goBack\(\);\s*else showPartnerHome\(\);/);
+  assert.match(header,/home\.setOnClickListener\(v -> showPartnerHome\(\)\)/);
+});
+test('WhatsApp preferences are inline after offers and retain consent action',()=>{
+  const landing=java.slice(java.indexOf('private View makeHome()'));
+  assert.match(landing,/addPartnerOffers\(page\);[\s\S]*?whatsapp\.setOnClickListener\(v -> showPartnerConsent\(true\)\);[\s\S]*?page\.addView\(whatsapp, new LinearLayout\.LayoutParams\(-1, dp\(48\)\)\);\s*return scroll;/);
+});
